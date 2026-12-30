@@ -15,8 +15,9 @@ export function parseSummaryArtifactKeys(text: string): string[] {
 }
 
 function workspacePathOf(file: CHAT.TFile) {
+  // 身份只认 homePath（relativePath 与它同义，作旧字段兜底）。
   return normalizeRelativePath(
-    file.relativePath || file.originFileName || file.name
+    file.homePath || file.relativePath || file.originFileName || file.name
   ).toLowerCase();
 }
 
@@ -30,6 +31,19 @@ function pickFileByWorkspacePath(files: CHAT.TFile[], key: string, used: Set<num
   );
   if (exact >= 0) {
     return exact;
+  }
+  if (needle.includes("/")) {
+    // 带目录点名只认目录后缀唯一命中（`accept-1230/report.md` →
+    // `workspace/accept-1230/report.md`）。本次文件还没进清单时
+    // 绝不按裸文件名拿旧目录同名文件顶替——终态预览会停在旧交付上；
+    // 不命中就等清单刷新后由调用方重选。
+    const suffixMatches = files
+      .map((file, index) => ({ file, index }))
+      .filter(
+        ({ file, index }) =>
+          !used.has(index) && workspacePathOf(file).endsWith(`/${needle}`)
+      );
+    return suffixMatches.length === 1 ? suffixMatches[0].index : -1;
   }
   const base = basenameOfPath(needle).toLowerCase();
   const matches = files
@@ -48,12 +62,12 @@ export function isSameDeliveryFile(left: CHAT.TFile, right: CHAT.TFile) {
     return true;
   }
   const leftPath = String(
-    left.relativePath || left.originFileName || left.name || ""
+    left.homePath || left.relativePath || left.originFileName || left.name || ""
   )
     .replace(/\\/g, "/")
     .toLowerCase();
   const rightPath = String(
-    right.relativePath || right.originFileName || right.name || ""
+    right.homePath || right.relativePath || right.originFileName || right.name || ""
   )
     .replace(/\\/g, "/")
     .toLowerCase();
@@ -94,11 +108,15 @@ export function pickFeaturedDeliveryFiles(
 
 export function shouldShowWorkspaceFilesEntry(
   featured: CHAT.TFile[],
-  _artifactKeys: string[],
+  artifactKeys: string[],
   sessionFiles?: CHAT.TFile[]
 ) {
-  // 会话里还有没被 `$$$` 点名的文件时，终答下方要留一个「全部文件」入口；
-  // 没有点名时同样成立（此时 featured 为空，任何会话文件都算未点名）。
+  // 只有本轮终答声明了产物（`$$$` 点名）才有交付语义：会话里还有
+  // 没被点名的文件时留「全部文件」入口。只读查询没有点名时不生成
+  // 交付卡——会话旧文件不该冒充本轮交付物。
+  if (!artifactKeys.length) {
+    return false;
+  }
   const candidates = sessionFiles || [];
   return candidates.some(
     (candidate) =>

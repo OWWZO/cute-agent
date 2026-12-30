@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
 
 import { normalizeSessionArtifactFiles } from "./taskArtifacts";
-import { selectFinalReplyFirstPreviewFile } from "./workspacePreview";
+import {
+  selectFinalReplyFirstPreviewFile,
+  shouldAutoOpenFinalPreview,
+} from "./workspacePreview";
 
 function file(
   name: string,
@@ -80,5 +83,80 @@ describe("selectFinalReplyFirstPreviewFile", () => {
     expect(
       selectFinalReplyFirstPreviewFile(finalText, files)
     ).toBeUndefined();
+  });
+});
+
+describe("终态定位本次交付（accept-1230 回归）", () => {
+  const finalText =
+    "已完成。$$$ workspace/accept-1230/report.md, workspace/accept-1230/chart.png";
+  const oldReport = {
+    ...file("report.md", "workspace/e2e-flow/report.md"),
+    homePath: "workspace/e2e-flow/report.md",
+  };
+
+  it("清单只有旧同名文件时不展开旧文件", () => {
+    expect(selectFinalReplyFirstPreviewFile(finalText, [oldReport])).toBeUndefined();
+  });
+
+  it("清单刷新含本次交付后展开本次首文件", () => {
+    const newReport = {
+      ...file("report.md", "workspace/accept-1230/report.md"),
+      homePath: "workspace/accept-1230/report.md",
+    };
+    expect(
+      selectFinalReplyFirstPreviewFile(finalText, [oldReport, newReport])
+        ?.homePath
+    ).toBe("workspace/accept-1230/report.md");
+  });
+});
+
+describe("shouldAutoOpenFinalPreview", () => {
+  it("本轮刚完成时即使右侧停着旧标签也定位本次交付", () => {
+    expect(
+      shouldAutoOpenFinalPreview({
+        streamLoading: false,
+        hasTabs: true,
+        userClosedWorkspace: false,
+        justFinishedPending: true,
+      })
+    ).toBe(true);
+  });
+
+  it("历史进入已有标签不抢面板，无标签才展开", () => {
+    expect(
+      shouldAutoOpenFinalPreview({
+        streamLoading: false,
+        hasTabs: true,
+        userClosedWorkspace: false,
+        justFinishedPending: false,
+      })
+    ).toBe(false);
+    expect(
+      shouldAutoOpenFinalPreview({
+        streamLoading: false,
+        hasTabs: false,
+        userClosedWorkspace: false,
+        justFinishedPending: false,
+      })
+    ).toBe(true);
+  });
+
+  it("流式中或用户手动关过工作区时不弹回", () => {
+    expect(
+      shouldAutoOpenFinalPreview({
+        streamLoading: true,
+        hasTabs: false,
+        userClosedWorkspace: false,
+        justFinishedPending: true,
+      })
+    ).toBe(false);
+    expect(
+      shouldAutoOpenFinalPreview({
+        streamLoading: false,
+        hasTabs: false,
+        userClosedWorkspace: true,
+        justFinishedPending: true,
+      })
+    ).toBe(false);
   });
 });

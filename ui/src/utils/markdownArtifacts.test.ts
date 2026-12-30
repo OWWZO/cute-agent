@@ -690,3 +690,98 @@ describe("IncrementalMarkdownArtifactRewriter", () => {
     ).toBe("output/cat.png");
   });
 });
+
+describe("同名不同目录隔离与路径展示规范化（accept-1230 回归）", () => {
+  const oldChart = sampleFile(
+    "chart.png",
+    "/api/agent/workspace/s1/content?path=workspace%2Fe2e-flow%2Fchart.png&v=old1",
+    {
+      homePath: "workspace/e2e-flow/chart.png",
+      relativePath: "workspace/e2e-flow/chart.png",
+      version: "old1",
+    }
+  );
+
+  it("带目录引用未命中清单时不按同名旧图顶替，走本次 homePath 预览", () => {
+    const resolved = resolveMarkdownArtifactHref(
+      "workspace/accept-1230/chart.png",
+      [oldChart],
+      undefined,
+      "s1"
+    );
+    expect(resolved).toContain(
+      "content?path=workspace%2Faccept-1230%2Fchart.png"
+    );
+    expect(resolved).not.toContain("e2e-flow");
+  });
+
+  it("清单含本次文件时按 homePath+version 精确命中，不串旧图", () => {
+    const newChart = sampleFile(
+      "chart.png",
+      "/api/agent/workspace/s1/content?path=workspace%2Faccept-1230%2Fchart.png&v=new2",
+      {
+        homePath: "workspace/accept-1230/chart.png",
+        relativePath: "workspace/accept-1230/chart.png",
+        version: "new2",
+      }
+    );
+    expect(
+      resolveMarkdownArtifactHref(
+        "workspace/accept-1230/chart.png",
+        [oldChart, newChart],
+        undefined,
+        "s1"
+      )
+    ).toContain("accept-1230%2Fchart.png&v=new2");
+    expect(
+      rewriteMarkdownArtifactRefs(
+        "![](workspace/accept-1230/chart.png)",
+        [oldChart, newChart],
+        undefined,
+        { sessionId: "s1" }
+      )
+    ).not.toContain("e2e-flow");
+  });
+
+  it("沙箱绝对路径图片引用同样按 homePath 解析，不串旧图", () => {
+    const resolved = resolveMarkdownArtifactHref(
+      "/home/user/workspace/home/workspace/accept-1230/chart.png",
+      [oldChart],
+      undefined,
+      "s1"
+    );
+    expect(resolved).toContain(
+      "content?path=workspace%2Faccept-1230%2Fchart.png"
+    );
+    expect(resolved).not.toContain("e2e-flow");
+  });
+
+  it("回复里沙箱绝对路径展示为 Home 相对路径，不重复嵌套", () => {
+    const rewritten = rewriteMarkdownArtifactRefs(
+      "报告在 /home/user/workspace/home/workspace/accept-1230/report.md，图见 /home/user/workspace/home/workspace/accept-1230/chart.png。",
+      [],
+      undefined,
+      { sessionId: "s1" }
+    );
+    expect(rewritten).not.toContain("/home/user");
+    expect(rewritten).toContain("[workspace/accept-1230/report.md](");
+    expect(rewritten).toContain(
+      "content?path=workspace%2Faccept-1230%2Freport.md"
+    );
+    expect(rewritten).toContain("![](");
+    expect(rewritten).toContain(
+      "content?path=workspace%2Faccept-1230%2Fchart.png"
+    );
+    expect(rewritten.endsWith("。")).toBe(true);
+  });
+
+  it("行内代码里的沙箱绝对路径也只展示 Home 相对路径", () => {
+    const rewritten = rewriteMarkdownArtifactRefs(
+      "路径：`/home/user/workspace/home/workspace/accept-1230/report.md`",
+      [],
+      undefined,
+      { sessionId: "s1" }
+    );
+    expect(rewritten).toBe("路径：`workspace/accept-1230/report.md`");
+  });
+});

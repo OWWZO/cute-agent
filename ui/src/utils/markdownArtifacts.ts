@@ -141,7 +141,13 @@ const fileLookupKeys = (file: CHAT.TFile): string[] => {
   ).toLowerCase();
   if (relativePath) {
     keys.add(relativePath);
-    keys.add(basenameOf(relativePath).toLowerCase());
+    // 带目录的后缀键：回复写 `accept-1230/chart.png`（cwd 相对）时
+    // 仍能精确命中 `workspace/accept-1230/chart.png`，而不会像裸
+    // basename 回退那样串到 `workspace/e2e-flow/chart.png` 旧图。
+    const segments = relativePath.split("/");
+    for (let index = 1; index < segments.length; index += 1) {
+      keys.add(segments.slice(index).join("/"));
+    }
   }
   const name = toText(file.name).toLowerCase();
   if (name) {
@@ -158,11 +164,18 @@ const fileLookupKeys = (file: CHAT.TFile): string[] => {
 /**
  * 后写覆盖先写：同名多次生成时优先命中较新的产物。
  * missing 文件不参与解析，避免把失效地址塞进 img/a。
+ *
+ * 身份键是 homePath 全路径（其 URL 已带 version，见后端
+ * WorkspaceFileApplicationService）。后缀键（`accept-1230/chart.png`、
+ * 裸 `chart.png`）只在唯一归属时保留：多个不同目录的同名文件共享
+ * 同一后缀键时直接丢弃该键，宁可不命中走 homePath 预览，也不串旧图。
+ * 全路径键永远保留，后写覆盖先写（同一 homePath 覆盖生成取新版）。
  */
 export function buildArtifactFileLookup(
   files?: CHAT.TFile[] | null
 ): Map<string, CHAT.TFile> {
-  const lookup = new Map<string, CHAT.TFile>();
+  const entries: Array<{ file: CHAT.TFile; keys: string[]; fullKeys: Set<string> }> = [];
+  const keyOwners = new Map<string, number>();
   for (const file of files || []) {
     if (!file || file.missing) {
       continue;
@@ -171,8 +184,29 @@ export function buildArtifactFileLookup(
     if (!resolvedUrl) {
       continue;
     }
-    for (const key of fileLookupKeys(file)) {
-      lookup.set(key, file);
+    const keys = fileLookupKeys(file);
+    const fullKeys = new Set<string>();
+    for (const raw of [file.homePath, file.relativePath, file.name, file.resourceKey]) {
+      const normalized = normalizeRelativePath(raw).toLowerCase();
+      if (normalized) {
+        fullKeys.add(normalized);
+      }
+      const text = toText(raw).toLowerCase();
+      if (text) {
+        fullKeys.add(text);
+      }
+    }
+    entries.push({ file, keys, fullKeys });
+    for (const key of keys) {
+      keyOwners.set(key, (keyOwners.get(key) || 0) + 1);
+    }
+  }
+  const lookup = new Map<string, CHAT.TFile>();
+  for (const { file, keys, fullKeys } of entries) {
+    for (const key of keys) {
+      if (fullKeys.has(key) || keyOwners.get(key) === 1) {
+        lookup.set(key, file);
+      }
     }
   }
   return lookup;
@@ -291,9 +325,11 @@ function resolveMarkdownArtifactHrefWithLookup(
 
   const lookupName = normalizeMarkdownArtifactRef(raw);
   if (lookupName) {
-    const lowered = lookupName.toLowerCase();
-    const matched =
-      lookup.get(lowered) || lookup.get(basenameOf(lookupName).toLowerCase());
+    // 只认全路径 / 唯一后缀键（建表时已隔离同名不同目录）。
+    // 带目录引用未命中时绝不回退裸 basename——那会把本次
+    // `workspace/accept-1230/chart.png` 串成旧目录的同名图；
+    // 未命中走下方 homePath 预览前缀，请求的就是本次路径本身。
+    const matched = lookup.get(lookupName.toLowerCase());
     if (matched) {
       return toText(matched.url) || toText(matched.downloadUrl) || raw;
     }
@@ -564,6 +600,30 @@ function rewriteBareWorkspaceFileRefs(
     .join("");
 }
 
+/**
+ * 沙箱 / 本机 Home 物理绝对路径的展示规范化。
+ *
+ * Agent 的 cwd 是沙箱 `home/workspace`，`pwd` 给出
+ * `/home/user/workspace/home/workspace/accept-1230`——物理上没错，
+ * 但回复里展示成重复嵌套路径是错的。展示层统一剥到 Home 相对
+ * 路径 `workspace/accept-1230`（与 normalizeRelativePath 同一身份），
+ * 后续裸路径改写再把它嵌图 / 变链接。代码围栏由调用方分段排除。
+ */
+const HOME_ABSOLUTE_PATH_PATTERN =
+  /(?<![\w./-])(?:\/home\/user\/workspace\/home\/|[^\s<>"'`()[\]{}]*?\/home-data\/[^/\s<>"'`()[\]{}]+\/home\/)((?:workspace|memory|skills|\.cute)\/[^\s<>"'`()[\]{}]+|(?:workspace|memory|skills|\.cute)(?![\w/-])|MEMORY\.md(?![\w/-]))/g;
+
+function normalizeHomeAbsolutePaths(segment: string): string {
+  if (!segment.includes("/home/") && !segment.includes("/home-data/")) {
+    return segment;
+  }
+  HOME_ABSOLUTE_PATH_PATTERN.lastIndex = 0;
+  return segment.replace(HOME_ABSOLUTE_PATH_PATTERN, (_full, homePath: string) => {
+    // 尾随标点不属于路径，剥掉后原样保留在路径之后。
+    const trailing = homePath.match(/[.,;:!?，。；：！？、]+$/)?.[0] || "";
+    return homePath.slice(0, homePath.length - trailing.length) + trailing;
+  });
+}
+
 const BARE_HOME_PATH_PATTERN =
   /(?<![\w./-])((?:workspace|memory|skills|\.cute)\/[^\s<>"'`()\[\]{}]+?\.[A-Za-z0-9]{1,10})(?![\w./-])/g;
 
@@ -644,11 +704,15 @@ export function rewriteMarkdownArtifactRefs(
     Boolean(sessionId) &&
     !hasBaseUrl &&
     /(?:workspace|memory|skills|\.cute)\//.test(source);
+  const mayNormalizeHomeAbsolutePaths =
+    source.includes("/home/user/workspace/home/") ||
+    source.includes("/home-data/");
   if (
     !mayRewriteLinks &&
     !mayRewriteBareImages &&
     !mayRewriteBareRefs &&
-    !mayRewriteBareHomePaths
+    !mayRewriteBareHomePaths &&
+    !mayNormalizeHomeAbsolutePaths
   ) {
     return source;
   }
@@ -661,8 +725,11 @@ export function rewriteMarkdownArtifactRefs(
       if (segment.startsWith("```")) {
         return segment;
       }
+      const normalizedSegment = mayNormalizeHomeAbsolutePaths
+        ? normalizeHomeAbsolutePaths(segment)
+        : segment;
       const withMarkdownLinks = mayRewriteLinks
-        ? segment.replace(
+        ? normalizedSegment.replace(
             MARKDOWN_LINK_OR_IMAGE_PATTERN,
             (full, prefix: string, href: string, suffix: string) => {
               const resolved = resolveMarkdownArtifactHrefWithLookup(
@@ -678,7 +745,7 @@ export function rewriteMarkdownArtifactRefs(
               return `${prefix}${resolved}${suffix}`;
             }
           )
-        : segment;
+        : normalizedSegment;
       const withLinks =
         withMarkdownLinks && mayRewriteBareImages
           ? rewriteBareImageUrls(withMarkdownLinks)

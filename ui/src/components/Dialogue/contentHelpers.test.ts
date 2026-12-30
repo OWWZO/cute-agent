@@ -117,12 +117,12 @@ describe("交付文件筛选", () => {
     ).toEqual([]);
   });
 
-  it("没有 $$$ 时不挑任何文件，但仍提示打开工作区", () => {
+  it("没有 $$$ 时不挑任何文件，也不生成交付入口", () => {
     const files = [file("report.json"), file("style.css")];
     const keys = summary("已完成。").keys;
 
     expect(pickFeaturedDeliveryFiles(keys, files)).toEqual([]);
-    expect(shouldShowWorkspaceFilesEntry([], keys, files)).toBe(true);
+    expect(shouldShowWorkspaceFilesEntry([], keys, files)).toBe(false);
   });
 
   it("唯一产物就是被点名文件时，不再多给一个入口", () => {
@@ -149,5 +149,37 @@ describe("交付文件筛选", () => {
     expect(pickFeaturedDeliveryFiles(keys, [html]).map((item) => item.name)).toEqual(
       ["index.html"]
     );
+  });
+});
+
+describe("带目录点名的同名隔离（accept-1230 回归）", () => {
+  it("本次文件未进清单时不拿同名旧文件顶替", () => {
+    const oldReport = file("report.md", {
+      homePath: "workspace/e2e-flow/report.md",
+      relativePath: "workspace/e2e-flow/report.md",
+    });
+    expect(
+      pickFeaturedDeliveryFiles(
+        ["workspace/accept-1230/report.md"],
+        [oldReport]
+      )
+    ).toEqual([]);
+  });
+
+  it("清单刷新含本次文件后精确命中本次，不命中旧同名", () => {
+    const oldReport = file("report.md", {
+      homePath: "workspace/e2e-flow/report.md",
+      relativePath: "workspace/e2e-flow/report.md",
+    });
+    const newReport = file("report.md", {
+      homePath: "workspace/accept-1230/report.md",
+      relativePath: "workspace/accept-1230/report.md",
+    });
+    expect(
+      pickFeaturedDeliveryFiles(
+        ["workspace/accept-1230/report.md"],
+        [oldReport, newReport]
+      ).map((item) => item.homePath)
+    ).toEqual(["workspace/accept-1230/report.md"]);
   });
 });

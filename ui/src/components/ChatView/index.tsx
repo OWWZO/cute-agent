@@ -121,6 +121,7 @@ import {
 import { useWorkspacePanels } from "./useWorkspacePanels";
 import {
   hasWorkspaceSurface,
+  resolveSessionWorkspaceOpenState,
   isWorkspaceTaskContentReady,
   resolveTaskPrimaryFile,
   resolveTaskWorkspaceTarget,
@@ -137,7 +138,10 @@ import {
   resolvePendingTurnQuery,
   shouldShowPendingTurn,
 } from "./pendingTurn";
-import { selectFinalReplyFirstPreviewFile } from "@/utils/workspacePreview";
+import {
+  selectFinalReplyFirstPreviewFile,
+  shouldAutoOpenFinalPreview,
+} from "@/utils/workspacePreview";
 import { finalAssistantRow } from "@/conversation/render/finalAssistantRow";
 import {
   useConversationProjection,
@@ -780,6 +784,23 @@ const ChatView: CuteType.FC<Props> = (props) => {
     "auto" | "explicit" | null
   >(null);
   const [workspaceHomeExplicit, setWorkspaceHomeExplicit] = useState(false);
+  // 上面三份打开状态属于哪个会话。切会话首帧 effect 还没同步时，
+  // 按新会话存档派生有效值，上一会话的 open 不许顶出文件树、
+  // 也不许让新会话 ActionView 自动补首页标签盖掉原标签。
+  const [workspaceOpenStateSessionKey, setWorkspaceOpenStateSessionKey] =
+    useState("");
+  const effectiveWorkspaceOpen = resolveSessionWorkspaceOpenState({
+    stateSessionKey: workspaceOpenStateSessionKey,
+    sessionKey: workspaceSessionKey,
+    openRequested: workspaceOpenRequested,
+    homeExplicit: workspaceHomeExplicit,
+    origin: workspaceOpenOrigin,
+    storedOpen:
+      workspaceOpenStateSessionKey === workspaceSessionKey
+        ? workspaceOpenRequested
+        : readWorkspacePanelState(workspacePanelScope, workspaceSessionKey)
+            .open,
+  });
   /**
    * intent 写入后等 ActionView 在消费后上报一次真实 tab 数再判定收起，
    * 防 tab 还没上报就误收刚打开的面板。等待状态与序号都在
@@ -969,6 +990,12 @@ const ChatView: CuteType.FC<Props> = (props) => {
   const actionViewRef = ActionView.useActionView();
   const lastAutoOpenedCanvasPreviewKeyRef = useRef("");
   const lastAutoOpenedSessionPreviewRef = useRef("");
+  // 本轮刚流式完成、终态预览还没定位到本次交付的会话 key。
+  // 清单刷新滞后时先挂起，文件到齐后由终态 effect 消费；
+  // 期间右侧停着旧标签也不挡本次交付定位。
+  const [pendingFinalPreviewSessionKey, setPendingFinalPreviewSessionKey] =
+    useState("");
+  const prevStreamLoadingRef = useRef(false);
   const workspaceFilesLoadRequestedRef = useRef("");
   const switchedDeepSearchReportRef = useRef("");
   const syncedDeepSearchReportRef = useRef("");
@@ -1082,6 +1109,7 @@ const ChatView: CuteType.FC<Props> = (props) => {
       workspacePanelScope,
       workspaceSessionKey
     );
+    setWorkspaceOpenStateSessionKey(workspaceSessionKey);
     setWorkspaceOpenRequested(storedPanel.open);
     setWorkspaceOpenOrigin(storedPanel.open ? "explicit" : null);
     // 恢复打开等价于显式打开首页：预览 stat 回来前 tab 数为 0，
@@ -1143,6 +1171,7 @@ const ChatView: CuteType.FC<Props> = (props) => {
       } else {
         setWorkspaceHomeExplicit(false);
       }
+      setWorkspaceOpenStateSessionKey(workspaceSessionKey);
       setWorkspaceOpenOrigin(origin);
       setWorkspaceOpenRequested(true);
       updateWorkspacePanelState(workspacePanelScope, workspaceSessionKey, {
@@ -1163,6 +1192,7 @@ const ChatView: CuteType.FC<Props> = (props) => {
     updateWorkspacePanelState(workspacePanelScope, workspaceSessionKey, {
       open: false,
     });
+    setWorkspaceOpenStateSessionKey(workspaceSessionKey);
     setWorkspaceOpenRequested(false);
     setWorkspaceOpenOrigin(null);
     setWorkspaceHomeExplicit(false);
@@ -1457,19 +1487,37 @@ const ChatView: CuteType.FC<Props> = (props) => {
     }
   }, [changeFile, sessionWorkspaceFiles, streamLoading, workspaceStreamTask]);
 
+  // 流式完成边沿：挂起一次终态定位。历史进入（没经历流式）不挂起，
+  // 保持「已有标签不抢面板」；本轮刚完成则必须定位本次交付。
+  useEffect(() => {
+    const wasStreaming = prevStreamLoadingRef.current;
+    prevStreamLoadingRef.current = streamLoading;
+    if (streamLoading) {
+      setPendingFinalPreviewSessionKey("");
+    } else if (wasStreaming && workspaceSessionKey) {
+      setPendingFinalPreviewSessionKey(workspaceSessionKey);
+    }
+  }, [streamLoading, workspaceSessionKey]);
+
   /**
    * 终态 / 历史会话进入时，展开最新一轮最终回复文件块的第一个文件。
    *
-   * 没有文件块就不展开，不回退最后一个工具产物。已恢复成标签、
-   * 用户手动关过工作区、或实时流式时都不抢面板。
+   * 没有文件块就不展开，不回退最后一个工具产物。历史进入且已恢复
+   * 成标签、用户手动关过工作区、或实时流式时都不抢面板；本轮刚
+   * 完成（pendingFinalPreviewSessionKey）时即使右侧停着旧标签，
+   * 也定位到本次交付，清单未刷新到本次文件时挂起等下一次清单到达。
    */
   useEffect(() => {
     if (
-      streamLoading ||
       !workspaceSessionKey ||
       !sessionWorkspaceFiles.length ||
-      workspaceHasTabs ||
-      userClosedWorkspaceRef.current
+      !shouldAutoOpenFinalPreview({
+        streamLoading,
+        hasTabs: workspaceHasTabs,
+        userClosedWorkspace: userClosedWorkspaceRef.current,
+        justFinishedPending:
+          pendingFinalPreviewSessionKey === workspaceSessionKey,
+      })
     ) {
       return;
     }
@@ -1490,10 +1538,12 @@ const ChatView: CuteType.FC<Props> = (props) => {
       return;
     }
     lastAutoOpenedSessionPreviewRef.current = intentKey;
+    setPendingFinalPreviewSessionKey("");
     changeFile(file, "auto");
   }, [
     changeFile,
     lastProjectedTurn,
+    pendingFinalPreviewSessionKey,
     sessionWorkspaceFiles,
     streamLoading,
     userClosedWorkspaceRef,
@@ -2198,8 +2248,9 @@ const ChatView: CuteType.FC<Props> = (props) => {
   const hasWorkspaceContent = hasWorkspaceSurface({
     workspaceHasTabs,
     hasPendingOpenIntent: hasWorkspaceOpenIntent,
-    workspaceOpenRequested,
-    hasOpenRequestedPlan: workspaceOpenRequested && Boolean(plan),
+    workspaceOpenRequested: effectiveWorkspaceOpen.openRequested,
+    hasOpenRequestedPlan:
+      effectiveWorkspaceOpen.openRequested && Boolean(plan),
   });
   /** 工作区此刻是否真的占着右侧（收起 / 无内容都算「不可见」）。等价于渲染时的 `hasWorkspaceLayout`。 */
   const workspaceVisible = hasWorkspaceContent && !isRightCollapsed;
@@ -2397,8 +2448,8 @@ const ChatView: CuteType.FC<Props> = (props) => {
       // intent 消费后一直是 0 则是打开没落成，不惩罚后续自动跟随。
       const previousCount = workspaceTabCounts[workspaceSessionKey];
       if (
-        workspaceOpenRequested &&
-        !workspaceHomeExplicit &&
+        effectiveWorkspaceOpen.openRequested &&
+        !effectiveWorkspaceOpen.homeExplicit &&
         previousCount !== undefined &&
         previousCount > 0 &&
         (count === 0 || onlyHomeTab)
@@ -2424,8 +2475,8 @@ const ChatView: CuteType.FC<Props> = (props) => {
     if (
       !shouldCollapseWorkspaceAfterIntent({
         hasPendingOpenIntent: hasWorkspaceOpenIntent,
-        workspaceOpenRequested,
-        explicitHome: workspaceHomeExplicit,
+        workspaceOpenRequested: effectiveWorkspaceOpen.openRequested,
+        explicitHome: effectiveWorkspaceOpen.homeExplicit,
         awaitingTabReport: awaitingWorkspaceTabReportSeq !== 0,
         reportedTabCount: reportedTabCount ?? null,
         onlyHomeTab,
@@ -2438,6 +2489,7 @@ const ChatView: CuteType.FC<Props> = (props) => {
     if (onlyHomeTab) {
       userClosedWorkspaceRef.current = true;
     }
+    setWorkspaceOpenStateSessionKey(workspaceSessionKey);
     setWorkspaceOpenRequested(false);
     updateWorkspacePanelState(workspacePanelScope, workspaceSessionKey, {
       open: false,
@@ -2448,10 +2500,10 @@ const ChatView: CuteType.FC<Props> = (props) => {
   }, [
     awaitingWorkspaceTabReportSeq,
     collapseRightPanel,
+    effectiveWorkspaceOpen.homeExplicit,
+    effectiveWorkspaceOpen.openRequested,
     hasWorkspaceOpenIntent,
-    workspaceHomeExplicit,
     workspaceOnlyHomeTabs,
-    workspaceOpenRequested,
     workspacePanelScope,
     workspaceSessionKey,
     workspaceTabCounts,
@@ -3153,7 +3205,7 @@ const ChatView: CuteType.FC<Props> = (props) => {
               renderSessionTab={active ? renderSessionTab : undefined}
               renderTaskTab={active ? renderTaskTab : undefined}
               onTabsChange={active ? handleWorkspaceTabsChange : undefined}
-              suppressAutoHomeTab={workspaceOpenOrigin === "auto"}
+              suppressAutoHomeTab={effectiveWorkspaceOpen.origin === "auto"}
               workspaceCaption={snapshot.workspaceCaption}
               files={snapshot.files}
               plan={snapshot.plan}
