@@ -167,21 +167,15 @@ public abstract class AbstractWorkspacePathTool implements BaseTool {
 
     /** Home 逻辑路径 → Agent 可见路径（cwd 基准，与本地 toAgentPath 同语义）。 */
     protected String logicalToAgentPath(String logicalPath, AgentContext context) {
+        // Agent-visible paths are Home-relative identities
+        // (workspace/..., memory/..., skills/...), never cwd-relative:
+        // cwd-relativizing workspace/workspace/x to workspace/x made
+        // the model read back a different (missing) file, since
+        // workspace/... input resolves from the Home root.
         String logical = StringUtils.defaultString(logicalPath).replace('\\', '/');
-        if (logical.startsWith("skills/") || "skills".equals(logical)) {
-            return logical;
-        }
-        String cwd = WorkspaceService.normalizeCwd(context == null ? null : context.getCwd());
-        if (cwd == null) {
-            cwd = WorkspacePaths.DEFAULT_CWD;
-        }
-        if (logical.isEmpty() || logical.equals(cwd)) {
-            return logical.isEmpty() && !cwd.isEmpty() ? ".." : ".";
-        }
-        Path rel = Path.of(cwd).relativize(Path.of(logical));
-        String text = rel.toString().replace('\\', '/');
-        return text.isEmpty() ? "." : text;
+        return logical.isEmpty() ? "." : logical;
     }
+
 
 
     /**
@@ -242,11 +236,27 @@ public abstract class AbstractWorkspacePathTool implements BaseTool {
         if (input.path() == null || input.path().isBlank() || ".".equals(input.path())) {
             return input.cwd();
         }
-        if (input.path().startsWith("skills/") || "skills".equals(input.path())) {
+        if (isHomeRootRelativeHead(input.path())) {
             return input.path();
         }
         return Path.of(input.cwd()).resolve(input.path()).normalize()
                 .toString().replace('\\', '/');
+    }
+
+
+    /** Home 根相对头：与 Python HomeResolver 同规则，永不拼 cwd。 */
+    protected static boolean isHomeRootRelativeHead(String path) {
+        if (path == null) {
+            return false;
+        }
+        String normalized = path.replace('\\', '/');
+        if (normalized.startsWith("./")) {
+            return false;
+        }
+        String head = normalized.split("/", 2)[0];
+        return head.equals("workspace") || head.equals("memory")
+                || head.equals("skills") || head.equals(".cute")
+                || normalized.equals("MEMORY.md");
     }
 
     /** 搜索起点 HomeInput：path 缺省为会话 cwd 本身。 */
@@ -332,13 +342,17 @@ public abstract class AbstractWorkspacePathTool implements BaseTool {
     }
 
     protected String withWorkspaceHint(String description) {
-        // 不注入宿主绝对 cwd；契约：相对路径=工作区根，工作区内绝对路径可用，skills/=全局技能库
         return description
-                + "\nPath contract: prefer paths relative to the session workspace; absolute paths inside the "
-                + "workspace are accepted, paths outside it are rejected; reading and writing also accept "
-                + "skills/<name>/... (the global skill library). Returned paths are workspace-relative POSIX "
-                + "paths or skills/...";
+                + "\nPath contract: ALL paths are Home-relative POSIX paths "
+                + "(workspace/..., memory/..., skills/..., .cute/...). "
+                + "workspace/accept-1230/report.md means exactly that path under the Home root; "
+                + "never write workspace/workspace/... unless a real nested directory is intended. "
+                + "Bare relative paths resolve under the session cwd (default workspace/). "
+                + "Returned paths use the same Home-relative form and can be passed back verbatim. "
+                + "Shell/code execution also starts at the Home root, so the same "
+                + "workspace/... path works there; do not drop or duplicate the workspace/ prefix.";
     }
+
 
     protected int readInt(Map<String, Object> params, String fieldName, int defaultValue) {
         Object value = params.get(fieldName);

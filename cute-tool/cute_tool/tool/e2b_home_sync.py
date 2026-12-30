@@ -174,7 +174,7 @@ class HomeIdentity:
     home_dir: Path
     home_parent: Path
     db_path: Path
-    cwd_rel: str = "workspace"
+    cwd_rel: str = ""
 
     def open_store(self) -> HomeStore:
         return HomeStore(self.db_path)
@@ -201,7 +201,13 @@ class HomeIdentity:
         )
 
     def remote_cwd(self, remote_home: str) -> str:
-        return f"{remote_home.rstrip('/')}/{self.cwd_rel}"
+        # Default execution cwd is the Home root itself so that
+        # Home-relative paths (workspace/..., memory/..., skills/...)
+        # mean the same thing in shell/code as in workspace_* tools.
+        # cwd=home/workspace made Path('workspace/x') nest into
+        # workspace/workspace/x (browser acceptance 2026-12-30).
+        root = remote_home.rstrip('/')
+        return f"{root}/{self.cwd_rel}" if self.cwd_rel else root
 
 
 def _home_shape(
@@ -228,7 +234,7 @@ def _home_shape(
             continue
         home_dir = Path(*parts[: index + 1])
         suffix = parts[index + 1 :]
-        cwd_rel = "/".join(suffix) if suffix else "workspace"
+        cwd_rel = "/".join(suffix) if suffix else ""
         return parent, owner_id, home_dir, cwd_rel
     return None
 
@@ -430,7 +436,7 @@ print('ok')
 def resolve_home_cwd(requested: str, remote_home: str) -> str:
     """shell cwd 按 Home 逻辑路径解析，限定 Home 内。
 
-    ``.``/空 -> ``home/workspace``；相对路径按 Home 逻辑路径拼
+    ``.``/空 -> ``home``（Home 根）；相对路径按 Home 逻辑路径拼
     （``workspace/projects/x`` -> ``home/workspace/projects/x``，
     ``src`` -> ``home/src``）；绝对路径只接受已在远端 Home 内；
     逃逸抛 ValueError。
@@ -438,7 +444,7 @@ def resolve_home_cwd(requested: str, remote_home: str) -> str:
     root = posixpath.normpath(remote_home.rstrip("/"))
     raw = (requested or "").strip()
     if raw in ("", "."):
-        return f"{root}/workspace"
+        return root
     if raw.startswith("/"):
         candidate = posixpath.normpath(raw)
     else:

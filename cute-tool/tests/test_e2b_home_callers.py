@@ -107,7 +107,7 @@ def test_identity_double_check(tmp_path):
     assert identity is not None
     assert identity.owner_id == "u1"
     assert identity.home_dir == home.resolve()
-    assert identity.cwd_rel == "workspace"
+    assert identity.cwd_rel == ""
     assert identity.db_path.name == "home.db"
 
     nested = resolve_home_identity(home / "workspace" / "projects" / "x", "u1")
@@ -143,8 +143,8 @@ def test_extract_tmp_references():
 
 
 def test_resolve_home_cwd():
-    assert resolve_home_cwd(".", REMOTE_HOME) == f"{REMOTE_HOME}/workspace"
-    assert resolve_home_cwd("", REMOTE_HOME) == f"{REMOTE_HOME}/workspace"
+    assert resolve_home_cwd(".", REMOTE_HOME) == REMOTE_HOME
+    assert resolve_home_cwd("", REMOTE_HOME) == REMOTE_HOME
     assert (
         resolve_home_cwd("workspace/projects/x", REMOTE_HOME)
         == f"{REMOTE_HOME}/workspace/projects/x"
@@ -195,7 +195,7 @@ def test_bash_two_sessions_same_owner_see_each_other(home_env):
     write_home(env, "workspace/from-local.txt", b"local", record=False)
 
     (code, stdout, stderr, *_), produced = exec_bash(
-        env, "sess-a", "echo from-a > a.txt && cat from-local.txt"
+        env, "sess-a", "echo from-a > workspace/a.txt && cat workspace/from-local.txt"
     )
     assert code == 0, stderr
     assert "local" in stdout
@@ -208,7 +208,7 @@ def test_bash_two_sessions_same_owner_see_each_other(home_env):
 
     write_home(env, "workspace/from-b-local.txt", b"b-local", session="sess-b")
     (code, stdout, stderr, *_), _ = exec_bash(
-        env, "sess-b", "cat a.txt && cat from-b-local.txt"
+        env, "sess-b", "cat workspace/a.txt && cat workspace/from-b-local.txt"
     )
     assert code == 0, stderr
     assert "from-a" in stdout
@@ -227,7 +227,7 @@ def test_bash_tmp_reference_and_system_skills(home_env):
     (code, stdout, stderr, *_), _ = exec_bash(
         env,
         "sess-a",
-        "cat ../.cute/tmp/sess-a/input.txt && cat skills/demo/SKILL.md",
+        "cat .cute/tmp/sess-a/input.txt && cat skills/demo/SKILL.md",
         lib_root=lib.parent,
     )
     assert code == 0, stderr
@@ -415,17 +415,17 @@ def test_backend_home_execute(home_env, monkeypatch):
     )
     try:
         result = executor.execute(
-            "data = open('seed.txt').read()\n"
-            "open('result.txt', 'w').write(data + '-done')\n"
+            "data = open('workspace/seed.txt').read()\n"
+            "open('workspace/result.txt', 'w').write(data + '-done')\n"
             "print(workspace_root)\n"
             "print(home_root)\n"
         )
         assert result.returncode == 0, result.stderr
-        assert f"{REMOTE_HOME}/workspace" in result.stdout
+        assert result.stdout.splitlines() == [REMOTE_HOME, REMOTE_HOME]
         assert REMOTE_HOME in result.stdout
         assert (env.home / "workspace" / "result.txt").read_bytes() == b"seed-done"
         produced = {item["relative_path"] for item in result.produced_files}
-        assert "result.txt" in produced
+        assert "workspace/result.txt" in produced
         assert env.sandbox.exists_remote(f"{REMOTE_HOME}/workspace/result.txt")
     finally:
         executor.close()

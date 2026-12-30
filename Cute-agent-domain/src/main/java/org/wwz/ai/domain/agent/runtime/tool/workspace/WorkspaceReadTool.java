@@ -318,7 +318,7 @@ public class WorkspaceReadTool extends AbstractWorkspacePathTool {
         if (!stat.exists()) {
             return argumentError("read_file_not_found",
                     "File does not exist: " + agentPath
-                            + ". Note: your current working directory is .",
+                            + ". Paths are Home-relative (e.g. workspace/...).",
                     "Check the path, or use workspace_glob to find the file.");
         }
         if (stat.isDir()) {

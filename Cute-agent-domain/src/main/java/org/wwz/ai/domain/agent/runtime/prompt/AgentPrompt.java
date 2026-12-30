@@ -122,6 +122,10 @@ public class AgentPrompt {
             # 共享工作区
             会话工作区可沉淀报告和交付物，供后续步骤复用。
             路径应稳定、可被 workspace 只读工具发现，文件名或目录名宜含任务关键词。
+            所有文件路径都是 Home 相对路径：workspace/...、memory/...、skills/...。
+            shell 与 code_execution 的 cwd 就是 Home 根，所以在代码里写 Path('workspace/报告.md')
+            与 workspace_write 的 workspace/报告.md 是同一个文件；不要写成 workspace/workspace/...，
+            也不要把 workspace/ 前缀省掉写到 Home 根。工具返回的路径原样传回即可。
             需要跨步骤复用的结果应落成文件，而不是只留在对话里。
             """;
 

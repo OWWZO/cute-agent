@@ -115,7 +115,7 @@ public class WorkspaceListTool extends AbstractWorkspacePathTool {
             }
             Map<String, Object> row = new LinkedHashMap<>();
             row.put("type", entry.isDir() ? "DIR" : "FILE");
-            row.put("path", relativeLogical(baseLogical, entry.path()));
+            row.put("path", entry.path());
             if (!entry.isDir() && entry.size() != null) {
                 row.put("bytes", entry.size());
             }
@@ -138,7 +138,7 @@ public class WorkspaceListTool extends AbstractWorkspacePathTool {
                 || ".".equals(homeInput.path())) {
             return homeInput.cwd();
         }
-        if (homeInput.path().startsWith("skills/")) {
+        if (isHomeRootRelativeHead(homeInput.path())) {
             return homeInput.path();
         }
         return Path.of(homeInput.cwd()).resolve(homeInput.path()).normalize()
