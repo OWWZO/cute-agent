@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  buildDeepResearchPath,
   buildHotspotItemPath,
+  parseDeepResearchParams,
   buildHotspotStoryPath,
   buildHotspotTopicPath,
   normalizeReturnUrl,
@@ -90,5 +92,30 @@ describe("shouldPlayRouteEnter", () => {
     expect(seen.size).toBe(0);
     markRouteEntered("/login", seen);
     expect(planRouteEnter("/login", seen)).toBe(false);
+  });
+});
+
+describe("深度调研入口参数", () => {
+  it("详情页入口带标题与原文，工作台可解析回调研草稿", () => {
+    const path = buildDeepResearchPath({
+      title: "OpenAI 发布 GPT-5.2",
+      sourceUrl: "https://source.test/item-1",
+    });
+    const parsed = parseDeepResearchParams(new URLSearchParams(path.split("?")[1]));
+    expect(parsed?.title).toBe("OpenAI 发布 GPT-5.2");
+    expect(parsed?.sourceUrl).toBe("https://source.test/item-1");
+    expect(parsed?.prompt).toContain("深度调研");
+    expect(parsed?.prompt).toContain("OpenAI 发布 GPT-5.2");
+    expect(parsed?.prompt).toContain("https://source.test/item-1");
+  });
+
+  it("无标记或无标题不触发，危险协议的原文链接被丢弃", () => {
+    expect(parseDeepResearchParams(new URLSearchParams("title=x"))).toBeNull();
+    expect(parseDeepResearchParams(new URLSearchParams("deepResearch=1"))).toBeNull();
+    const parsed = parseDeepResearchParams(
+      new URLSearchParams("deepResearch=1&title=x&source=javascript%3Aalert(1)")
+    );
+    expect(parsed?.sourceUrl).toBeNull();
+    expect(parsed?.prompt).not.toContain("javascript:");
   });
 });

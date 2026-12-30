@@ -154,6 +154,47 @@ export function buildHotspotTopicPath(slug: string, page?: number) {
 }
 
 /**
+ * 热点详情「深度调研」入口：只带标题与原文链接回工作台，
+ * 草稿文案由工作台按参数生成，避免整段 prompt 进 URL。
+ */
+export function buildDeepResearchPath(input: {
+  title: string;
+  sourceUrl?: string | null;
+  english?: boolean;
+}) {
+  const parts = [
+    "deepResearch=1",
+    `title=${encodeURIComponent(input.title)}`,
+  ];
+  if (input.sourceUrl) parts.push(`source=${encodeURIComponent(input.sourceUrl)}`);
+  if (input.english) parts.push("lang=en");
+  return `${ROUTES.HOME}?${parts.join("&")}`;
+}
+
+export function parseDeepResearchParams(params: URLSearchParams) {
+  if (params.get("deepResearch") !== "1") return null;
+  const title = params.get("title")?.trim();
+  if (!title) return null;
+  const rawSource = params.get("source")?.trim() || null;
+  let sourceUrl: string | null = null;
+  if (rawSource) {
+    try {
+      const url = new URL(rawSource);
+      if (url.protocol === "http:" || url.protocol === "https:") {
+        sourceUrl = url.toString();
+      }
+    } catch {
+      sourceUrl = null;
+    }
+  }
+  const english = params.get("lang") === "en";
+  const prompt = english
+    ? `Please do deep research on this AI hot story: "${title}"${sourceUrl ? `\nOriginal: ${sourceUrl}` : ""}\nCross-check multiple sources, explain what happened, why it matters, what is disputed or uncertain, and give conclusions with evidence.`
+    : `请深度调研这条 AI 热点：《${title}》${sourceUrl ? `\n原文：${sourceUrl}` : ""}\n请核对多方来源，讲清发生了什么、为什么重要、有哪些争议或不确定之处，并给出结论与依据。`;
+  return { title, sourceUrl, english, prompt };
+}
+
+/**
  * 路由进场淡入只在真正首次进入该路径时播（动效批次 D）。
  * plan 只判定不消费：渲染期/Suspense 取消/StrictMode 双调用都不会
  * 误耗首次资格；视图真正提交到可见后由调用方 mark 消费。

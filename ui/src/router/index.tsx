@@ -13,7 +13,7 @@ import { ROUTES, markRouteEntered, planRouteEnter, shouldShowProductHome } from 
 import { useAuthStore } from '@/stores/auth';
 import RequireAuth from './RequireAuth';
 import RequireAdmin from './RequireAdmin';
-import { loadHome, workspaceViewLoaders } from './preload';
+import { loadHome, loadHotspotItemDetail, workspaceViewLoaders } from './preload';
 
 // 使用 React.lazy 懒加载组件
 const Home = React.lazy(loadHome);
@@ -50,9 +50,7 @@ const HotspotAll = React.lazy(
 const HotspotSearchBusy = React.lazy(
   () => import('@/pages/Hotspot/Public/SearchBusy')
 );
-const HotspotItemDetail = React.lazy(
-  () => import('@/pages/Hotspot/Public/ItemDetail')
-);
+const HotspotItemDetail = React.lazy(loadHotspotItemDetail);
 const HotspotHot = React.lazy(
   () => import('@/pages/Hotspot/Public/Hot')
 );

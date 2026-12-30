@@ -37,4 +37,16 @@ describe("Hotspot ItemDetailContent", () => {
     expect(html).toContain("仅摘要");
     expect(html).not.toContain("导出 Markdown");
   });
+
+  it("提供深度调研入口，带标题与原文链接回工作台", () => {
+    const html = renderToStaticMarkup(
+      <MemoryRouter>
+        <ItemDetailContent item={itemDetail()} />
+      </MemoryRouter>
+    );
+    expect(html).toContain("深度调研这条热点");
+    expect(html).toContain("deepResearch=1");
+    expect(html).toContain(encodeURIComponent("OpenAI 发布 GPT-5.2"));
+    expect(html).toContain(encodeURIComponent("https://source.test/item-1"));
+  });
 });

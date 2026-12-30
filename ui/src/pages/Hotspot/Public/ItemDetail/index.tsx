@@ -3,7 +3,8 @@
 // by the cute backend contract are noted inline (no poster endpoint, `x`/`mentions` narrowed).
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link, useParams } from "react-router-dom";
-import { ROUTES } from "@/router/routes";
+import { buildDeepResearchPath, ROUTES } from "@/router/routes";
+import { preloadHome } from "@/router/preload";
 import { hotspotPublicApi, PublicApiError } from "@/services/hotspot/publicApi";
 import type { SiteItemDetail, StoryFollowupsResponse } from "@/services/hotspot/types";
 import { applySeo } from "../seo";
@@ -68,6 +69,8 @@ export default function ItemDetail({ original = false }: { original?: boolean })
   const [status, setStatus] = useState<LoadStatus>("ready");
   const [message, setMessage] = useState("");
   const [retryAfter, setRetryAfter] = useState<number | null>(null);
+  const [loadedKey, setLoadedKey] = useState<string | null>(null);
+  const requestKey = `${id ?? ""}:${original ? "original" : "zh"}`;
 
   const load = useCallback(
     async (signal?: AbortSignal) => {
@@ -83,6 +86,7 @@ export default function ItemDetail({ original = false }: { original?: boolean })
       try {
         const payload = await hotspotPublicApi.item(id, original, signal);
         setItem(payload);
+        setLoadedKey(`${id}:${original ? "original" : "zh"}`);
       } catch (err) {
         if (signal?.aborted) {
           return;
@@ -119,8 +123,8 @@ export default function ItemDetail({ original = false }: { original?: boolean })
 
   useEffect(() => {
     applySeo({
-      title: item?.title ?? "条目详情",
-      description: item?.summary,
+      title: item && item.id === id ? item.title : "条目详情",
+      description: item && item.id === id ? item.summary : undefined,
       path: id ? `/hotspot/items/${id}${original ? "/original" : ""}` : ROUTES.HOTSPOT,
       type: "article",
       noindex: item ? !item.indexable : undefined,
@@ -138,9 +142,13 @@ export default function ItemDetail({ original = false }: { original?: boolean })
     });
   }, [id, item, original]);
 
+  // URL 已切到新条目时同步落骨架：loading 要等 effect 才置位，
+  // 只靠它首帧会把旧条目留在新 URL 下（页面滞后）。
+  const pendingCurrent =
+    status === "ready" && (loading || loadedKey !== requestKey);
   return (
     <HotspotShellProvider>
-      {loading ? (
+      {pendingCurrent ? (
         <ItemLoading />
       ) : status === "gone" ? (
         <ItemState
@@ -656,6 +664,28 @@ function ItemView({ item, original }: { item: SiteItemDetail; original: boolean 
               </p>
             </section>
           )}
+
+          <div className="mt-6">
+            <Link
+              to={buildDeepResearchPath({
+                title: item.title,
+                sourceUrl: item.links.original,
+                english,
+              })}
+              onMouseEnter={preloadHome}
+              onFocus={preloadHome}
+              className={`${buttonClass("primary", "lg")} font-semibold`}
+            >
+              {l("深度调研这条热点", "Deep research this story")}
+              <IconExternal size={15} />
+            </Link>
+            <p className="mt-2 text-ui-caption leading-relaxed text-foreground-subtle">
+              {l(
+                "回工作台新建深度调研会话，草稿已带上标题与原文，确认后发送。",
+                "Opens a new deep-research session in the workspace with this story prefilled."
+              )}
+            </p>
+          </div>
 
           {item.reason && !summaryOnly && (
             <section className="mt-6 border-t border-line pt-4 hs-side:hidden">

@@ -6,8 +6,54 @@ import { HotspotShellProvider, useHotspotShell } from "./shell/context";
 import { BackToTop, PullToRefresh, Sidebar, TabBar } from "./shell/shell";
 import { SearchOverlay } from "./shell/SearchOverlay";
 import { peekScrollPosition, rememberScrollPosition } from "./interaction";
+import {
+  preloadHome,
+  preloadHotspotItemDetail,
+  preloadTargetForHref,
+  scheduleIdlePreload,
+} from "@/router/preload";
+import { useAuthStore } from "@/stores/auth";
+
+/**
+ * 路由块预载：App 只在初始路径为工作台时预载 Home，从热点
+ * （含刷新落在热点）返回工作台要现下整块、卡加载几十秒；
+ * 条目详情同理，点击后 URL 已变旧页还留在屏上。热点首屏
+ * 落位后空闲预载详情块，登录用户再预载工作台块；悬停/聚焦/
+ * 按下目标链接时立即补预载。匿名访客不预载工作台块。
+ */
+function useHotspotRoutePreload() {
+  const authenticated = useAuthStore((state) => state.status === "authenticated");
+  useEffect(() => {
+    const cancel = scheduleIdlePreload(() => {
+      preloadHotspotItemDetail();
+      if (authenticated) preloadHome();
+    });
+    const onIntent = (event: Event) => {
+      const anchorEl =
+        event.target instanceof Element
+          ? event.target.closest<HTMLAnchorElement>("a[href]")
+          : null;
+      if (!anchorEl) return;
+      const target = preloadTargetForHref(
+        anchorEl.getAttribute("href") ?? ""
+      );
+      if (target === "hotspot-item") preloadHotspotItemDetail();
+      if (target === "home" && authenticated) preloadHome();
+    };
+    document.addEventListener("pointerover", onIntent, { passive: true });
+    document.addEventListener("pointerdown", onIntent, { passive: true });
+    document.addEventListener("focusin", onIntent);
+    return () => {
+      cancel();
+      document.removeEventListener("pointerover", onIntent);
+      document.removeEventListener("pointerdown", onIntent);
+      document.removeEventListener("focusin", onIntent);
+    };
+  }, [authenticated]);
+}
 
 function ShellFrame() {
+  useHotspotRoutePreload();
   const { localPath } = useHotspotShell();
   const location = useLocation();
   const navigationType = useNavigationType();

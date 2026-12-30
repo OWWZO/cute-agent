@@ -53,6 +53,7 @@ import AgentProfilePicker, {
 } from "@/components/AgentProfilePicker";
 import {
   buildFeaturedConversationDetailPath,
+  parseDeepResearchParams,
   ROUTES,
 } from "@/router/routes";
 import {
@@ -1875,6 +1876,29 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
     },
     [closeMobileSidebar, createNewChat]
   );
+
+  // 热点详情「深度调研」入口承接：等会话 bootstrap 落定再新建
+  // cluster 会话并填草稿，否则冷启动恢复会把新会话覆盖掉；
+  // 参数消费后立即从 URL 摘掉，刷新不重复新建。
+  const deepResearchConsumedRef = useRef(false);
+  useEffect(() => {
+    if (deepResearchConsumedRef.current || conversationBootstrapLoading) {
+      return;
+    }
+    if (!conversationBootstrapResolvedRef.current) return;
+    const research = parseDeepResearchParams(searchParams);
+    if (!research) return;
+    deepResearchConsumedRef.current = true;
+    createNewChat({ collaborationMode: "cluster" });
+    applyExternalInputDraft(research.prompt);
+    setSearchParams({}, { replace: true });
+  }, [
+    applyExternalInputDraft,
+    conversationBootstrapLoading,
+    createNewChat,
+    searchParams,
+    setSearchParams,
+  ]);
 
   const handleToolTaskFilesConsumed = useCallback((sessionId: string) => {
     setToolTaskFilesBySession((previous) =>
