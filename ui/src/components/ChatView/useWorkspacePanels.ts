@@ -51,6 +51,15 @@ const DEFAULT_LEFT_WIDTH = readInitialLeftWidth();
 export const MIN_LEFT_WIDTH_PX = 320;
 export const CHAT_PANEL_MIN_SIZE = `${MIN_LEFT_WIDTH_PX}px`;
 
+/**
+ * 工作区（右面板）像素下限，与对话列对称。只给百分比下限（24%）时，
+ * 窄容器（1024 视口扣 280 侧栏 = 744）或记忆了 68% 对话宽时，
+ * 右面板会被压到约 240px，文件树/标签/预览全挤在一起；
+ * 桌面双栏改用 320px 像素下限，拖拽与记忆宽度都不能越过它。
+ */
+export const MIN_WORKSPACE_WIDTH_PX = 320;
+export const WORKSPACE_PANEL_MIN_SIZE = `${MIN_WORKSPACE_WIDTH_PX}px`;
+
 /** 沉浸模式：对话区窄列约 24%，工作区主导约 76%（对齐 ClawsGO） */
 export const IMMERSIVE_LEFT_WIDTH = 24;
 

@@ -96,7 +96,15 @@ export const SIDEBAR_SESSION_GROUP_LABELS: Record<SidebarSessionGroupKey, string
 };
 
 export type SidebarListRow<T extends { sessionId: string }> =
-  | { kind: "header"; key: string; label: string; count: number }
+  | {
+      kind: "header";
+      key: string;
+      label: string;
+      count: number;
+      /** 分页还有未加载会话且本组可能继续增长：count 只是已加载数，
+       *  渲染须带「+」，不能把首屏页大小（10）冒充组总数。 */
+      countIncomplete: boolean;
+    }
   | { kind: "session"; key: string; session: T };
 
 /**
@@ -108,7 +116,8 @@ export function groupSidebarSessions<
   T extends { sessionId: string; lastActiveAt?: string; pinnedAt?: string | null }
 >(
   sessions: readonly T[],
-  now: Date = new Date()
+  now: Date = new Date(),
+  hasMore = false
 ): SidebarListRow<T>[] {
   const startOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
   const todayStart = startOfDay(now);
@@ -143,6 +152,13 @@ export function groupSidebarSessions<
     if (bucket) bucket.push(session);
     else byGroup.set(group, [session]);
   }
+  // 未加载的会话比已加载的都旧（活动时间倒序分页）：日期组里只有
+  // 最后一个已出现的组可能继续增长，更早的组已被后一组封口、计数
+  // 即总数；置顶组例外，更旧的置顶会话可能还没加载进来。
+  const presentDateGroups = groupOrder.filter(
+    (group) => group !== "pinned" && byGroup.get(group)?.length
+  );
+  const lastDateGroup = presentDateGroups[presentDateGroups.length - 1];
   const rows: SidebarListRow<T>[] = [];
   for (const group of groupOrder) {
     const bucket = byGroup.get(group);
@@ -152,6 +168,8 @@ export function groupSidebarSessions<
       key: `group-${group}`,
       label: SIDEBAR_SESSION_GROUP_LABELS[group],
       count: bucket.length,
+      countIncomplete:
+        hasMore && (group === "pinned" || group === lastDateGroup),
     });
     for (const session of bucket) {
       rows.push({ kind: "session", key: session.sessionId, session });

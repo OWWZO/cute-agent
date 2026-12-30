@@ -11,15 +11,27 @@ import {
 } from "react";
 import { cn } from "@/lib/utils";
 import { Expandable } from "@/components/ui/expandable";
+import {
+  ContextMenu,
+  ContextMenuContent,
+  ContextMenuItem,
+  ContextMenuSeparator,
+  ContextMenuTrigger,
+} from "@/components/ui/context-menu";
 import { SimpleTooltip } from "@/components/ui/tooltip";
+import { copyToClipboard } from "@/utils";
+import { toast } from "sonner";
 import {
   ChevronDown,
   ChevronRight,
+  Copy,
+  Download,
   FileCode,
   FileIcon,
   FileSpreadsheet,
   FileText,
   Folder,
+  FolderOpen,
   ImageIcon,
 } from "lucide-react";
 import {
@@ -143,7 +155,19 @@ const treeRowClass = (active: boolean) =>
       : "border-transparent hover:bg-surface-hover"
   );
 
-/** 目录行与文件行共用的按钮外壳：图标槽 / 截断名称 / 尾部元信息。 */
+type TreeRowContextMenu = {
+  /** 主动作：文件打开预览 / 目录展开收起。 */
+  openLabel: string;
+  onOpen: () => void;
+  /** 文件下载地址（downloadUrl 优先）；无地址不显示下载项。 */
+  downloadUrl?: string;
+  /** 目录双击同款：设为工作目录。 */
+  onEnterDirectory?: () => void;
+};
+
+/** 目录行与文件行共用的按钮外壳：图标槽 / 截断名称 / 尾部元信息。
+ *  右键菜单与 tooltip 共用同一触发按钮：菜单打开时抑制 tooltip，
+ *  避免两层浮层叠在一起。 */
 function TreeNodeRow({
   active = false,
   depth,
@@ -156,6 +180,7 @@ function TreeNodeRow({
   treePath,
   treeKind,
   expanded,
+  contextMenu,
 }: {
   active?: boolean;
   depth: number;
@@ -168,39 +193,87 @@ function TreeNodeRow({
   treePath: string;
   treeKind: "dir" | "file";
   expanded?: boolean;
+  contextMenu: TreeRowContextMenu;
 }) {
   const { focusedPath, setFocusedPath } = useContext(TreeFocusContext);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const copyText = async (text: string, successLabel: string) => {
+    const ok = await copyToClipboard(text);
+    if (ok) {
+      toast.success(successLabel);
+    } else {
+      toast.error("复制失败");
+    }
+  };
   return (
-    <SimpleTooltip label={tooltipLabel}>
-      <button
-        type="button"
-        role="treeitem"
-        aria-level={depth + 1}
-        aria-expanded={treeKind === "dir" ? Boolean(expanded) : undefined}
-        aria-selected={active}
-        data-tree-path={treePath}
-        data-tree-kind={treeKind}
-        data-tree-level={depth + 1}
-        data-tree-expanded={treeKind === "dir" ? Boolean(expanded) : undefined}
-        tabIndex={focusedPath === treePath ? 0 : -1}
-        onFocus={() => setFocusedPath(treePath)}
-        onClick={onClick}
-        onDoubleClick={onDoubleClick}
-        className={treeRowClass(active)}
-        // w-full + marginLeft 会让深层行整体右溢，尾部大小列被面板裁掉
-        // （26.0 KB 只剩 26…）；行宽必须扣掉缩进。
-        style={{
-          marginLeft: depth * 22,
-          width: `calc(100% - ${depth * 22}px)`,
-        }}
-      >
-        <span className="flex size-4 shrink-0 items-center justify-center text-foreground-subtle">
-          {leading}
-        </span>
-        <span className="min-w-0 flex-1 truncate">{name}</span>
-        {trailing}
-      </button>
-    </SimpleTooltip>
+    <ContextMenu onOpenChange={setMenuOpen}>
+      <SimpleTooltip label={tooltipLabel} suppressed={menuOpen}>
+        <ContextMenuTrigger asChild>
+          <button
+            type="button"
+            role="treeitem"
+            aria-level={depth + 1}
+            aria-expanded={treeKind === "dir" ? Boolean(expanded) : undefined}
+            aria-selected={active}
+            data-tree-path={treePath}
+            data-tree-context-menu="true"
+            data-tree-kind={treeKind}
+            data-tree-level={depth + 1}
+            data-tree-expanded={treeKind === "dir" ? Boolean(expanded) : undefined}
+            tabIndex={focusedPath === treePath ? 0 : -1}
+            onFocus={() => setFocusedPath(treePath)}
+            onClick={onClick}
+            onDoubleClick={onDoubleClick}
+            className={treeRowClass(active)}
+            // w-full + marginLeft 会让深层行整体右溢，尾部大小列被面板裁掉
+            // （26.0 KB 只剩 26…）；行宽必须扣掉缩进。
+            style={{
+              marginLeft: depth * 22,
+              width: `calc(100% - ${depth * 22}px)`,
+            }}
+          >
+            <span className="flex size-4 shrink-0 items-center justify-center text-foreground-subtle">
+              {leading}
+            </span>
+            <span className="min-w-0 flex-1 truncate">{name}</span>
+            {trailing}
+          </button>
+        </ContextMenuTrigger>
+      </SimpleTooltip>
+      <ContextMenuContent aria-label={`${name} 操作菜单`}>
+        <ContextMenuItem onSelect={contextMenu.onOpen}>
+          <FolderOpen />
+          {contextMenu.openLabel}
+        </ContextMenuItem>
+        {contextMenu.onEnterDirectory ? (
+          <ContextMenuItem onSelect={contextMenu.onEnterDirectory}>
+            <Folder />
+            设为工作目录
+          </ContextMenuItem>
+        ) : null}
+        {contextMenu.downloadUrl ? (
+          <ContextMenuItem asChild>
+            <a href={contextMenu.downloadUrl} download={name}>
+              <Download />
+              下载文件
+            </a>
+          </ContextMenuItem>
+        ) : null}
+        <ContextMenuSeparator />
+        <ContextMenuItem
+          onSelect={() => void copyText(treePath, "路径已复制")}
+        >
+          <Copy />
+          复制路径
+        </ContextMenuItem>
+        <ContextMenuItem
+          onSelect={() => void copyText(name, "名称已复制")}
+        >
+          <Copy />
+          复制名称
+        </ContextMenuItem>
+      </ContextMenuContent>
+    </ContextMenu>
   );
 }
 
@@ -267,6 +340,19 @@ const TreeNode = memo(function TreeNode({
               setExpanded(nextExpanded);
             }
             onToggleDirectory?.(node.path, nextExpanded);
+          }}
+          contextMenu={{
+            openLabel: isExpanded ? "收起目录" : "展开目录",
+            onOpen: () => {
+              const nextExpanded = !isExpanded;
+              if (!expandedPaths) {
+                setExpanded(nextExpanded);
+              }
+              onToggleDirectory?.(node.path, nextExpanded);
+            },
+            onEnterDirectory: onEnterDirectory
+              ? () => onEnterDirectory(node.path)
+              : undefined,
           }}
           leading={<Folder className="size-4" />}
           name={node.name}
@@ -375,6 +461,13 @@ const TreeNode = memo(function TreeNode({
           : `${node.name} · ${formatWorkspaceBytes(node.size)}`
       }
       onClick={() => onSelectFile?.(node.file)}
+      contextMenu={{
+        openLabel: "打开预览",
+        onOpen: () => onSelectFile?.(node.file),
+        downloadUrl: node.file.missing
+          ? undefined
+          : node.file.downloadUrl || node.file.url || undefined,
+      }}
       leading={getFileIcon(node.file.type)}
       name={node.name}
       trailing={

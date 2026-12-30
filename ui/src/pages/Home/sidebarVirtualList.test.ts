@@ -168,3 +168,33 @@ describe("group header count", () => {
     expect(SIDEBAR_GROUP_HEADER_HEIGHT_PX).toBe(40);
   });
 });
+
+describe("侧栏计数停在首屏页大小回归", () => {
+  it("hasMore 时可能继续增长的组头标记 countIncomplete，已封口组不标", () => {
+    const now = new Date(2026, 11, 23, 12);
+    const rows = groupSidebarSessions(
+      [
+        { sessionId: "p", pinnedAt: new Date(2026, 11, 20).toISOString(), lastActiveAt: new Date(2026, 11, 20).toISOString() },
+        { sessionId: "a", lastActiveAt: new Date(2026, 11, 23, 9).toISOString() },
+        { sessionId: "b", lastActiveAt: new Date(2026, 11, 22, 9).toISOString() },
+      ],
+      now,
+      true
+    );
+    const headers = rows.filter((r) => r.kind === "header");
+    // 置顶可能有更旧的未加载；今天已被昨天封口；昨天是末组可能继续增长
+    expect(headers.map((h) => [h.label, h.countIncomplete])).toEqual([
+      ["置顶", true],
+      ["今天", false],
+      ["昨天", true],
+    ]);
+  });
+  it("无 hasMore 时计数即总数，不标 incomplete", () => {
+    const now = new Date(2026, 11, 23, 12);
+    const rows = groupSidebarSessions(
+      [{ sessionId: "a", lastActiveAt: new Date(2026, 11, 23, 9).toISOString() }],
+      now
+    );
+    expect(rows[0]).toMatchObject({ kind: "header", count: 1, countIncomplete: false });
+  });
+});

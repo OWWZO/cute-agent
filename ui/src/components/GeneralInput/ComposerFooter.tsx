@@ -76,6 +76,11 @@ export type ComposerFooterProps = {
   deliveryGuideDisabledReason?: string | null;
 };
 
+/** 上传菜单宽度：DropdownMenuContent 默认宽绑触发器（32px）且
+ *  min-w-32，菜单只有 128px，「上传附件，可一次多选」与提示项
+ *  被挤成多行重叠；这里给足一行文案的宽度覆盖默认值。 */
+export const COMPOSER_UPLOAD_MENU_CLASS_NAME = "w-56 min-w-56";
+
 const toolBtnClassName = (active?: boolean, disabled?: boolean) =>
   cn(
     "cute-composer-tool inline-flex h-8 max-w-full items-center gap-1 rounded-md px-2 text-ui-base font-normal transition-colors",
@@ -241,13 +246,19 @@ export default function ComposerFooter({
           />
           <PromptInputActionMenuContent
             side="top"
-            className={AI_CHAT_FLOATING_CLASS}
+            align="start"
+            sideOffset={8}
+            className={cn(
+              AI_CHAT_FLOATING_CLASS,
+              COMPOSER_UPLOAD_MENU_CLASS_NAME
+            )}
           >
             <PromptInputActionAddAttachments
               label="上传附件，可一次多选"
               data-testid="composer-upload-menu-item"
+              className="whitespace-nowrap"
             />
-            <PromptInputActionMenuItem disabled>
+            <PromptInputActionMenuItem disabled className="whitespace-nowrap">
               选中后会显示在输入框上方
             </PromptInputActionMenuItem>
           </PromptInputActionMenuContent>

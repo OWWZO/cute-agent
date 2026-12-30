@@ -7,6 +7,7 @@ import {
   panelPercent,
   resolveDefaultLeftWidth,
   resolveWorkspacePanelLayout,
+  WORKSPACE_PANEL_MIN_SIZE,
 } from "./useWorkspacePanels";
 
 describe("workspace panel width calculation", () => {
@@ -51,5 +52,11 @@ describe("workspace panel width calculation", () => {
       chat: 56,
       workspace: 44,
     });
+  });
+});
+
+describe("右面板挤压回归", () => {
+  it("工作区有像素下限，不被百分比压扁", () => {
+    expect(WORKSPACE_PANEL_MIN_SIZE).toBe("320px");
   });
 });

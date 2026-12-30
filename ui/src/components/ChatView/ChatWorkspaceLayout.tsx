@@ -22,6 +22,7 @@ import {
   CHAT_PANEL_MIN_SIZE,
   MAX_LEFT_WIDTH,
   MIN_LEFT_WIDTH,
+  WORKSPACE_PANEL_MIN_SIZE,
   panelPercent,
 } from "./useWorkspacePanels";
 
@@ -423,7 +424,14 @@ export default function ChatWorkspaceLayout({
         onKeyDown={handleSheetKeyDown}
         collapsible
         collapsedSize={0}
-        minSize={panelPercent(24)}
+        // 桌面双栏用像素下限防右面板被百分比/记忆宽度压扁（与对话列
+        // 320px 下限对称）；移动 sheet / 关闭保活时仍走百分比，
+        // 不跟 sheet 的全宽语义打架。
+        minSize={
+          hasWorkspaceLayout && !isMobileSheet
+            ? WORKSPACE_PANEL_MIN_SIZE
+            : panelPercent(24)
+        }
       >
         {/* 移动 sheet 的 grabber：可拖关（下拖/下甩），点按也关闭；
             桌面端 CSS 隐藏。原 ::before 纯装饰已移除，避免双手柄。 */}

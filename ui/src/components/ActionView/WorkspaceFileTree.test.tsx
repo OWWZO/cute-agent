@@ -147,3 +147,30 @@ describe("WorkspaceFileTree 懒加载目录", () => {
     expect(html).toContain("仅显示前 500 项");
   });
 });
+
+describe("WorkspaceFileTree 右键菜单", () => {
+  it("文件行与目录行都是右键菜单触发器", () => {
+    const html = renderToStaticMarkup(
+      <WorkspaceFileTree
+        nodes={[
+          {
+            kind: "dir",
+            name: "notes",
+            path: "notes",
+            size: 0,
+            children: [
+              {
+                kind: "file",
+                name: "report.md",
+                path: "notes/report.md",
+                size: 12,
+                file: { name: "report.md", type: "md", url: "https://example.com/report.md" },
+              } as unknown as WorkspaceTreeNode,
+            ],
+          },
+        ]}
+      />
+    );
+    expect(html.match(/data-tree-context-menu="true"/g)).toHaveLength(2);
+  });
+});

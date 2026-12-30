@@ -1257,8 +1257,9 @@ const ConversationSidebar = memo(function ConversationSidebar(
   // 估高/钉住逻辑统一走 rows。分组含全量 Date.parse，
   // 列表引用不变时不重算（hover/选中等无关渲染直接复用）。
   const listRows: SidebarListRow<ConversationSessionItem>[] = useMemo(
-    () => groupSidebarSessions(filteredSessions),
-    [filteredSessions]
+    () =>
+      groupSidebarSessions(filteredSessions, new Date(), recentSessionsHasMore),
+    [filteredSessions, recentSessionsHasMore]
   );
   // sessionId → 行号 Map：钉住/高亮定位 O(1)，不再每次渲染
   // 多次 findIndex 全表扫。
@@ -2245,7 +2246,7 @@ const ConversationSidebar = memo(function ConversationSidebar(
                               }}
                             >
                               <span>{row.label}</span>
-                              <span className="tabular-nums text-chat-text-muted">{row.count}</span>
+                              <span className="tabular-nums text-chat-text-muted">{row.count}{row.countIncomplete ? "+" : ""}</span>
                             </div>
                           ) : (
                             buildSessionRow(row.session, true)
@@ -2277,7 +2278,7 @@ const ConversationSidebar = memo(function ConversationSidebar(
                           }}
                         >
                           <span>{row.label}</span>
-                          <span className="tabular-nums text-chat-text-muted">{row.count}</span>
+                          <span className="tabular-nums text-chat-text-muted">{row.count}{row.countIncomplete ? "+" : ""}</span>
                         </div>
                       ) : (
                         <div key={row.key}>
