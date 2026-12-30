@@ -5,6 +5,7 @@ export interface CatalogModelRecord {
   modelId: string;
   modelName: string;
   modelType?: string;
+  modelUsage?: string;
   supportsThinking?: number;
   supportsImage?: number;
   contextWindow?: number | null;

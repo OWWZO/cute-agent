@@ -9,6 +9,7 @@ function renderCard(props: {
   title: string;
   summary: string;
   variant?: "grid" | "row";
+  publishedAt?: string;
 }) {
   return renderToStaticMarkup(
     <MemoryRouter>
@@ -19,6 +20,7 @@ function renderCard(props: {
         title: props.title,
         summary: props.summary,
         tags: [],
+        publishedAt: props.publishedAt,
       }}
       variant={props.variant}
       onSelect={vi.fn()}
@@ -103,6 +105,20 @@ describe("FeaturedConversationCard", () => {
     const html = renderCard({ title: "竞品调研", summary: "对比三款产品" });
     expect(html).toContain('data-testid="featured-cover-placeholder"');
     expect(html).toContain("会话回放");
+  });
+
+  it("无封面占位不是骨架条，副标题单行且不重复日期", () => {
+    const html = renderCard({
+      title: "竞品调研",
+      summary: "对比三款产品",
+      publishedAt: "2026-12-30T00:00:00Z",
+    });
+    expect(html).not.toContain("w-28 rounded-full bg-chat-surface");
+    expect(html).toContain("aspect-[16/6]");
+    expect(html).toContain("truncate whitespace-nowrap");
+    expect(html).toContain("完整过程与结论");
+    // 日期只在底部元信息出现一次，封面副标题不再带日期
+    expect(html.match(/2026-12-30/g)).toHaveLength(1);
   });
 
   it("摘要包含标题之外的信息时照常渲染", () => {

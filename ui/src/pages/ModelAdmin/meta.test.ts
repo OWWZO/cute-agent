@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { collapseTestModelDuplicates, matchProviderId, PROVIDER_PRESETS } from "./meta";
+import { collapseTestModelDuplicates, matchProviderId, modelUsageBadgeLabel, PROVIDER_PRESETS } from "./meta";
 
 describe("matchProviderId", () => {
   it("按 Base URL 前缀匹配已知服务商预设", () => {
@@ -69,5 +69,17 @@ describe("collapseTestModelDuplicates", () => {
   it("没有 test_model 时原样返回", () => {
     const models = [{ id: 1, modelId: "a", modelName: "a" }];
     expect(collapseTestModelDuplicates(models)).toEqual({ visible: models, hiddenCount: 0 });
+  });
+});
+
+describe("modelUsageBadgeLabel", () => {
+  it("普通模型缺省用途不挂默认徽标，备用与自定义才标", () => {
+    for (const usage of [undefined, "", "default", " DEFAULT ", "缺省的"]) {
+      expect(modelUsageBadgeLabel(usage)).toBeNull();
+    }
+    for (const usage of ["fallback", "backup", "备用", "备用模型"]) {
+      expect(modelUsageBadgeLabel(usage)).toBe("备用");
+    }
+    expect(modelUsageBadgeLabel("chat")).toBe("chat");
   });
 });

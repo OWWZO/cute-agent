@@ -2,7 +2,7 @@ import dayjs from "dayjs";
 import { ArrowUpRight, MessagesSquare } from "lucide-react";
 import { FadeImage } from "@/components/ui/fade-image";
 import { Link } from "react-router-dom";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 
 import type { FeaturedConversationCard as FeaturedConversationCardModel } from "@/services/featuredConversation";
 import { buildFeaturedConversationDetailPath } from "@/router/routes";
@@ -249,6 +249,9 @@ export default function FeaturedConversationCard(
   const publishedLabel = formatDateTime(card.publishedAt);
   const href = buildFeaturedConversationDetailPath(card.featuredId);
   const summary = cleanFeaturedSummary(card.summary);
+  const coverUrl = card.coverUrl?.trim() || undefined;
+  const [failedCoverSrc, setFailedCoverSrc] = useState<string | null>(null);
+  const showCover = Boolean(coverUrl && failedCoverSrc !== coverUrl);
   const showSummary = hasDistinctSummary(card.title, summary);
   // 统一在渲染前准备标签、日期和跳转地址，grid/row 两种布局共享同一数据语义。
   const handleSelect = onSelect
@@ -265,9 +268,10 @@ export default function FeaturedConversationCard(
         <div
           className={`relative h-20 w-20 shrink-0 overflow-hidden rounded-md sm:h-24 sm:w-28 ${PLACEHOLDER_GRADIENT}`}
         >
-          {card.coverUrl ? (
+          {showCover ? (
             <FadeImage
-              src={card.coverUrl}
+              src={coverUrl}
+              onError={() => setFailedCoverSrc(coverUrl ?? null)}
               alt={card.title}
               className="h-full w-full object-cover group-hover:scale-[1.04]"
             />
@@ -315,26 +319,21 @@ export default function FeaturedConversationCard(
       onSelect={handleSelect}
       className={`flex h-full w-full flex-col overflow-hidden rounded-xl bg-chat-surface text-left transition-[box-shadow,transform] duration-[var(--duration-base)] ease-out hover:-translate-y-0.5 active:scale-[0.99] motion-reduce:translate-none motion-reduce:active:scale-100 ${surfaceClass}`}
     >
-      <div className={`relative aspect-[16/5] overflow-hidden ${PLACEHOLDER_GRADIENT}`}>
-        {card.coverUrl ? (
+      <div className={`relative aspect-[16/6] overflow-hidden ${PLACEHOLDER_GRADIENT}`}>
+        {showCover ? (
           <FadeImage
-            src={card.coverUrl}
+            src={coverUrl}
+              onError={() => setFailedCoverSrc(coverUrl ?? null)}
             alt={card.title}
             className="h-full w-full object-cover group-hover:scale-[1.03]"
           />
         ) : (
           <div
             data-testid="featured-cover-placeholder"
-            className="relative flex h-full flex-col justify-between overflow-hidden border-b border-chat-border p-5"
+            className="relative flex h-full flex-col justify-between overflow-hidden border-b border-chat-border p-4"
           >
-            {/* 对话气泡线条：无封面也一眼看出是会话回放，不是空白块 */}
-            <div aria-hidden className="pointer-events-none absolute -right-4 top-4 space-y-2 opacity-70">
-              <div className="h-3 w-28 rounded-full bg-chat-surface shadow-sm" />
-              <div className="ml-8 h-3 w-20 rounded-full bg-chat-surface-muted shadow-sm" />
-              <div className="h-3 w-24 rounded-full bg-chat-surface shadow-sm" />
-            </div>
             <div className="relative flex items-center justify-between gap-3">
-              <span className="flex h-10 w-10 items-center justify-center rounded-full border border-chat-border bg-chat-surface text-chat-text shadow-sm">
+              <span className="flex h-9 w-9 items-center justify-center rounded-full border border-chat-border bg-chat-surface text-chat-text shadow-sm">
                 <MessagesSquare className="h-5 w-5" aria-hidden />
               </span>
               {tags[0] ? (
@@ -347,8 +346,8 @@ export default function FeaturedConversationCard(
               <div className="text-ui-base font-semibold text-chat-text">
                 会话回放
               </div>
-              <div className="mt-0.5 text-ui-sm text-chat-text-soft">
-                完整过程与结论{publishedLabel ? ` · ${publishedLabel}` : ""}
+              <div className="mt-0.5 truncate whitespace-nowrap text-ui-sm text-chat-text-soft">
+                完整过程与结论
               </div>
             </div>
           </div>

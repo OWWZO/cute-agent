@@ -81,3 +81,15 @@ export function collapseTestModelDuplicates<
   });
   return { visible, hiddenCount };
 }
+
+/**
+ * modelUsage 是用途标记不是「默认模型」开关：default/空/缺省的都是
+ * 普通模型，不挂徽标；只有备用与自定义用途才标例外情况。
+ */
+export function modelUsageBadgeLabel(modelUsage?: string): string | null {
+  const normalized = (modelUsage ?? "").trim();
+  const lower = normalized.toLowerCase();
+  if (!normalized || lower === "default" || normalized === "缺省的") return null;
+  if (["fallback", "backup", "备用", "备用模型"].includes(lower)) return "备用";
+  return normalized;
+}
