@@ -318,22 +318,15 @@ html[data-page-hidden="true"] [class*="orb-"] {
 }
 /*
  * Switch thumb 按压拉伸（iOS 手感）：按下时 thumb 沿轨道方向拉长，
- * checked 态锚定右缘（translate 同步回收拉长量，右缘不溢出轨道）。
  * default 22→28px，sm 12→16px；松手 spring 回弹到圆点。
+ * 坐标只走 switch.tsx 的 translate 一处（按压时同步回收行程，
+ * checked 态右缘锚定不溢出轨道），这里只改 width、不写 transform。
  */
 .cute-switch:active:not(:disabled)[data-size="default"] .cute-switch-thumb {
   width: 28px;
 }
-.cute-switch:active:not(:disabled)[data-size="default"][data-state="checked"]
-  .cute-switch-thumb {
-  transform: translateX(calc(100% - 14px));
-}
 .cute-switch:active:not(:disabled)[data-size="sm"] .cute-switch-thumb {
   width: 16px;
-}
-.cute-switch:active:not(:disabled)[data-size="sm"][data-state="checked"]
-  .cute-switch-thumb {
-  transform: translateX(calc(100% - 10px));
 }
 @media (prefers-reduced-motion: reduce) {
   .cute-switch:active:not(:disabled)[data-size="default"] .cute-switch-thumb {
@@ -341,9 +334,6 @@ html[data-page-hidden="true"] [class*="orb-"] {
   }
   .cute-switch:active:not(:disabled)[data-size="sm"] .cute-switch-thumb {
     width: 12px;
-  }
-  .cute-switch:active:not(:disabled)[data-state="checked"] .cute-switch-thumb {
-    transform: translateX(calc(100% - 2px));
   }
 }
 /*
@@ -364,13 +354,6 @@ html[data-page-hidden="true"] [class*="orb-"] {
   from { opacity: 0; }
   to { opacity: 1; }
 }
-@media (prefers-reduced-motion: reduce) {
-  /* reduced：不延迟不淡入，旋转保留（唯一工作反馈）。 */
-  .cute-spinner {
-    animation: cute-spin var(--loop-spin) linear infinite;
-  }
-}
-
 /* Agent 状态文案亮带：Thinking/Working 时 2.2s 一道亮带扫过 */
 .cute-status-shine {
   background-image: linear-gradient(90deg, currentColor 35%, color-mix(in oklab, currentColor 45%, white) 50%, currentColor 65%);
@@ -384,21 +367,24 @@ html[data-page-hidden="true"] [class*="orb-"] {
   from { background-position: 120% 0; }
   to { background-position: -120% 0; }
 }
-/* 审批卡入场：16px 升起 320ms */
-.cute-approval-enter {
-  animation: cuteApprovalEnter var(--duration-panel) var(--ease-out) both;
-}
-@keyframes cuteApprovalEnter {
-  from { opacity: 0; transform: translateY(16px); }
-  to { opacity: 1; transform: translateY(0); }
+/*
+ * 同挂收口（计划 5.1）：cute-stage-fade 与 cute-status-shine 同挂
+ * 阶段文字时两个 animation 简写互相覆盖、透明文字引用
+ * currentColor 还有消失风险。保留实色短淡入，取消重复扫光，
+ * 运行反馈交给月球；单独挂 shine 的元素不受影响。
+ */
+.cute-stage-fade.cute-status-shine {
+  color: inherit;
+  background-image: none;
+  animation: cuteStageFade var(--duration-feedback) var(--ease-out) backwards;
 }
 /* 轮次底部实时状态：位置变化平滑跟随 */
 .cute-turn-status-foot {
   transition: transform var(--duration-slow) var(--ease-out);
 }
 @media (prefers-reduced-motion: reduce) {
-  .cute-status-shine { animation: none; color: inherit; background-image: none; }
-  .cute-approval-enter { animation: none; }
+  .cute-status-shine,
+  .cute-stage-fade.cute-status-shine { animation: none; color: inherit; background-image: none; }
   .cute-turn-status-foot { transition: none; }
 }
 }
