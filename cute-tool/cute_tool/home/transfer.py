@@ -128,7 +128,12 @@ def mint_ticket(claims: dict[str, Any], secret: Optional[str] = None) -> str:
         raise HomeSemanticError("HOME_TRANSFER_NO_SECRET", "transfer secret is not configured", status_code=503)
     payload = dict(claims)
     payload.setdefault("v", 1)
-    payload.setdefault("exp", int(time.time()) + _TICKET_TTL_DEFAULT)
+    # 预览读票不过期（王指令）：preview/file_preview 不写 exp；
+    # 上传与 download 保持 900s。Java HomeTransferTicket 同口径。
+    if payload.get("kind") in ("preview", "file_preview"):
+        payload.pop("exp", None)
+    else:
+        payload.setdefault("exp", int(time.time()) + _TICKET_TTL_DEFAULT)
     body = _b64url(json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode())
     sig = hmac.new(resolved.encode(), body.encode(), hashlib.sha256).hexdigest()
     return f"{body}.{sig}"
@@ -152,7 +157,9 @@ def verify_ticket(ticket: str, *, kind: str, secret: Optional[str] = None,
         raise HomeSemanticError("HOME_TICKET_INVALID","invalid transfer ticket payload",status_code=403) from None
     if claims.get("kind") != kind:
         raise HomeSemanticError("HOME_TICKET_INVALID","transfer ticket kind mismatch",status_code=403)
-    if int(claims.get("exp") or 0) < int(time.time()):
+    # 预览读票不过期：无 exp 的新票与带旧 exp 的历史票都放行；
+    # 其余 kind 缺 exp 视为过期拒绝。
+    if kind not in ("preview", "file_preview") and int(claims.get("exp") or 0) < int(time.time()):
         raise HomeSemanticError("HOME_TICKET_EXPIRED","transfer ticket expired",status_code=403)
     if require_owner:
         validate_owner_id(claims.get("ownerId"))
@@ -164,11 +171,11 @@ FILE_TICKET_KINDS = ("file_preview", "file_download")
 
 def mint_file_access_ticket(kind: str, request_id: str, file_name: str,
                             secret: Optional[str] = None) -> str:
-    """旧 file_tool 预览/下载签名票：绑 kind/requestId/fileName/exp。
+    """旧 file_tool 预览/下载签名票：绑 kind/requestId/fileName；preview 不过期，download 带 exp。
 
     Python 生成的 preview/download URL 一律带此票（见
     db/file_table_op）；无票直读在 api/file_manage 拒绝。预览票
-    可复用至过期（刷新/Range/304 需要），不是一次性票。
+    不过期可复用（刷新/Range/304 需要），不是一次性票。
     """
     if kind not in FILE_TICKET_KINDS:
         raise ValueError(f"unknown file ticket kind: {kind}")
@@ -288,6 +295,41 @@ class StagingWriter:
         finally:
             self.staged.unlink(missing_ok=True)
 
+
+
+def materialize_legacy_output(owner_id: str, logical: str, target: Path,
+                              store: HomeStore) -> bool:
+    """存量 output/ 产物自愈迁移：旧会话文件只在 skilloutput/
+    {session}/output/ 与 file_db_dir/{session}/，未进新 Home。
+    workspace/output/<rel> 缺失时唯一匹配（同内容多副本算一个）
+    才复制进 Home 并记账；多份不同内容不猜。"""
+    prefix = "workspace/output/"
+    if target.is_file() or not logical.startswith(prefix):
+        return target.is_file()
+    rel = logical[len(prefix):]
+    if not rel or ".." in rel.split("/"):
+        return False
+    roots = []
+    skill_root = Path(os.getenv("CUTE_LEGACY_SKILLOUTPUT_ROOT", "skilloutput"))
+    file_root = Path(os.getenv("FILE_SAVE_PATH", "file_db_dir"))
+    candidates = list(skill_root.glob(f"*/output/{rel}"))
+    if "/" not in rel:
+        candidates += list(file_root.glob(f"*/{rel}"))
+    by_hash: dict[str, Path] = {}
+    for cand in candidates:
+        if cand.is_file():
+            by_hash.setdefault(_sha256_file(cand), cand)
+    if len(by_hash) != 1:
+        return False
+    file_hash, source = next(iter(by_hash.items()))
+    target.parent.mkdir(parents=True, exist_ok=True)
+    tmp = target.with_suffix(target.suffix + ".legacy-tmp")
+    shutil.copyfile(source, tmp)
+    os.replace(tmp, target)
+    stat = target.stat()
+    store.record_upsert(owner_id, logical, size=stat.st_size,
+                        mtime_ns=stat.st_mtime_ns, file_hash=file_hash)
+    return True
 
 class HomeTransferService:
     def __init__(self, config: HomeConfig):
@@ -675,6 +717,8 @@ class HomeTransferService:
     def preview_target(self, claims: dict[str, Any]) -> tuple[Path, str, Optional[str]]:
         owner_id = validate_owner_id(claims.get("ownerId"))
         resolved = self.resolver.resolve(owner_id, str(claims.get("homePath") or ""), None)
+        materialize_legacy_output(owner_id, resolved.logical_path,
+                                  resolved.absolute_path, self.store)
         if not resolved.absolute_path.is_file():
             raise HomeNotFoundError(f"file not found: {claims.get('homePath')}")
         index = self.store.get_file(owner_id, resolved.logical_path)

@@ -227,6 +227,22 @@ class TransferSecurityTest(unittest.TestCase):
         resp = self._put(expired, b"hello")
         self.assertEqual(403, resp.status_code, resp.text)
 
+
+    def test_legacy_output_materializes_into_home_on_preview(self):
+        legacy = Path(self._tmp.name) / "skilloutput" / "s-old" / "output"
+        legacy.mkdir(parents=True)
+        (legacy / "cat.jpg").write_bytes(b"\xff\xd8\xffcat")
+        os.environ["CUTE_LEGACY_SKILLOUTPUT_ROOT"] = str(
+            Path(self._tmp.name) / "skilloutput")
+        self.addCleanup(lambda: os.environ.pop(
+            "CUTE_LEGACY_SKILLOUTPUT_ROOT", None))
+        preview = mint_ticket({"kind": "preview", "ownerId": "u1",
+                               "homePath": "workspace/output/cat.jpg"}, SECRET)
+        resp = self.client.get(f"/v1/home/transfer/preview?ticket={preview}")
+        self.assertEqual(200, resp.status_code, resp.text)
+        self.assertEqual(b"\xff\xd8\xffcat", resp.content)
+        self.assertTrue((self.home / "workspace/output/cat.jpg").is_file())
+
     # ---- 2. 入口流式限长 ---------------------------------------------
     def test_upload_body_over_declared_size_aborts_413(self):
         ticket = mint_ticket(self._claims(size=5), SECRET)

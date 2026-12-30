@@ -81,6 +81,10 @@ class HomeService(HomeToolOpsMixin):
         self, owner_id: str, path: str = "", cwd: Optional[str] = None
     ) -> dict[str, Any]:
         resolved = self.resolver.resolve(owner_id, path, cwd)
+        if not os.path.lexists(resolved.absolute_path):
+            from .transfer import materialize_legacy_output
+            materialize_legacy_output(owner_id, resolved.logical_path,
+                                      resolved.absolute_path, self.store)
         version = self.store.home_version(owner_id)
         if not os.path.lexists(resolved.absolute_path):
             return {
