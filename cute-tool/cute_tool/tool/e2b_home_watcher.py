@@ -11,7 +11,9 @@
     cursor         journal 已写到的最大 seq
     lock           单实例锁（内容为 pid）
     overflow       溢出/断档标记（存在即需要对账兜底，见计划 5.4）
-    pid            watcher 进程 pid（探活依据）
+    pid            watcher 进程 pid（探活依据之一，见 heartbeat）
+    heartbeat      watcher 每秒刷新 mtime；过期即判死（pid 可能
+                   已被别的进程复用，只探 pid 存活会误判在跑）
     watcher.py     本模块生成的 watcher 脚本
     ready          基线扫描完成标记（内容为本次启动 token）
     stop           停止哨兵（stop_watcher 写入，watcher 轮询到后退出）
@@ -63,6 +65,7 @@ CURSOR_NAME = "cursor"
 LOCK_NAME = "lock"
 OVERFLOW_NAME = "overflow"
 PID_NAME = "pid"
+HEARTBEAT_NAME = "heartbeat"
 
 #: upsert 落 journal 时算 hash 的上限，与单文件同步上限一致：
 #: 超过的文件本来就不同步，为它读全文件算 hash 是纯浪费。
@@ -72,6 +75,12 @@ HASH_MAX_BYTES = 100 * 1024 * 1024
 MAX_PENDING_PATHS = 20000
 
 _MARKER = "__CUTE_HOME_WATCHER__"
+
+#: 心跳过期阈值：watcher 每秒刷新，10s 没刷新视为已死/卡死。
+#: 沙箱 pause/resume 后 watcher 可能已死而 pid 被 ipykernel 等
+#: 进程复用（accept-1230f 实证），只探 pid 存活会误判在跑，
+#: flush 每轮等满 10s 且 journal 永不更新、新文件 pull 不回来。
+HEARTBEAT_STALE_SEC = 10.0
 
 # 远端脚本共用的 pid 探活：POSIX 用 kill(pid, 0)；Windows 的
 # os.kill(pid, 0) 不可靠（可能直接终止进程），走 OpenProcess。
@@ -102,6 +111,27 @@ def _pid_alive(pid):
     return True
 """
 
+# 远端脚本共用的 watcher 在跑判定：pid 存活 + 身份/心跳双检。
+# Linux 有 /proc 时 cmdline 必须含 watcher.py（pid 复用直接判死）；
+# 心跳文件存在且过期判死；旧版 watcher 无心跳文件时退回 pid/身份
+# 判定，不误杀还在跑的旧进程（flush 不通时上层会重启升级）。
+_WATCHER_RUNNING_SOURCE = """
+def _watcher_running(pid, state):
+    if not _pid_alive(pid):
+        return False
+    try:
+        with open('/proc/%d/cmdline' % int(pid), 'rb') as handle:
+            cmdline = handle.read().decode('utf-8', 'replace')
+        if cmdline and 'watcher.py' not in cmdline:
+            return False
+    except OSError:
+        pass
+    try:
+        age = time.time() - (state / 'heartbeat').stat().st_mtime
+    except OSError:
+        return True
+    return age <= 10.0
+"""
 
 def remote_home_root(workdir: Optional[str] = None) -> str:
     """远端 Home 根：``<workdir>/home``。"""
@@ -122,9 +152,13 @@ def watcher_script_source() -> str:
     argv；同步谓词由 ``sync_scope`` 同源注入，保证远端黑名单与
     本地 ``is_syncable`` 语义一致。
     """
-    return _WATCHER_TEMPLATE.replace(
-        "__PREDICATE_SOURCE__", remote_predicate_source()
-    ).replace("__PID_ALIVE_SOURCE__", _PID_ALIVE_SOURCE)
+    return (
+        _WATCHER_TEMPLATE.replace(
+            "__PREDICATE_SOURCE__", remote_predicate_source()
+        )
+        .replace("__PID_ALIVE_SOURCE__", _PID_ALIVE_SOURCE)
+        .replace("__WATCHER_RUNNING_SOURCE__", _WATCHER_RUNNING_SOURCE)
+    )
 
 
 def _parse_marker(stdout: str) -> dict[str, Any]:
@@ -140,8 +174,10 @@ def _status_script(workdir: str) -> str:
     return f"""
 import json
 import os
+import time
 from pathlib import Path
 {_PID_ALIVE_SOURCE}
+{_WATCHER_RUNNING_SOURCE}
 state = Path({state!r})
 home = Path({home!r})
 state.mkdir(parents=True, exist_ok=True)
@@ -168,7 +204,7 @@ try:
 except OSError:
     pass
 payload = {{
-    'running': _pid_alive(pid),
+    'running': _watcher_running(pid, state),
     'pid': pid,
     'cursor': cursor,
     'journal_exists': journal.is_file(),
@@ -240,7 +276,7 @@ import subprocess
 import sys
 from pathlib import Path
 state = Path({state!r})
-for name in ('stop', 'ready', 'flush', 'flush_done', {PID_NAME!r}, {LOCK_NAME!r}):
+for name in ('stop', 'ready', 'flush', 'flush_done', {PID_NAME!r}, {LOCK_NAME!r}, {HEARTBEAT_NAME!r}):
     try:
         (state / name).unlink()
     except OSError:
@@ -371,6 +407,7 @@ import os
 import time
 from pathlib import Path
 {_PID_ALIVE_SOURCE}
+{_WATCHER_RUNNING_SOURCE}
 state = Path({state!r})
 def _read(name):
     try:
@@ -383,7 +420,7 @@ except ValueError:
     pid = 0
 script_text = _read('watcher.py')
 supported = 'flush_done' in script_text
-running = _pid_alive(pid)
+running = _watcher_running(pid, state)
 flushed = False
 if running and supported:
     (state / 'flush').write_text({token!r}, encoding='utf-8')
@@ -394,7 +431,9 @@ if running and supported:
             break
         time.sleep(0.05)
 print({_MARKER!r} + json.dumps(
-    {{'running': running, 'supported': supported, 'flushed': flushed}},
+    {{'running': running, 'supported': supported, 'flushed': flushed,
+      'journal_exists': (state / {JOURNAL_NAME!r}).is_file(),
+      'pid_exists': (state / {PID_NAME!r}).is_file()}},
     ensure_ascii=True))
 """
     return _parse_marker(run_remote_python(sandbox, script, timeout=int(timeout) + 30))
@@ -513,6 +552,7 @@ from pathlib import Path
 
 __PREDICATE_SOURCE__
 __PID_ALIVE_SOURCE__
+__WATCHER_RUNNING_SOURCE__
 
 ROOT = Path(sys.argv[1])
 STATE = Path(sys.argv[2])
@@ -532,6 +572,7 @@ READY_FILE = STATE / "ready"
 STOP_FILE = STATE / "stop"
 FLUSH_FILE = STATE / "flush"
 FLUSH_DONE_FILE = STATE / "flush_done"
+HEARTBEAT_FILE = STATE / "heartbeat"
 
 _stop = False
 
@@ -635,7 +676,7 @@ def main():
         existing = int(LOCK_FILE.read_text(encoding="utf-8").strip() or 0)
     except (OSError, ValueError):
         existing = 0
-    if existing and existing != os.getpid() and _pid_alive(existing):
+    if existing and existing != os.getpid() and _watcher_running(existing, STATE):
         return 0
     _atomic_write(LOCK_FILE, str(os.getpid()))
     _atomic_write(PID_FILE, str(os.getpid()))
@@ -656,7 +697,23 @@ def main():
     _atomic_write(READY_FILE, TOKEN)
     pending = {}
     last_change = 0.0
+    last_heartbeat = 0.0
     while True:
+        # 被新 watcher 接管（心跳过期误判/重启）时旧进程自退，
+        # 避免两个 watcher 同时写 journal。
+        try:
+            owner = LOCK_FILE.read_text(encoding="utf-8").strip()
+        except OSError:
+            owner = ""
+        if owner and owner != str(os.getpid()):
+            break
+        now = time.monotonic()
+        if now - last_heartbeat >= 1.0:
+            last_heartbeat = now
+            try:
+                _atomic_write(HEARTBEAT_FILE, str(time.time()))
+            except OSError:
+                pass
         stopping = _stop or STOP_FILE.is_file()
         if stopping and not pending:
             break
@@ -751,8 +808,15 @@ def main():
                 FLUSH_FILE.unlink()
             except OSError:
                 pass
-    # 退出清理：只删自己写的 pid/lock/ready，journal/cursor/overflow 留存。
-    for path in (PID_FILE, LOCK_FILE, READY_FILE, STOP_FILE):
+    # 退出清理：只删自己写的 pid/lock/ready/heartbeat，
+    # journal/cursor/overflow 留存；已被接管时不删新 owner 的文件。
+    try:
+        owner = LOCK_FILE.read_text(encoding="utf-8").strip()
+    except OSError:
+        owner = ""
+    if owner and owner != str(os.getpid()):
+        return 0
+    for path in (PID_FILE, LOCK_FILE, READY_FILE, STOP_FILE, HEARTBEAT_FILE):
         try:
             path.unlink()
         except OSError:

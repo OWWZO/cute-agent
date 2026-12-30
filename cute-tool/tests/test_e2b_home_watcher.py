@@ -5,11 +5,13 @@ watcher 是真拉起的后台进程（假远端映射到本机临时目录），
 改/删/新建/黑名单都走真文件系统，journal 条目从远端读回断言。
 """
 import hashlib
+import os
 import time
 import unittest
 
 from cute_tool.tool.e2b_home_watcher import (
     ensure_watcher,
+    flush_journal,
     read_journal,
     remote_home_root,
     remote_state_dir,
@@ -148,6 +150,42 @@ class HomeWatcherTest(unittest.TestCase):
         self.assertEqual(
             f"{WORKDIR}/.cute-home-sync", remote_state_dir(WORKDIR)
         )
+
+    def test_reused_pid_dead_watcher_is_not_running(self):
+        # 沙箱 pause/resume 后 watcher 已死、pid 被别的进程复用
+        # （accept-1230f 实证：pid 文件指向 ipykernel）。只探 pid
+        # 存活会误判在跑：flush 每轮等满 10s、journal 永不更新、
+        # 新文件永远 pull 不回来。心跳过期必须判死并能自愈重启。
+        state = remote_state_dir(WORKDIR)
+        self.sandbox.seed({
+            f"{state}/watcher.py": watcher_script_source().encode(),
+            f"{state}/pid": str(os.getpid()).encode(),
+            f"{state}/lock": str(os.getpid()).encode(),
+            f"{state}/journal.jsonl": (
+                b'{"seq": 1, "op": "upsert", "path": "old.txt",'
+                b' "size": 3, "mtime_ns": 1}\n'
+            ),
+            f"{state}/cursor": b"1",
+            f"{state}/heartbeat": b"stale",
+            f"{HOME}/old.txt": b"old",
+        })
+        stale = time.time() - 3600
+        os.utime(self.sandbox.local_path(f"{state}/heartbeat"),
+                 (stale, stale))
+        self.assertFalse(watcher_status(self.sandbox, WORKDIR)["running"])
+        started = time.monotonic()
+        flushed = flush_journal(self.sandbox, WORKDIR, timeout=10.0)
+        self.assertLess(time.monotonic() - started, 5.0)
+        self.assertFalse(flushed["running"])
+        # ensure 自愈：拉起真 watcher，断档写 overflow，新变更入 journal。
+        status = self.ensure()
+        self.assertTrue(status["running"])
+        self.assertFalse(status["already_running"])
+        self.assertNotEqual(os.getpid(), status["pid"])
+        self.sandbox.write_remote(f"{HOME}/chart.png", b"png-bytes")
+        journal = self.wait_entries(cursor=1, count=1)
+        self.assertEqual("chart.png", journal["entries"][-1]["path"])
+        self.assertTrue(journal["overflow"])
 
 
 if __name__ == "__main__":

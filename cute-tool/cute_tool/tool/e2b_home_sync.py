@@ -68,6 +68,7 @@ from cute_tool.home.config import home_db_path, home_root
 from cute_tool.home.store import HomeStore
 from cute_tool.tool.e2b_home_watcher import (
     clear_overflow,
+    ensure_watcher,
     flush_journal,
     journal_state,
     read_journal,
@@ -525,11 +526,38 @@ class HomeMirror:
         return self.session_id or f"e2b:{self.sandbox_id}"
 
     def _flush_journal(self) -> None:
-        """push/pull 前强制 watcher 落账（去抖竞态），失败不堵同步。"""
+        """push/pull 前强制 watcher 落账（去抖竞态），失败不堵同步。
+
+        watcher 已死（pid 复用/心跳过期）或 flush 等满超时说明它
+        不再落账：不自愈的话每步白等 10s 且新文件永远 pull 不
+        回来。判死直接 ensure 拉起（断档 overflow 触发对账）；
+        在跑却不回 flush 的重启一次再 flush。
+        """
         try:
-            flush_journal(self.sandbox, self.workdir)
+            result = flush_journal(self.sandbox, self.workdir)
         except Exception as exc:
             logger.warning("[home_sync] flush journal failed: {}", exc)
+            return
+        if result.get("flushed"):
+            return
+        if not result.get("running") and not result.get("pid_exists"):
+            # watcher 从未启动（无 pid 文件）：启动时机归调用方
+            # ensure，这里不擅自拉起改变基线语义。
+            return
+        try:
+            if result.get("running"):
+                logger.warning(
+                    "[home_sync] watcher flush timed out; restarting it"
+                )
+                from cute_tool.tool.e2b_home_watcher import stop_watcher
+
+                stop_watcher(self.sandbox, self.workdir)
+            ensure_watcher(self.sandbox, self.workdir)
+            flush_journal(self.sandbox, self.workdir)
+        except Exception as exc:
+            logger.warning(
+                "[home_sync] watcher self-heal failed: {}", exc
+            )
 
     @staticmethod
     def _parse_baseline(replica: Optional[dict]) -> dict[str, Any]:
