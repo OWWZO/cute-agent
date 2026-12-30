@@ -449,8 +449,14 @@ function resolveMarkdownArtifactHrefWithLookup(
   // 聊天终答没有 baseUrl：登记清单未命中时，Home 相对路径截取
   // 补预览前缀直接请求（王的设计）；裸文件名/cwd 相对不是身份，
   // 不截取。文件不存在时请求 404，渲染层降级为普通文本/链接。
-  if (sessionId && lookupName && isHomeRelativePath(lookupName)) {
-    return buildHomePreviewUrl(sessionId, lookupName);
+  if (sessionId && lookupName && lookupName.includes("/")) {
+    // 存量引用缺 workspace/ 前缀（如 output/chart.png，旧 workspace
+    // 根相对）：与 identityPath 同口径补前缀拼预览，不把裸相对
+    // 路径留给浏览器按当前页面解析成 404 链接。
+    const homePath = isHomeRelativePath(lookupName)
+      ? lookupName
+      : `workspace/${lookupName}`;
+    return buildHomePreviewUrl(sessionId, homePath);
   }
   return raw;
 }

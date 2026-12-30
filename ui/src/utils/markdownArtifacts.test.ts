@@ -465,10 +465,10 @@ describe("markdownArtifacts", () => {
 
   });
 
-  it("清单为空时裸文件名与越界引用维持原样", () => {
+  it("清单为空时存量 output/ 引用补 workspace 前缀拼预览，越界维持原样", () => {
     expect(
       resolveMarkdownArtifactHref("output/report.md", [], undefined, "session-1")
-    ).toBe("output/report.md");
+    ).toContain("content?path=workspace%2Foutput%2Freport.md");
     expect(
       resolveMarkdownArtifactHref("../secret.png", [], undefined, "session-1")
     ).toBe("../secret.png");
@@ -671,7 +671,7 @@ describe("IncrementalMarkdownArtifactRewriter", () => {
     ).toBe(external);
   });
 
-  it("无会话或非 Home 形态相对路径不补前缀", () => {
+  it("无会话不补前缀，有会话存量相对路径补 workspace 前缀", () => {
     expect(
       resolveMarkdownArtifactHref(
         "workspace/your_files/cat.png",
@@ -687,7 +687,7 @@ describe("IncrementalMarkdownArtifactRewriter", () => {
         undefined,
         "session-1"
       )
-    ).toBe("output/cat.png");
+    ).toContain("content?path=workspace%2Foutput%2Fcat.png");
   });
 });
 
