@@ -564,8 +564,12 @@ export type ArtifactPayload = {
 
 export type PlanPayload = {
   title?: string;
+  /** 阶段名与步骤一一对应，由计划卡解释。 */
+  stages?: unknown;
   /** 计划步骤是自由结构，由计划卡解释。 */
   steps?: unknown;
+  /** 每步状态（completed/in_progress/not_started），与 steps 同序。 */
+  stepStatus?: unknown;
   text?: string;
 };
 

@@ -785,7 +785,11 @@ public final class ConversationRowMapper {
             }
             case PLAN -> {
                 putIfPresent(payload, "title", resolved.text("title", "planTitle"));
+                // stages/stepStatus 是计划卡进度事实：丢掉它们前端只能伪造
+                // 全 in_progress，进度恒为 0/N。
+                putIfPresent(payload, "stages", resolved.value("stages"));
                 putIfPresent(payload, "steps", resolved.value("steps", "items"));
+                putIfPresent(payload, "stepStatus", resolved.value("stepStatus"));
                 putIfPresent(payload, "text", firstText(
                         item.getDelta(), resolved.text("result")));
             }

@@ -296,7 +296,9 @@ export const CONVERSATION_WIRE_FIELDS = {
     ],
     "plan": [
       "title",
+      "stages",
       "steps",
+      "stepStatus",
       "text"
     ],
     "hitl": [
@@ -490,7 +492,9 @@ export type WireHitlPayload = {
 
 export type WirePlanPayload = {
   title?: string | null;
+  stages?: unknown | null;
   steps?: unknown | null;
+  stepStatus?: unknown | null;
   text?: string | null;
 };
 

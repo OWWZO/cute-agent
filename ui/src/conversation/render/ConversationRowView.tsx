@@ -151,21 +151,86 @@ function PlanApprovalTimelineCard({
   );
 }
 
+function normalizePlanStepStatus(value: unknown): string | undefined {
+  const status = text(value).trim().toLowerCase().replace(/-/g, "_");
+  switch (status) {
+    case "completed":
+    case "done":
+    case "success":
+      return "completed";
+    case "in_progress":
+    case "inprogress":
+    case "running":
+      return "in_progress";
+    case "not_started":
+    case "pending":
+    case "todo":
+      return "not_started";
+    default:
+      return undefined;
+  }
+}
+
+function planStepStatusOf(step: unknown): string | undefined {
+  return isRecord(step) ? normalizePlanStepStatus(step.status) : undefined;
+}
+
+/**
+ * 组装计划卡模型：优先用后端每步 stepStatus（与 steps 同序），
+ * 缺失时才按行状态兜底。旧实现无条件全标 in_progress/completed，
+ * 运行中进度恒为 0/N、结束瞬间跳 N/N。
+ */
+function buildConversationPlan(params: {
+  title: string;
+  rawSteps: unknown[];
+  rawStages?: unknown;
+  rawStepStatus?: unknown;
+  running: boolean;
+}): CHAT.Plan {
+  const stages = Array.isArray(params.rawStages) ? params.rawStages : [];
+  const statuses = Array.isArray(params.rawStepStatus)
+    ? params.rawStepStatus
+    : [];
+  const steps: string[] = [];
+  const stageTexts: string[] = [];
+  const stepStatus: string[] = [];
+  params.rawSteps.forEach((step, index) => {
+    const stepText = planStepText(step);
+    const stageText = planStepText(stages[index]);
+    if (!stepText && !stageText) {
+      return;
+    }
+    steps.push(stepText || stageText);
+    stageTexts.push(stageText || stepText);
+    stepStatus.push(
+      normalizePlanStepStatus(statuses[index]) ??
+        planStepStatusOf(step) ??
+        (params.running
+          ? steps.length === 1
+            ? "in_progress"
+            : "not_started"
+          : "completed")
+    );
+  });
+  return {
+    title: params.title,
+    steps,
+    stages: stageTexts,
+    stepStatus,
+  } as unknown as CHAT.Plan;
+}
+
 export function conversationPlanFromRow(
   row: Extract<ConversationRow, { kind: "plan" }>
 ): CHAT.Plan {
   const payload = row.payload;
-  const steps = Array.isArray(payload.steps)
-    ? payload.steps.map(planStepText).filter(Boolean)
-    : [];
-  return {
+  return buildConversationPlan({
     title: text(payload.title) || "执行计划",
-    steps,
-    stages: steps,
-    stepStatus: steps.map(() =>
-      row.status === "RUNNING" ? "in_progress" : "completed"
-    ),
-  } as unknown as CHAT.Plan;
+    rawSteps: Array.isArray(payload.steps) ? payload.steps : [],
+    rawStages: payload.stages,
+    rawStepStatus: payload.stepStatus,
+    running: row.status === "RUNNING",
+  });
 }
 
 /**
@@ -178,15 +243,11 @@ export function conversationPlanFromState(
   if (!plan) {
     return undefined;
   }
-  const steps = plan.steps.map(planStepText).filter(Boolean);
-  return {
+  return buildConversationPlan({
     title: plan.title || "执行计划",
-    steps,
-    stages: steps,
-    stepStatus: steps.map(() =>
-      plan.status === "RUNNING" ? "in_progress" : "completed"
-    ),
-  } as unknown as CHAT.Plan;
+    rawSteps: plan.steps,
+    running: plan.status === "RUNNING",
+  });
 }
 
 export const ConversationRowView = memo(function ConversationRowView({

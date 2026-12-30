@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { resolveStreamingSummary } from "./ThinkingBlock";
+import {
+  isPredominantlyEnglishThinking,
+  resolveStreamingSummary,
+} from "./ThinkingBlock";
 
 function splitParagraphs(text: string): string[] {
   return text
@@ -16,6 +19,17 @@ describe("resolveStreamingSummary", () => {
     expect(resolveStreamingSummary("空\n\n")).toBe("空");
     expect(resolveStreamingSummary("\n  \n")).toBeUndefined();
     expect(resolveStreamingSummary("超长".repeat(1000))).toBeUndefined();
+  });
+
+  it("英文思考不进折叠摘要，避免原文外露", () => {
+    expect(
+      resolveStreamingSummary(
+        "I need to inspect the repository first\nThen I will run the tests\nstreaming"
+      )
+    ).toBeUndefined();
+    expect(isPredominantlyEnglishThinking("I need to inspect the repository")).toBe(true);
+    expect(isPredominantlyEnglishThinking("先看仓库结构，再跑测试")).toBe(false);
+    expect(isPredominantlyEnglishThinking("先看 web_fetch 的状态投影")).toBe(false);
   });
 });
 

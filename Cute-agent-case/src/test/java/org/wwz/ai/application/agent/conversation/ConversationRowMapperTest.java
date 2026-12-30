@@ -1131,6 +1131,24 @@ public class ConversationRowMapperTest {
         Assert.assertEquals("final", rows.get(1).getPayload().get("phase"));
     }
 
+    @Test
+    public void planRowKeepsStagesAndStepStatus() {
+        Map<String, Object> task = resultMap("plan", null);
+        task.put("title", "执行计划");
+        task.put("stages", List.of("调研", "实现", "验证"));
+        task.put("steps", List.of("看代码", "改投影", "跑测试"));
+        task.put("stepStatus", List.of("completed", "in_progress", "not_started"));
+
+        ConversationRow row = ConversationRowMapper.mapRun(
+                "turn-1", run(ExecutionLedgerConstants.STATUS_SUCCESS),
+                List.of(item("plan:1", "PLAN", "RUNNING", task, null))).get(0);
+
+        Assert.assertEquals(List.of("调研", "实现", "验证"),
+                row.getPayload().get("stages"));
+        Assert.assertEquals(List.of("completed", "in_progress", "not_started"),
+                row.getPayload().get("stepStatus"));
+    }
+
     private DialogueRunView run(int status) {
         return run(status, null);
     }

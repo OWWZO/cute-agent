@@ -109,6 +109,30 @@ public class BaseAgentStreamEventHandlerFinishTest {
         Assert.assertFalse("新协议不再写 resultMap 信封", eventData.containsKey("resultMap"));
     }
 
+    @Test
+    @SuppressWarnings("unchecked")
+    public void failedToolResultKeepsStatusAndErrorMsgOnWire() {
+        AgentStreamResult result = handler.buildEvent("req-fetch", AgentStreamEvent.builder()
+                .requestId("req-fetch")
+                .messageType("tool_result")
+                .toolResult(ToolResultStreamPayload.builder()
+                        .toolName("web_fetch")
+                        .toolCallId("call-fetch")
+                        .toolParam(Map.of("url", "https://example.invalid"))
+                        .toolResult("web_fetch 失败：HTTP 404")
+                        .build())
+                .resultMap(Map.of(
+                        "status", "failed",
+                        "errorMsg", "web_fetch 失败：HTTP 404"))
+                .build());
+
+        Map<String, Object> eventData =
+                (Map<String, Object>) result.getEventData().get("eventData");
+        Assert.assertEquals("工具失败状态不能在实时帧投影时丢失，否则前端标绿完成",
+                "failed", eventData.get("status"));
+        Assert.assertEquals("web_fetch 失败：HTTP 404", eventData.get("errorMsg"));
+    }
+
     private static final class TestableHandler extends BaseAgentStreamEventHandler {
 
         private TestableHandler() {

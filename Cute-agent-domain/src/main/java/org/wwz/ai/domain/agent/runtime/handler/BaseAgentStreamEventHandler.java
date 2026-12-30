@@ -356,6 +356,10 @@ public class BaseAgentStreamEventHandler {
                 // 这里若直接放 ToolResultStreamPayload，内存实时帧里的 toolName/toolParam
                 // 会被 ConversationRowMapper 当成非 Map 跳过，工具卡退化成 “tool”。
                 payload.put("toolResult", plainValue(agentResponse.getToolResult()));
+                // 失败状态只在 resultMap（BaseAgent.sendToolResult）：不透传的话
+                // 实时行投影无从知道工具失败，会把失败卡标成绿色完成。
+                copyIfPresent(payload, agentResponse.getResultMap(), "status");
+                copyIfPresent(payload, agentResponse.getResultMap(), "errorMsg");
                 // 子 Agent 嵌套标签在 resultMap（SubAgentPrinter），需透传到前端
                 appendSubAgentNestingTags(payload, agentResponse.getResultMap());
                 break;

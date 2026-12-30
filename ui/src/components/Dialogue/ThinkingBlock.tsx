@@ -176,6 +176,20 @@ function scheduleThinkingScrollToBottom(
   });
 }
 
+/**
+ * 英文思考判定：几乎没有汉字且英文词足够多。英文原生 CoT 默认不外露——
+ * 不自动展开、折叠摘要也不贴原文，用户点开仍可看全文。
+ * 中文思考里夹工具名/代码标识不误判（有汉字即不算英文）。
+ */
+export function isPredominantlyEnglishThinking(text: string): boolean {
+  const cjk = text.match(/[\u3400-\u9fff]/g)?.length ?? 0;
+  if (cjk > 0) {
+    return false;
+  }
+  const latinWords = text.match(/[A-Za-z]{2,}/g)?.length ?? 0;
+  return latinWords >= 3;
+}
+
 /** 收起 + 流式时，标题右侧滚动显示思考的最后一行（图3 的核心观感）。 */
 export function resolveStreamingSummary(text: string): string | undefined {
   // 只展示已经换行结束的完整行。若拿正在增长的末行做摘要，右侧文本会每个
@@ -191,7 +205,8 @@ export function resolveStreamingSummary(text: string): string | undefined {
     const start = text.lastIndexOf("\n", end - 1) + 1;
     const line = text.slice(start, end).trim();
     if (line) {
-      return line;
+      // 英文思考原文不进折叠摘要；继续往上找也没有意义，整段都是英文。
+      return isPredominantlyEnglishThinking(line) ? undefined : line;
     }
     end = start - 1;
   }
@@ -238,11 +253,12 @@ export const ThinkingBlock = memo(function ThinkingBlock({
   /** 用户手动点过折叠后，流式过程中不再被强制拉开 */
   const userToggledRef = useRef(false);
   const isFoldable = foldable && Boolean(text.trim());
-  const [open, setOpen] = useState(
-    () => Boolean(streaming) || !autoCollapseOnStreamEnd
-  );
-  const [shouldRenderContent, setShouldRenderContent] = useState(() =>
-    Boolean(streaming) || !autoCollapseOnStreamEnd
+  const englishThinking = isPredominantlyEnglishThinking(text);
+  const initiallyOpen =
+    !autoCollapseOnStreamEnd || (Boolean(streaming) && !englishThinking);
+  const [open, setOpen] = useState(() => initiallyOpen);
+  const [shouldRenderContent, setShouldRenderContent] = useState(
+    () => initiallyOpen
   );
   // 限高 160px 内滚动：内容真溢出且非流式时底部渐隐，提示下方还有内容。
   const [overflowing, setOverflowing] = useState(false);
@@ -267,7 +283,7 @@ export const ThinkingBlock = memo(function ThinkingBlock({
           escaped: false,
           pendingProgrammaticTop: null,
         };
-        if (!userToggledRef.current) {
+        if (!userToggledRef.current && !englishThinking) {
           setOpen(true);
         }
       }
@@ -293,7 +309,7 @@ export const ThinkingBlock = memo(function ThinkingBlock({
       pinScroll({ mode: "below" });
       setOpen(false);
     }, STREAM_END_SETTLE_MS);
-  }, [autoCollapseOnStreamEnd, pinScroll, streaming, text]);
+  }, [autoCollapseOnStreamEnd, englishThinking, pinScroll, streaming, text]);
 
   useEffect(() => {
     return () => {

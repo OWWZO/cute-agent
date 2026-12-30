@@ -158,7 +158,9 @@ public sealed interface ConversationRowPayload {
 
     @JsonInclude(JsonInclude.Include.NON_NULL)
     record Plan(String title,
+                Object stages,
                 Object steps,
+                Object stepStatus,
                 String text) implements ConversationRowPayload {
     }
 

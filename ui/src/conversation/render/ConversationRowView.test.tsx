@@ -16,7 +16,10 @@ vi.mock("@/components/cuteui/AssistantMarkdown", () => ({
 }));
 
 import type { ConversationRow } from "../protocol/rows";
-import { ConversationRowView } from "./ConversationRowView";
+import {
+  ConversationRowView,
+  conversationPlanFromRow,
+} from "./ConversationRowView";
 
 function row(overrides: Record<string, unknown>): ConversationRow {
   return {
@@ -35,6 +38,29 @@ function row(overrides: Record<string, unknown>): ConversationRow {
     ...overrides,
   } as unknown as ConversationRow;
 }
+
+describe("conversationPlanFromRow", () => {
+  it("保留每步真实状态，计划卡进度随 stepStatus 更新而不是恒为 0/N", () => {
+    const plan = conversationPlanFromRow(
+      row({
+        kind: "plan",
+        status: "RUNNING",
+        payload: {
+          title: "执行计划",
+          stages: ["调研", "实现", "验证"],
+          steps: ["看代码", "改投影", "跑测试"],
+          stepStatus: ["completed", "in_progress", "not_started"],
+        },
+      }) as never
+    );
+    expect(plan.stages).toEqual(["调研", "实现", "验证"]);
+    expect(plan.stepStatus).toEqual([
+      "completed",
+      "in_progress",
+      "not_started",
+    ]);
+  });
+});
 
 describe("ConversationRowView assistant body", () => {
   it("renders intermediate assistant text through the OpenUI renderer", () => {

@@ -232,7 +232,9 @@ public final class ConversationRowPayloads {
     private static ConversationRowPayload.Plan plan(Map<String, Object> source) {
         return new ConversationRowPayload.Plan(
                 text(source, "title"),
+                source.get("stages"),
                 source.get("steps"),
+                source.get("stepStatus"),
                 text(source, "text")
         );
     }
