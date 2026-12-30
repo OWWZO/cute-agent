@@ -343,3 +343,10 @@ HTML 由 iframe 直接加载，浏览器按 HTML 自身地址解析 `<img>`、`<
 - **CodeMode**：六能力走 Home API，单次执行读缓存 + 写缓冲 overlay、成功后批量刷写登记，新增 `readMany({paths})` / `writeMany({files})`；`readCsv` 解析在 Python 只回 rows；`workspaceFile` 源码经 Home API 按需取、按哈希 LRU 缓存。
 - **用户技能**：进 Home 归 Python，Java 经 API 读元数据与 `SKILL.md`，`skills_search` / `skill_view` / 提示词索引合并 Home 技能（同名 Home 优先），上传确认后新会话可用。
 - **写路径记账**：工具写/edit、CLI 登记、直连落位、CodeMode 刷写各记一条日志；删除进回收站记 delete、重命名记 delete+upsert、外部写由 reconcile 对账记账。
+
+## 存量引用自愈（2026-12-30）
+
+- 预览票不过期双端同口径：Java 与 Python 签/验都对 `preview`/`file_preview` 不写不验 `exp`（历史带过期 exp 的 file_preview 票也放行）；`upload`/`file_download` 仍 900 秒。只改一端会让无 exp 新票被对端判过期，改票据时两端同改同测。
+- 存量相对引用（精品/旧会话正文里的 `output/<file>`）有 sessionId 时前端补 `workspace/` 前缀拼 content 预览，不留裸相对路径给浏览器解析 404。
+- Home 缺 `workspace/output/<rel>` 时 Python 预览/stat 从旧 `skilloutput/*/output/<rel>`、`file_db_dir/*/<file>` 唯一内容匹配物化进 Home 并记账；多份不同内容不猜。
+- 生图历史回放不再原样下发存量 file_tool 地址（无票/过期票）：后端按文件名映射 `workspace/output/<fileName>` 重签 Home preview 票。
