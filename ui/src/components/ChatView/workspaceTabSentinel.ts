@@ -12,6 +12,40 @@ import { normalizeToolDisplayFile } from "@/utils/taskArtifacts";
  * ActionView 随后才异步上报 `openTabs > 0`。这中间必须继续挂载工作区，
  * 否则 ActionView 会被卸载，刚消费掉的文件 tab 也一起消失。
  */
+export type WorkspacePanelOpenOrigin = "auto" | "explicit" | null;
+
+/**
+ * 切会话首帧的面板打开状态。打开状态 state 还停在上一会话时
+ * （effect 尚未同步），必须按新会话存档派生，否则上一会话的
+ * open 会让新会话 ActionView 以 active 挂载并自动补首页标签，
+ * 右侧被文件树顶替、原标签看似消失。同会话沿用当前状态。
+ */
+export function resolveSessionWorkspaceOpenState(params: {
+  stateSessionKey: string;
+  sessionKey: string;
+  openRequested: boolean;
+  homeExplicit: boolean;
+  origin: WorkspacePanelOpenOrigin;
+  storedOpen: boolean;
+}): {
+  openRequested: boolean;
+  homeExplicit: boolean;
+  origin: WorkspacePanelOpenOrigin;
+} {
+  if (params.stateSessionKey === params.sessionKey) {
+    return {
+      openRequested: params.openRequested,
+      homeExplicit: params.homeExplicit,
+      origin: params.origin,
+    };
+  }
+  return {
+    openRequested: params.storedOpen,
+    homeExplicit: params.storedOpen,
+    origin: params.storedOpen ? "explicit" : null,
+  };
+}
+
 export function hasWorkspaceSurface(params: {
   workspaceHasTabs: boolean;
   hasPendingOpenIntent: boolean;

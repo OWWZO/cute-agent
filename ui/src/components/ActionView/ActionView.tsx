@@ -94,7 +94,10 @@ import WorkspaceHomePanel from "./WorkspaceHomePanel";
 import { WorkspaceTabOverview } from "./WorkspaceTabOverview";
 import { WorkspaceTabIcon } from "./WorkspaceTabIcon";
 import { TabTitleTooltip } from "./TabTitleTooltip";
-import { resolveWorkspaceTabDisplay } from "./workspaceTabDisplay";
+import {
+  disambiguateWorkspaceTabDisplays,
+  resolveWorkspaceTabDisplay,
+} from "./workspaceTabDisplay";
 import { resolveWorkspaceTabKeyboardIndex } from "./workspaceTabKeyboard";
 import {
   pruneTabHistory,
@@ -409,6 +412,16 @@ const ActionViewInner = forwardRef<ActionViewRef, ActionViewProps>((props, ref) 
   const [selectedKey, setSelectedKey] = useState<string>(
     () => readWorkspaceTabState(workspaceStateKey).selectedKey
   );
+  // 标签存档恢复是否已落定：落定前不持久化当前标签集、不自动补
+  // 首页标签，否则刷新首帧的空标签/自动首页会覆盖存档，刷新后
+  // 只剩一个文件。内存缓存已有标签（保活切回）视为已落定。
+  const [tabsRestoreSettled, setTabsRestoreSettled] = useState(
+    () => readWorkspaceTabState(workspaceStateKey).tabs.length > 0
+  );
+  const openTabsRef = useRef(openTabs);
+  useEffect(() => {
+    openTabsRef.current = openTabs;
+  }, [openTabs]);
   // 面包屑下钻目标（P2）：点父级目录 → 打开文件总览并展开到该目录。
   const [homeFocusPath, setHomeFocusPath] = useState<{
     path: string;
@@ -448,6 +461,9 @@ const ActionViewInner = forwardRef<ActionViewRef, ActionViewProps>((props, ref) 
     const stored = readWorkspacePanelState(workspacePanelScope, panelSessionId);
     setInitialPanelState(stored);
     setPanelExpandedPaths(stored.expandedPaths);
+    if (!openTabsRef.current.length) {
+      setTabsRestoreSettled(false);
+    }
   }, [workspacePanelScope, panelSessionId]);
   const [panelExpandedPaths, setPanelExpandedPaths] = useState<string[]>(
     initialPanelState.expandedPaths
@@ -463,6 +479,54 @@ const ActionViewInner = forwardRef<ActionViewRef, ActionViewProps>((props, ref) 
       selectedFilePath: path,
     });
   });
+  // 全部文件标签 + 首页标签 + 选中标签随开/关/切换写回存档，
+  // 刷新后原样恢复（此前只存当前预览文件，其余标签必丢）。
+  // 非文件标签（任务/智能体等）不进存档，选中它们时不改
+  // selectedTabKey，刷新落回上次文件/首页标签。
+  useEffect(() => {
+    if (!tabsRestoreSettled || !panelSessionId) {
+      return;
+    }
+    const fileTabs = openTabs.filter(
+      (tab): tab is WorkspaceFileItem =>
+        !isWorkspaceHomeTab(tab) &&
+        !isSourceTab(tab) &&
+        !isAgentTab(tab) &&
+        !isSessionTreeTab(tab) &&
+        !isSessionTab(tab) &&
+        !isTaskTab(tab) &&
+        !isDesktopTab(tab)
+    );
+    const openFilePaths = [
+      ...new Set(
+        fileTabs.map((tab) => workspaceRelativePath(tab)).filter(Boolean)
+      ),
+    ];
+    const selectedTab = openTabs.find(
+      (tab) => workspaceTabKey(tab) === selectedKey
+    );
+    const patch: Parameters<typeof updateWorkspacePanelState>[2] = {
+      openFilePaths,
+      homeTabOpen: openTabs.some((tab) => isWorkspaceHomeTab(tab)),
+    };
+    const selectedFileTab = selectedTab
+      ? fileTabs.find((tab) => tab === selectedTab)
+      : undefined;
+    if (selectedTab && isWorkspaceHomeTab(selectedTab)) {
+      patch.selectedTabKey = "workspace-home";
+    } else if (selectedFileTab) {
+      const path = workspaceRelativePath(selectedFileTab);
+      patch.selectedTabKey = path;
+      patch.selectedFilePath = path;
+    }
+    updateWorkspacePanelState(workspacePanelScope, panelSessionId, patch);
+  }, [
+    openTabs,
+    panelSessionId,
+    selectedKey,
+    tabsRestoreSettled,
+    workspacePanelScope,
+  ]);
   /**
    * tab 条左右是否还有可滚动内容 —— 决定边缘渐隐遮罩挂哪一侧。
    * 对齐 ZCode `AnimatedSidePanePanel.tsx:968-984` 的 `tabsScrollMaskEdges`。
@@ -555,6 +619,18 @@ const ActionViewInner = forwardRef<ActionViewRef, ActionViewProps>((props, ref) 
     () => new Set(openTabs.map((tab) => workspaceTabKey(tab))),
     [openTabs]
   );
+  // 同名文件标签带目录后缀区分（report.md · docs / · out），
+  // 按全部打开标签消歧，分类筛选后也不改名。
+  const tabDisplays = useMemo(() => {
+    const displays = disambiguateWorkspaceTabDisplays(
+      files.map((tab) => resolveWorkspaceTabDisplay(tab))
+    );
+    const map = new Map<string, (typeof displays)[number]>();
+    files.forEach((tab, index) => {
+      map.set(workspaceTabKey(tab), displays[index]);
+    });
+    return map;
+  }, [files]);
   const currentTabKey = useMemo(() => {
     if (selectedKey && openTabKeys.has(selectedKey)) {
       return selectedKey;
@@ -1037,40 +1113,78 @@ const ActionViewInner = forwardRef<ActionViewRef, ActionViewProps>((props, ref) 
     }
   });
 
-  // 刷新恢复当前预览：存档只有 homePath，按路径命中 catalog 或 stat
-  // 一次拿新票再打开；文件已删/stat 失败只放弃本次恢复，不清存档。
-  // 只在前台会话恢复一次，后台保活实例不抢 stat。
-  const previewRestoreAttemptedRef = useRef("");
+  // 刷新恢复全部标签：存档是 homePath 列表，按存档顺序逐个命中
+  // catalog 或 stat 一次拿新票，首页标签与选中标签一并恢复；
+  // 文件已删/stat 失败只跳过该标签。只在前台会话恢复，后台
+  // 保活实例不抢 stat；恢复落定前持久化与自动首页都等着。
+  const tabsRestoreInFlightRef = useRef("");
   useEffect(() => {
-    const restoreKey = `${workspacePanelScope}:${panelSessionId}:${initialPanelState.selectedFilePath}`;
-    if (!active || previewRestoreAttemptedRef.current === restoreKey) {
+    if (!active || tabsRestoreSettled) {
       return;
     }
-    previewRestoreAttemptedRef.current = restoreKey;
-    const path = initialPanelState.selectedFilePath;
-    if (!path || !panelSessionId) {
+    const stored = initialPanelState;
+    if (!panelSessionId || (!stored.openFilePaths.length && !stored.homeTabOpen)) {
+      setTabsRestoreSettled(true);
       return;
     }
+    if (openTabsRef.current.length) {
+      // 恢复前用户已手动开标签：以当前标签为准，不再叠加存档。
+      setTabsRestoreSettled(true);
+      return;
+    }
+    const restoreKey = `${workspacePanelScope}:${panelSessionId}:${stored.openFilePaths.join("|")}:${stored.homeTabOpen}:${stored.selectedTabKey}`;
+    if (tabsRestoreInFlightRef.current === restoreKey) {
+      return;
+    }
+    tabsRestoreInFlightRef.current = restoreKey;
     let cancelled = false;
     void (async () => {
-      const file = await resolveWorkspaceFileByPathWithStat(
-        catalog,
-        path,
-        (homePath) =>
-          agentWorkspaceApi
-            .statFile(panelSessionId, homePath)
-            .catch(() => null)
+      const resolved = await Promise.all(
+        stored.openFilePaths.map((path) =>
+          resolveWorkspaceFileByPathWithStat(catalog, path, (homePath) =>
+            agentWorkspaceApi
+              .statFile(panelSessionId, homePath)
+              .catch(() => null)
+          ).catch(() => undefined)
+        )
       );
-      if (!cancelled && file) {
-        openFileInTab(file as CHAT.TFile);
+      if (cancelled) {
+        if (tabsRestoreInFlightRef.current === restoreKey) {
+          tabsRestoreInFlightRef.current = "";
+        }
+        return;
       }
+      const restoredFileTabs = resolved
+        .filter((file): file is WorkspaceFileItem => Boolean(file))
+        .map((file) => ({ ...file, openedAt: Date.now() }));
+      const restoredTabs: WorkspaceTab[] = [
+        ...(stored.homeTabOpen ? [createWorkspaceHomeTab()] : []),
+        ...restoredFileTabs,
+      ];
+      if (restoredTabs.length && !openTabsRef.current.length) {
+        setOpenTabs(restoredTabs);
+        const selectedFileTab = restoredFileTabs.find(
+          (tab) => workspaceRelativePath(tab) === stored.selectedTabKey
+        );
+        if (stored.selectedTabKey === "workspace-home" && stored.homeTabOpen) {
+          setSelectedKey(WORKSPACE_HOME_TAB_KEY);
+        } else if (selectedFileTab) {
+          setSelectedKey(workspaceTabKey(selectedFileTab));
+        } else {
+          setSelectedKey(
+            workspaceTabKey(restoredTabs[restoredTabs.length - 1])
+          );
+        }
+        setViewMode("preview");
+      }
+      setTabsRestoreSettled(true);
     })();
     return () => {
       cancelled = true;
     };
-    // 只认挂载时的存档与首次激活；catalog 后到不重复恢复。
+    // 只认存档快照与首次激活；catalog 后到不重复恢复。
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [active, workspacePanelScope, panelSessionId, initialPanelState.selectedFilePath]);
+  }, [active, workspacePanelScope, panelSessionId, initialPanelState, tabsRestoreSettled]);
 
   // ChatView 可能先收到文件点击、后挂载 ActionView，因此 pending 文件必须在
   // 子视图挂载后消费一次，消费完成由父级清空，避免重复打开。
@@ -1175,6 +1289,7 @@ const ActionViewInner = forwardRef<ActionViewRef, ActionViewProps>((props, ref) 
     // 自动跟随打开不补首页：没有内容 tab 就保持 0，由宿主收起面板。
     if (
       !active ||
+      !tabsRestoreSettled ||
       suppressAutoHomeTab ||
       openTabs.length > 0 ||
       hasPendingWorkspaceTab
@@ -1188,6 +1303,7 @@ const ActionViewInner = forwardRef<ActionViewRef, ActionViewProps>((props, ref) 
     openTabs.length,
     openWorkspaceHomeInTab,
     suppressAutoHomeTab,
+    tabsRestoreSettled,
   ]);
 
   // tab 数量上报宿主：数量变化、只剩首页状态变化、pending 意图被消费后都上报，
@@ -1754,7 +1870,8 @@ const ActionViewInner = forwardRef<ActionViewRef, ActionViewProps>((props, ref) 
                 const active = key === workspaceTabKey(selectedTab || files[0]);
                 // 图标 / 标题 / diff 徽章统一由 workspaceTabDisplay 解析 —— 与
                 // 「标签页列表」浮层共用同一份，加 tab 类型时不会漏改一处。
-                const display = resolveWorkspaceTabDisplay(tab);
+                const display =
+                  tabDisplays.get(key) ?? resolveWorkspaceTabDisplay(tab);
                 return (
                   // 分组容器：tab 主体与关闭按钮是两个动作，不能嵌套在同一个 button 里。
                   // 对齐 ZCode `SidePaneTabTrigger.tsx:147-162`：
@@ -1824,7 +1941,7 @@ const ActionViewInner = forwardRef<ActionViewRef, ActionViewProps>((props, ref) 
                     ) : null}
                     <TabTitleTooltip
                       className="relative z-[1]"
-                      label={display.title}
+                      label={display.hint || display.title}
                       role="tab"
                       id={workspaceTabId(tabIndex)}
                       aria-selected={active}

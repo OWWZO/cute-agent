@@ -433,6 +433,32 @@ describe("useWorkspaceDirectoryBrowser", () => {
     await root.unmount();
   });
 
+  it("展开集晚到（账号 scope 后恢复）时原样应用并加载展开层", async () => {
+    const props: {
+      sessionId: string;
+      enabled: boolean;
+      initialExpandedPaths?: string[];
+    } = { sessionId: "session-a", enabled: true, initialExpandedPaths: [] };
+    const root = renderHook(() => useWorkspaceDirectoryBrowser(props));
+    await root.render();
+    await root.flush();
+    expect([...root.result.current.expandedPaths]).toEqual([]);
+
+    props.initialExpandedPaths = ["notes"];
+    await root.render();
+    await root.flush();
+    expect([...root.result.current.expandedPaths]).toEqual(["notes"]);
+    expect(
+      listDirectoryLayer.mock.calls.map((call) => call[1])
+    ).toContain("notes");
+    const notes = root.result.current.nodes[0];
+    expect(notes?.kind).toBe("dir");
+    if (notes?.kind === "dir") {
+      expect(notes.children.map((child) => child.name)).toContain("report.md");
+    }
+    await root.unmount();
+  });
+
   it("enabled 为 false 时不请求，切会话复用缓存层且 304 不重拉", async () => {
     const props = { sessionId: "session-a", enabled: false };
     const root = renderHook(() =>

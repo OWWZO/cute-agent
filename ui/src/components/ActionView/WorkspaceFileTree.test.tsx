@@ -93,6 +93,37 @@ describe("WorkspaceFileTree 懒加载目录", () => {
     expect(html).toContain('tabindex="-1"');
   });
 
+  it("深层行宽扣掉缩进，大小列完整不被裁成 26…", () => {
+    const html = renderToStaticMarkup(
+      <WorkspaceFileTree
+        nodes={[
+          {
+            kind: "dir",
+            name: "notes",
+            path: "notes",
+            size: 26624,
+            children: [
+              {
+                kind: "file",
+                name: "report.md",
+                path: "notes/report.md",
+                size: 26624,
+                file: {
+                  name: "report.md",
+                  type: "md",
+                  url: "https://example.com/report.md",
+                },
+              } as unknown as WorkspaceTreeNode,
+            ],
+          },
+        ]}
+      />
+    );
+    expect(html).toContain("26.0 KB");
+    expect(html).toContain("calc(100% - 22px)");
+    expect(html).toContain("whitespace-nowrap");
+  });
+
   it("展示目录加载中、失败重试与截断提示", () => {
     const html = renderToStaticMarkup(
       <WorkspaceFileTree

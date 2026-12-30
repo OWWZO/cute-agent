@@ -187,7 +187,12 @@ function TreeNodeRow({
         onClick={onClick}
         onDoubleClick={onDoubleClick}
         className={treeRowClass(active)}
-        style={{ marginLeft: depth * 22 }}
+        // w-full + marginLeft 会让深层行整体右溢，尾部大小列被面板裁掉
+        // （26.0 KB 只剩 26…）；行宽必须扣掉缩进。
+        style={{
+          marginLeft: depth * 22,
+          width: `calc(100% - ${depth * 22}px)`,
+        }}
       >
         <span className="flex size-4 shrink-0 items-center justify-center text-foreground-subtle">
           {leading}
@@ -273,12 +278,12 @@ const TreeNode = memo(function TreeNode({
                 </span>
               ) : null}
               {sizeLabel ? (
-                <span className="shrink-0 text-ui-sm tabular-nums text-foreground-subtle">
+                <span className="shrink-0 whitespace-nowrap text-ui-sm tabular-nums text-foreground-subtle">
                   {sizeLabel}
                 </span>
               ) : null}
               {typeof node.childCount === "number" ? (
-                <span className="shrink-0 text-ui-sm tabular-nums text-foreground-subtlest">
+                <span className="shrink-0 whitespace-nowrap text-ui-sm tabular-nums text-foreground-subtlest">
                   {node.childCount} 项
                 </span>
               ) : null}
@@ -378,7 +383,7 @@ const TreeNode = memo(function TreeNode({
             {node.file.missingReason || "不可读取"}
           </span>
         ) : (
-          <span className="shrink-0 text-ui-sm tabular-nums text-foreground-subtle">
+          <span className="shrink-0 whitespace-nowrap text-ui-sm tabular-nums text-foreground-subtle">
             {formatWorkspaceBytes(node.size)}
           </span>
         )

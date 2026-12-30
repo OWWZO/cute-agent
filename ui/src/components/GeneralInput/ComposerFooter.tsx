@@ -3,7 +3,11 @@ import { ArrowUpIcon, ListTodo, NetworkIcon } from "lucide-react";
 
 import { AI_CHAT_FLOATING_CLASS } from "@/components/ai-elements/aiChatSurfaceClass";
 import {
-  PromptInputAddAttachmentsButton,
+  PromptInputActionAddAttachments,
+  PromptInputActionMenu,
+  PromptInputActionMenuContent,
+  PromptInputActionMenuItem,
+  PromptInputActionMenuTrigger,
   PromptInputFooter,
   PromptInputSubmit,
   PromptInputTools,
@@ -223,13 +227,30 @@ export default function ComposerFooter({
   return (
     <PromptInputFooter className="cute-composer-footer items-center justify-between">
       <PromptInputTools className="cute-composer-tools cute-composer-tools-left min-w-0 flex-1 flex-wrap items-center [&>*]:shrink-0">
-        <PromptInputAddAttachmentsButton
-          label="上传附件，可一次多选"
-          size="icon-sm"
-          variant="ghost"
-          disabled={disabled}
-          className="cute-composer-icon-button h-8 w-8 rounded-md border-0 bg-transparent text-foreground-subtle shadow-none ring-0 hover:bg-hover hover:text-foreground focus-visible:shadow-[var(--focus-ring)]"
-        />
+        {/* 点 + 先出可见菜单再触发原生文件选择器：直接弹系统对话框
+            时页面上没有任何反馈，用户（和自动化验收）会以为没反应。 */}
+        <PromptInputActionMenu>
+          <PromptInputActionMenuTrigger
+            aria-label="上传附件，可一次多选"
+            data-testid="composer-upload-trigger"
+            size="icon-sm"
+            variant="ghost"
+            disabled={disabled}
+            className="cute-composer-icon-button h-8 w-8 rounded-md border-0 bg-transparent text-foreground-subtle shadow-none ring-0 hover:bg-hover hover:text-foreground focus-visible:shadow-[var(--focus-ring)]"
+          />
+          <PromptInputActionMenuContent
+            side="top"
+            className={AI_CHAT_FLOATING_CLASS}
+          >
+            <PromptInputActionAddAttachments
+              label="上传附件，可一次多选"
+              data-testid="composer-upload-menu-item"
+            />
+            <PromptInputActionMenuItem disabled>
+              选中后会显示在输入框上方
+            </PromptInputActionMenuItem>
+          </PromptInputActionMenuContent>
+        </PromptInputActionMenu>
 
         <BrowserRelayChip disabled={disabled} />
         <AgentBrowserChip disabled={disabled} />

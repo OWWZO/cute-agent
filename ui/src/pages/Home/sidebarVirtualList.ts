@@ -100,9 +100,9 @@ export type SidebarListRow<T extends { sessionId: string }> =
   | { kind: "session"; key: string; session: T };
 
 /**
- * 按 lastActiveAt 的本地日历日分组。输入已按活动时间倒序
- * （mergeRecentSessions / 服务端游标分页都保证），这里只切分不重排，
- * 组内顺序与分页追加顺序保持一致；时间解析失败归入「更早」不丢行。
+ * 按 lastActiveAt 的本地日历日分组。输入按活动时间倒序，置顶会话
+ * 可能混在日期组中间，这里按组序稳定归拢、组内保持输入顺序，
+ * 组头只出现一次；时间解析失败归入「更早」不丢行。
  */
 export function groupSidebarSessions<
   T extends { sessionId: string; lastActiveAt?: string; pinnedAt?: string | null }
@@ -123,25 +123,39 @@ export function groupSidebarSessions<
     if (diffDays <= 7) return "last7";
     return "earlier";
   };
-  const counts = new Map<SidebarSessionGroupKey, number>();
+  // 输入是活动时间序，置顶会话会混在日期组中间：按组序稳定归拢
+  // （组内保持输入顺序），否则同一组头会重复出现（今天/置顶/今天）。
+  // 同一 sessionId 重复出现只留第一行，组头计数随之去重。
+  const groupOrder: SidebarSessionGroupKey[] = [
+    "pinned",
+    "today",
+    "yesterday",
+    "last7",
+    "earlier",
+  ];
+  const seen = new Set<string>();
+  const byGroup = new Map<SidebarSessionGroupKey, T[]>();
   for (const session of sessions) {
+    if (!session.sessionId || seen.has(session.sessionId)) continue;
+    seen.add(session.sessionId);
     const group = groupOf(session);
-    counts.set(group, (counts.get(group) ?? 0) + 1);
+    const bucket = byGroup.get(group);
+    if (bucket) bucket.push(session);
+    else byGroup.set(group, [session]);
   }
   const rows: SidebarListRow<T>[] = [];
-  let current: SidebarSessionGroupKey | null = null;
-  for (const session of sessions) {
-    const group = groupOf(session);
-    if (group !== current) {
-      current = group;
-      rows.push({
-        kind: "header",
-        key: `group-${group}`,
-        label: SIDEBAR_SESSION_GROUP_LABELS[group],
-        count: counts.get(group) ?? 0,
-      });
+  for (const group of groupOrder) {
+    const bucket = byGroup.get(group);
+    if (!bucket?.length) continue;
+    rows.push({
+      kind: "header",
+      key: `group-${group}`,
+      label: SIDEBAR_SESSION_GROUP_LABELS[group],
+      count: bucket.length,
+    });
+    for (const session of bucket) {
+      rows.push({ kind: "session", key: session.sessionId, session });
     }
-    rows.push({ kind: "session", key: session.sessionId, session });
   }
   return rows;
 }

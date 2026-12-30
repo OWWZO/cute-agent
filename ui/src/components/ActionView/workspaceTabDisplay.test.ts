@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { resolveWorkspaceTabDisplay } from "./workspaceTabDisplay";
+import {
+  disambiguateWorkspaceTabDisplays,
+  resolveWorkspaceTabDisplay,
+} from "./workspaceTabDisplay";
 import { workspaceTabKey, type WorkspaceTab } from "./workspaceFiles";
 
 function fileTab(): WorkspaceTab {
@@ -182,6 +185,23 @@ describe("resolveWorkspaceTabDisplay", () => {
     ]) {
       expect(resolveWorkspaceTabDisplay(tab).key).toBe(workspaceTabKey(tab));
     }
+  });
+
+  it("同名文件标签带目录区分，唯一标题不加后缀", () => {
+    const tabs = [
+      { name: "report.md", type: "md", url: "https://x/a", relativePath: "docs/report.md" },
+      { name: "report.md", type: "md", url: "https://x/b", relativePath: "out/report.md" },
+      { name: "chart.png", type: "png", url: "https://x/c", relativePath: "out/chart.png" },
+    ] as unknown as WorkspaceTab[];
+    const displays = disambiguateWorkspaceTabDisplays(
+      tabs.map((tab) => resolveWorkspaceTabDisplay(tab))
+    );
+    expect(displays.map((d) => d.title)).toEqual([
+      "report.md · docs",
+      "report.md · out",
+      "chart.png",
+    ]);
+    expect(displays[0].hint).toBe("docs/report.md");
   });
 
   it("标题缺失时有兜底文案，不会渲染出空标题", () => {

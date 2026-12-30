@@ -1,5 +1,5 @@
 /**
- * 右侧工作区面板的刷新恢复状态：面板开关、展开目录、当前预览文件。
+ * 右侧工作区面板的刷新恢复状态：面板开关、展开目录、全部已打开标签与选中标签。
  *
  * 与左侧文件面板 filePanelStateStorage 同机制（localStorage 按账号
  * scope 隔离、再按会话分键，刷新恢复、切会话不串、关 tab 即弃），但
@@ -11,6 +11,12 @@ export type WorkspacePanelState = {
   open: boolean;
   expandedPaths: string[];
   selectedFilePath: string;
+  /** 已打开的文件标签（homePath，顺序即标签顺序）；刷新恢复全部，不只当前文件。 */
+  openFilePaths: string[];
+  /** 工作区首页（文件树）标签是否开着。 */
+  homeTabOpen: boolean;
+  /** 选中标签：文件 homePath 或 "workspace-home"。 */
+  selectedTabKey: string;
 };
 
 const WORKSPACE_PANEL_PREFIX = "cute.workspacePanel.v1:";
@@ -19,7 +25,22 @@ const emptyState = (): WorkspacePanelState => ({
   open: false,
   expandedPaths: [],
   selectedFilePath: "",
+  openFilePaths: [],
+  homeTabOpen: false,
+  selectedTabKey: "",
 });
+
+function normalizePaths(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  return [
+    ...new Set(
+      value
+        .filter((path): path is string => typeof path === "string")
+        .map((path) => path.trim())
+        .filter(Boolean)
+    ),
+  ].slice(0, 30);
+}
 
 function storageKey(scope: string, sessionId: string) {
   return `${WORKSPACE_PANEL_PREFIX}${scope || "default"}:${sessionId}`;
@@ -30,23 +51,24 @@ function normalizeState(value: unknown): WorkspacePanelState {
     return emptyState();
   }
   const raw = value as Partial<WorkspacePanelState>;
-  const expandedPaths = Array.isArray(raw.expandedPaths)
-    ? [
-        ...new Set(
-          raw.expandedPaths
-            .filter((path): path is string => typeof path === "string")
-            .map((path) => path.trim())
-            .filter(Boolean)
-        ),
-      ]
-    : [];
+  const selectedFilePath =
+    typeof raw.selectedFilePath === "string" ? raw.selectedFilePath.trim() : "";
+  // 旧存档只有 selectedFilePath：把它当唯一已打开标签迁移，不丢当前预览。
+  const openFilePaths = normalizePaths(raw.openFilePaths);
+  if (!openFilePaths.length && selectedFilePath) {
+    openFilePaths.push(selectedFilePath);
+  }
+  const selectedTabKey =
+    typeof raw.selectedTabKey === "string" && raw.selectedTabKey.trim()
+      ? raw.selectedTabKey.trim()
+      : selectedFilePath;
   return {
     open: raw.open === true,
-    expandedPaths,
-    selectedFilePath:
-      typeof raw.selectedFilePath === "string"
-        ? raw.selectedFilePath.trim()
-        : "",
+    expandedPaths: normalizePaths(raw.expandedPaths),
+    selectedFilePath,
+    openFilePaths,
+    homeTabOpen: raw.homeTabOpen === true,
+    selectedTabKey,
   };
 }
 
@@ -83,7 +105,7 @@ export function hasWorkspacePanelState(
 export function writeWorkspacePanelState(
   scope: string,
   sessionId: string,
-  state: WorkspacePanelState
+  state: Partial<WorkspacePanelState>
 ) {
   if (!sessionId || typeof window === "undefined") {
     return;

@@ -119,6 +119,41 @@ describe("groupSidebarSessions", () => {
   });
 });
 
+describe("groupSidebarSessions 重复标签", () => {
+  it("置顶会话混在活动序里时组头不重复，置顶组仍在最前", () => {
+    const now = new Date(2026, 11, 21, 23, 0);
+    const rows = groupSidebarSessions(
+      [
+        { sessionId: "today-a", lastActiveAt: new Date(2026, 11, 21, 10).toISOString() },
+        {
+          sessionId: "pinned",
+          lastActiveAt: new Date(2026, 11, 21, 9).toISOString(),
+          pinnedAt: new Date(2026, 11, 21, 9).toISOString(),
+        },
+        { sessionId: "today-b", lastActiveAt: new Date(2026, 11, 21, 8).toISOString() },
+        { sessionId: "old", lastActiveAt: new Date(2026, 10, 1, 8).toISOString() },
+      ],
+      now
+    );
+    expect(rows.map((r) => (r.kind === "header" ? r.label : r.session.sessionId))).toEqual([
+      "置顶", "pinned", "今天", "today-a", "today-b", "更早", "old",
+    ]);
+  });
+
+  it("同一会话重复出现时只保留一行", () => {
+    const now = new Date(2026, 11, 21, 23, 0);
+    const rows = groupSidebarSessions(
+      [
+        { sessionId: "a", lastActiveAt: new Date(2026, 11, 21, 10).toISOString() },
+        { sessionId: "a", lastActiveAt: new Date(2026, 11, 21, 9).toISOString() },
+      ],
+      now
+    );
+    expect(rows.filter((r) => r.kind === "session")).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ kind: "header", count: 1 });
+  });
+});
+
 describe("group header count", () => {
   it("组头带数量且分组高度 40", () => {
     const now = new Date(2026, 11, 23, 12);

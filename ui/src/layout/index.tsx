@@ -8,12 +8,25 @@ import {
   AUTH_SESSION_EXPIRED_EVENT,
   type AuthSessionExpiredDetail,
 } from "@/services/authSessionExpired";
-import { buildLoginPath, ROUTES } from "@/router/routes";
+import {
+  buildLoginPath,
+  resolveDocumentTitle,
+  ROUTES,
+} from "@/router/routes";
 
 // Layout 组件：应用的主要布局结构
 const Layout: CuteType.FC = memo(() => {
   const location = useLocation();
   const navigate = useNavigate();
+
+  // 标签标题跟随路由：离开 AI热点回工作台时清掉 SEO 残留标题。
+  // 待处理角标 `(n)` 前缀保留，由侧栏计数 effect 继续维护。
+  useEffect(() => {
+    const title = resolveDocumentTitle(location.pathname, location.search);
+    if (!title) return;
+    const badge = document.title.match(/^\(\d+\)\s*/)?.[0] || "";
+    document.title = `${badge}${title}`;
+  }, [location.pathname, location.search]);
 
   useEffect(() => {
     const onAuthSessionExpired = (event: Event) => {

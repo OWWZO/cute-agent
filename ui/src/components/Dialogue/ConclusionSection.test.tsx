@@ -10,15 +10,23 @@ const htmlFile: CHAT.TFile = {
   resourceKey: "report.html",
 };
 
-const render = (streaming: boolean) =>
+const render = (streaming: boolean, artifactKeys: string[] = ["report.html"]) =>
   renderToStaticMarkup(
     <ConclusionSection
       content="页面已生成。"
       streaming={streaming}
       sessionId="session-1"
       messageId="msg-1"
-      artifactKeys={[]}
-      sessionArtifactFiles={[htmlFile]}
+      artifactKeys={artifactKeys}
+      sessionArtifactFiles={[
+        htmlFile,
+        {
+          ...htmlFile,
+          name: "extra.txt",
+          url: "https://example.com/preview/extra.txt",
+          resourceKey: "extra.txt",
+        },
+      ]}
       onOpenWorkspaceFiles={() => undefined}
     />
   );
@@ -30,6 +38,11 @@ describe("ConclusionSection workspace files entry", () => {
 
   it("终答收口后才展示全部文件入口", () => {
     expect(render(false)).toContain("全部文件");
+  });
+
+  it("只读查询没有声明产物时不展示全部文件交付卡", () => {
+    expect(render(false, [])).not.toContain("全部文件");
+    expect(render(false, [])).not.toContain("交付成果");
   });
 });
 

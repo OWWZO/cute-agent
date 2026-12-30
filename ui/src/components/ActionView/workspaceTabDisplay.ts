@@ -178,3 +178,49 @@ export function resolveWorkspaceTabDisplay(tab: WorkspaceTab): WorkspaceTabDispl
     diffBadge: "",
   };
 }
+
+/**
+ * 同名标签目录区分：两个 report.md 并排时标题带父目录
+ * （`report.md · docs`），唯一标题不加后缀。hint 保留完整路径，
+ * 供 tooltip / 搜索使用。目录仍撞名时退到完整父路径，再撞加序号。
+ */
+export function disambiguateWorkspaceTabDisplays(
+  displays: WorkspaceTabDisplay[]
+): WorkspaceTabDisplay[] {
+  const titleCounts = new Map<string, number>();
+  for (const display of displays) {
+    const key = display.title.toLowerCase();
+    titleCounts.set(key, (titleCounts.get(key) ?? 0) + 1);
+  }
+  const used = new Set<string>();
+  return displays.map((display) => {
+    if ((titleCounts.get(display.title.toLowerCase()) ?? 0) < 2) {
+      used.add(display.title.toLowerCase());
+      return display;
+    }
+    const hintPath = (display.hint || "").replace(/\\/g, "/");
+    const parts = hintPath.split("/").filter(Boolean);
+    if (parts.length && parts[parts.length - 1] === display.title) {
+      parts.pop();
+    }
+    const parent = parts[parts.length - 1] || "";
+    const candidates = [
+      parent ? `${display.title} · ${parent}` : "",
+      parts.length ? `${display.title} · ${parts.join("/")}` : "",
+      hintPath && hintPath !== display.title
+        ? `${display.title} · ${hintPath}`
+        : "",
+    ].filter(Boolean);
+    let title = candidates.find((c) => !used.has(c.toLowerCase())) || "";
+    if (!title) {
+      let index = 2;
+      title = `${display.title} · ${index}`;
+      while (used.has(title.toLowerCase())) {
+        index += 1;
+        title = `${display.title} · ${index}`;
+      }
+    }
+    used.add(title.toLowerCase());
+    return { ...display, title };
+  });
+}

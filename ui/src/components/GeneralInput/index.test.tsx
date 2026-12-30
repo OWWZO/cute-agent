@@ -42,7 +42,7 @@ describe("GeneralInput", () => {
     });
   });
 
-  it("上传按钮直接打开可多选的文件选择器", () => {
+  it("上传按钮先打开可见菜单，菜单项再触发可多选文件选择器", () => {
     const html = renderToStaticMarkup(
       <GeneralInput
         sessionId="session-1"
@@ -57,6 +57,8 @@ describe("GeneralInput", () => {
     expect(html).not.toMatch(/<button[^>]*>\s*<button/i);
     expect(html).toMatch(/<input[^>]*multiple[^>]*type="file"/i);
     expect(html).toContain("上传附件，可一次多选");
+    expect(html).toContain('aria-haspopup="menu"');
+    expect(html).toContain('data-testid="composer-upload-trigger"');
   });
 
   it("busy 时不展示状态文案", () => {

@@ -40,6 +40,9 @@ describe("workspacePanelStateStorage", () => {
       open: true,
       expandedPaths: ["workspace", "workspace/e2e-flow-20261229"],
       selectedFilePath: "workspace/e2e-flow-20261229/report.md",
+      openFilePaths: ["workspace/e2e-flow-20261229/report.md"],
+      homeTabOpen: false,
+      selectedTabKey: "workspace/e2e-flow-20261229/report.md",
     });
     expect(readWorkspacePanelState("root:default", "session-b").open).toBe(false);
     expect(readWorkspacePanelState("other:default", "session-a").open).toBe(false);
@@ -57,7 +60,39 @@ describe("workspacePanelStateStorage", () => {
       open: false,
       expandedPaths: ["workspace"],
       selectedFilePath: "workspace/a.md",
+      openFilePaths: ["workspace/a.md"],
+      homeTabOpen: false,
+      selectedTabKey: "workspace/a.md",
     });
+  });
+
+  it("持久化全部文件标签、首页标签与选中标签，刷新不只剩当前文件", () => {
+    writeWorkspacePanelState("root:default", "session-a", {
+      open: true,
+      expandedPaths: ["workspace", "workspace/docs"],
+      selectedFilePath: "workspace/chart.png",
+      openFilePaths: [
+        "workspace/docs/report.md",
+        "workspace/chart.png",
+        "workspace/docs/report.md",
+        " ",
+      ],
+      homeTabOpen: true,
+      selectedTabKey: "workspace/chart.png",
+    });
+    expect(readWorkspacePanelState("root:default", "session-a")).toEqual({
+      open: true,
+      expandedPaths: ["workspace", "workspace/docs"],
+      selectedFilePath: "workspace/chart.png",
+      openFilePaths: ["workspace/docs/report.md", "workspace/chart.png"],
+      homeTabOpen: true,
+      selectedTabKey: "workspace/chart.png",
+    });
+    // 只关面板不丢标签存档
+    updateWorkspacePanelState("root:default", "session-a", { open: false });
+    expect(
+      readWorkspacePanelState("root:default", "session-a").openFilePaths
+    ).toEqual(["workspace/docs/report.md", "workspace/chart.png"]);
   });
 
   it("与左侧文件面板存档互不覆盖", () => {

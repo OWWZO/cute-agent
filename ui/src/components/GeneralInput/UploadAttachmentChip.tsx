@@ -26,8 +26,9 @@ function formatAttachmentSize(size?: number) {
 
 export function resolveUploadStatusLabel(uploadState?: UploadAttachmentState) {
   // pending/uploading 共用进行中文案，success 展示最终文件大小，error 优先展示服务端原因。
+  // 无上传状态（刚选中、队列未接管）也要有已选反馈，不能空白。
   if (!uploadState) {
-    return "";
+    return "已添加";
   }
   switch (uploadState.status) {
     case "pending":
@@ -74,7 +75,10 @@ const UploadAttachmentChip = React.memo(function UploadAttachmentChip(props: {
   };
 
   return (
-    <div className="cute-composer-attachment-chip cute-stage-in group flex min-w-0 max-w-full items-center gap-1.5 rounded-full border border-line bg-surface-raised px-1.5 py-1 text-ui-sm shadow-none transition-colors hover:border-line-strong">
+    <div
+      data-testid="composer-attachment-chip"
+      className="cute-composer-attachment-chip cute-stage-in group flex min-w-0 max-w-full items-center gap-1.5 rounded-full border border-line bg-surface-raised px-1.5 py-1 text-ui-sm shadow-none transition-colors hover:border-line-strong"
+    >
       <div className="flex size-5 shrink-0 items-center justify-center overflow-hidden rounded-full bg-surface-sunken">
         {isImage ? (
           <img

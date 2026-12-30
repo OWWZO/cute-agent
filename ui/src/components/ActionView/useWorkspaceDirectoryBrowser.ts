@@ -160,6 +160,13 @@ export function useWorkspaceDirectoryBrowser(params: {
   const expandedPathsRef = useRef(
     normalizeExpandedPaths(params.initialExpandedPaths)
   );
+  // 展开集恢复可能晚到（首帧账号 scope 未恢复、存档读空，之后才
+  // 拿到真展开集）：记录已应用的初始集与用户是否手动改过，晚到时
+  // 只在用户没改过的前提下原样应用，不覆盖用户当前展开。
+  const appliedInitialExpandedRef = useRef(
+    [...expandedPathsRef.current].sort().join("\n")
+  );
+  const expandedUserModifiedRef = useRef(false);
   /** 探针基线：根层最近一次拉取时的 home_version（阶段5）。 */
   const knownVersionRef = useRef<number | null>(null);
   const dirtyRef = useRef(false);
@@ -465,6 +472,7 @@ export function useWorkspaceDirectoryBrowser(params: {
 
   const toggleDirectory = useCallback(
     (rawPath: string, expanded: boolean) => {
+      expandedUserModifiedRef.current = true;
       const path = normalizeDirectoryPath(rawPath);
       if (!path) {
         return;
@@ -494,6 +502,7 @@ export function useWorkspaceDirectoryBrowser(params: {
    */
   const revealDirectory = useCallback(
     (rawPath: string) => {
+      expandedUserModifiedRef.current = true;
       const path = normalizeDirectoryPath(rawPath);
       void ensureDirectory("");
       if (!path) {
@@ -528,11 +537,36 @@ export function useWorkspaceDirectoryBrowser(params: {
     const restored = normalizeExpandedPaths(initialExpandedRef.current);
     expandedPathsRef.current = restored;
     setExpandedPathsState(restored);
+    appliedInitialExpandedRef.current = [...restored].sort().join("\n");
+    expandedUserModifiedRef.current = false;
     epochRef.current += 1;
     requestTokensRef.current.clear();
     inflightRef.current.clear();
     dirtyRef.current = true;
   }, [sessionId]);
+
+  // 初始展开集晚到：与已应用集不同且用户没手动改过时应用并加载
+  // 对应目录层；不经 setExpandedPaths 上报，避免把恢复集写回存档
+  // 时与上层状态互相追赶。
+  const initialExpandedPaths = params.initialExpandedPaths;
+  useEffect(() => {
+    const restored = normalizeExpandedPaths(initialExpandedPaths);
+    const signature = [...restored].sort().join("\n");
+    if (signature === appliedInitialExpandedRef.current) {
+      return;
+    }
+    appliedInitialExpandedRef.current = signature;
+    if (expandedUserModifiedRef.current) {
+      return;
+    }
+    expandedPathsRef.current = restored;
+    setExpandedPathsState(restored);
+    if (enabledRef.current && sessionIdRef.current) {
+      for (const path of restored) {
+        void ensureDirectory(path, false);
+      }
+    }
+  }, [ensureDirectory, initialExpandedPaths]);
 
   useEffect(() => {
     enabledRef.current = enabled;

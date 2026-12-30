@@ -5,6 +5,7 @@ import {
   buildHotspotStoryPath,
   buildHotspotTopicPath,
   normalizeReturnUrl,
+  resolveDocumentTitle,
   ROUTES,
   shouldPlayRouteEnter,
   shouldShowProductHome,
@@ -52,6 +53,22 @@ describe("hotspot routes", () => {
     expect(buildHotspotStoryPath("story-1")).toBe("/hotspot/story/story-1");
     expect(buildHotspotTopicPath("open ai", 2)).toBe("/hotspot/topics/open%20ai/page/2");
     expect(buildHotspotTopicPath("open ai")).toBe("/hotspot/topics/open%20ai");
+  });
+});
+
+describe("resolveDocumentTitle", () => {
+  it("工作台标题与当前页面一致，不残留 AI热点标题", () => {
+    expect(resolveDocumentTitle("/", "")).toBe("对话 · Cute");
+    expect(resolveDocumentTitle("/", "?view=mrag")).toBe("MRAG · Cute");
+    expect(resolveDocumentTitle("/", "?view=task-review")).toBe(
+      "任务复盘 · Cute"
+    );
+    expect(resolveDocumentTitle("/login", "")).toBe("登录 · Cute");
+  });
+
+  it("AI热点公开页由 SEO 标题接管，路由层不覆盖", () => {
+    expect(resolveDocumentTitle("/hotspot/all", "")).toBeNull();
+    expect(resolveDocumentTitle("/hotspot", "")).toBeNull();
   });
 });
 

@@ -164,3 +164,43 @@ export function shouldPlayRouteEnter(pathname: string, seen: Set<string>) {
   seen.add(pathname);
   return true;
 }
+
+const HOME_VIEW_TITLES: Record<string, string> = {
+  chat: "对话",
+  mrag: "MRAG",
+  "image-generation": "生图",
+  "sub-agents": "子 Agent",
+  models: "模型",
+  capabilities: "能力库",
+  channels: "机器人",
+  tools: "工具",
+  featured: "精品对话",
+  "task-review": "任务复盘",
+};
+
+/**
+ * 浏览器标签标题与当前页面一致。AI热点公开页的标题由 SEO
+ * （applySeo）按内容设置，这里返回 null 不覆盖；其余页面必须
+ * 主动落标题，否则从 AI热点切回工作台会残留「全部动态 · AI热点」。
+ */
+export function resolveDocumentTitle(
+  pathname: string,
+  search: string
+): string | null {
+  if (pathname === ROUTES.HOTSPOT || pathname.startsWith("/hotspot/")) {
+    return null;
+  }
+  if (pathname === ROUTES.HOME) {
+    const view = new URLSearchParams(search).get("view") || "chat";
+    return `${HOME_VIEW_TITLES[view] || "对话"} · Cute`;
+  }
+  if (pathname === ROUTES.LOGIN) return "登录 · Cute";
+  if (pathname === ROUTES.REGISTER) return "注册 · Cute";
+  if (pathname === ROUTES.PRODUCT) return "Cute";
+  if (pathname.startsWith(ROUTES.WORKSPACE_HOTSPOT)) {
+    return "AI热点后台 · Cute";
+  }
+  if (pathname.startsWith("/featured-conversations")) return "精品对话 · Cute";
+  if (pathname.startsWith("/task-review")) return "任务复盘 · Cute";
+  return "Cute";
+}

@@ -7,10 +7,52 @@ import {
   resolveAutoFollowTabKind,
   resolveTaskPrimaryFile,
   resolveTaskWorkspaceTarget,
+  resolveSessionWorkspaceOpenState,
   resolveWorkspaceTabReport,
   shouldAutoFollowWorkspaceTask,
   shouldCollapseWorkspaceAfterIntent,
 } from "./workspaceTabSentinel";
+
+describe("resolveSessionWorkspaceOpenState", () => {
+  it("切会话首帧不用上一会话的打开状态顶出文件树", () => {
+    expect(
+      resolveSessionWorkspaceOpenState({
+        stateSessionKey: "session-a",
+        sessionKey: "session-b",
+        openRequested: true,
+        homeExplicit: true,
+        origin: "explicit",
+        storedOpen: false,
+      })
+    ).toEqual({ openRequested: false, homeExplicit: false, origin: null });
+  });
+
+  it("切到存档为打开的会话时首帧即恢复打开", () => {
+    expect(
+      resolveSessionWorkspaceOpenState({
+        stateSessionKey: "session-a",
+        sessionKey: "session-b",
+        openRequested: false,
+        homeExplicit: false,
+        origin: null,
+        storedOpen: true,
+      })
+    ).toEqual({ openRequested: true, homeExplicit: true, origin: "explicit" });
+  });
+
+  it("同会话沿用当前状态", () => {
+    expect(
+      resolveSessionWorkspaceOpenState({
+        stateSessionKey: "session-a",
+        sessionKey: "session-a",
+        openRequested: true,
+        homeExplicit: false,
+        origin: "auto",
+        storedOpen: false,
+      })
+    ).toEqual({ openRequested: true, homeExplicit: false, origin: "auto" });
+  });
+});
 
 describe("hasWorkspaceSurface", () => {
   it("collapses when there is neither a tab nor an open request", () => {

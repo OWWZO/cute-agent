@@ -14,7 +14,10 @@ import {
   CommandInput,
   CommandList,
 } from "@/components/ui/command";
-import { resolveWorkspaceTabDisplay } from "./workspaceTabDisplay";
+import {
+  disambiguateWorkspaceTabDisplays,
+  resolveWorkspaceTabDisplay,
+} from "./workspaceTabDisplay";
 import { WorkspaceTabIcon } from "./WorkspaceTabIcon";
 import { formatTabRelativeTime, rankTabSearch } from "./workspaceTabsModel";
 import {
@@ -78,7 +81,10 @@ export function WorkspaceTabOverview({
   }, [open]);
 
   const displays = useMemo(
-    () => tabs.map((tab) => resolveWorkspaceTabDisplay(tab)),
+    () =>
+      disambiguateWorkspaceTabDisplays(
+        tabs.map((tab) => resolveWorkspaceTabDisplay(tab))
+      ),
     [tabs]
   );
   // rankTabSearch 返回的就是 display 对象本身，无需再按 key 回查。
