@@ -1,8 +1,11 @@
 # -*- coding: utf-8 -*-
 """阶段3阻断修复探针：票据一次性消费、入口流式限长、威胁扫描
 BLOCK 优先、file_tool 无票直读拒绝、魔数扩展与 staging 清理。"""
+import base64
 import hashlib
+import hmac
 import io
+import json
 import os
 import tempfile
 import time
@@ -19,7 +22,9 @@ from cute_tool.api.file_manage import router as file_router
 from cute_tool.api.home_transfer import router as transfer_router
 from cute_tool.db.file_table_op import get_file_download_url, get_file_preview_url
 from cute_tool.home.skill_threat import scan_directory, scan_text
-from cute_tool.home.transfer import MAX_UPLOAD_BYTES, mint_ticket
+from cute_tool.home.transfer import (
+    MAX_UPLOAD_BYTES, mint_file_access_ticket, mint_ticket,
+    verify_file_access_ticket, verify_ticket)
 
 SECRET = "test-secret"
 
@@ -128,6 +133,99 @@ class TransferSecurityTest(unittest.TestCase):
                 f"/v1/home/transfer/preview?ticket={preview}")
             self.assertEqual(200, resp.status_code)
             self.assertEqual(b"hello", resp.content)
+
+    # ---- 1b. 预览读票不过期（王指令），上传/download 票照旧过期 ----
+    @staticmethod
+    def _decode_claims(ticket):
+        body = ticket.rsplit(".", 1)[0]
+        return json.loads(base64.urlsafe_b64decode(
+            body + "=" * (-len(body) % 4)))
+
+    @staticmethod
+    def _legacy_ticket(claims):
+        """按旧格式手工签一张带 exp 的票（模拟历史已发出的链接）。"""
+        body = base64.urlsafe_b64encode(json.dumps(
+            claims, ensure_ascii=False, separators=(",", ":")
+        ).encode()).decode().rstrip("=")
+        sig = hmac.new(SECRET.encode(), body.encode(),
+                       hashlib.sha256).hexdigest()
+        return f"{body}.{sig}"
+
+    def test_preview_ticket_never_expires(self):
+        ticket = mint_ticket(self._claims(), SECRET)
+        self.assertEqual(200, self._put(ticket, b"hello").status_code)
+        # 新签预览票不带 exp。
+        preview = mint_ticket({"kind": "preview", "ownerId": "u1",
+                               "homePath": "workspace/uploads/a.txt"}, SECRET)
+        self.assertNotIn("exp", self._decode_claims(preview))
+        resp = self.client.get(
+            f"/v1/home/transfer/preview?ticket={preview}")
+        self.assertEqual(200, resp.status_code, resp.text)
+        # 历史已过期的预览票同样放行（旧链接不再死）。
+        legacy = self._legacy_ticket(
+            {"v": 1, "kind": "preview", "ownerId": "u1",
+             "homePath": "workspace/uploads/a.txt",
+             "exp": int(time.time()) - 86400})
+        resp = self.client.get(
+            f"/v1/home/transfer/preview?ticket={legacy}")
+        self.assertEqual(200, resp.status_code, resp.text)
+        self.assertEqual(b"hello", resp.content)
+
+    def test_preview_ticket_still_requires_valid_signature_and_owner(self):
+        ticket = mint_ticket(self._claims(), SECRET)
+        self.assertEqual(200, self._put(ticket, b"hello").status_code)
+        preview = mint_ticket({"kind": "preview", "ownerId": "u1",
+                               "homePath": "workspace/uploads/a.txt"}, SECRET)
+        # 无票 / 错签一律拒绝。
+        self.assertEqual(403, self.client.get(
+            "/v1/home/transfer/preview").status_code)
+        tampered = preview[:-1] + ("0" if preview[-1] != "0" else "1")
+        self.assertEqual(403, self.client.get(
+            f"/v1/home/transfer/preview?ticket={tampered}").status_code)
+        # owner 隔离：票绑 u2 时只能读 u2 的 Home，读不到 u1 的文件。
+        other = mint_ticket({"kind": "preview", "ownerId": "u2",
+                             "homePath": "workspace/uploads/a.txt"}, SECRET)
+        resp = self.client.get(
+            f"/v1/home/transfer/preview?ticket={other}")
+        self.assertNotEqual(200, resp.status_code, resp.text)
+        self.assertNotEqual(b"hello", resp.content)
+
+    def test_file_preview_ticket_never_expires_but_download_does(self):
+        preview = mint_file_access_ticket("file_preview", "req-1", "a.txt",
+                                          SECRET)
+        self.assertNotIn("exp", self._decode_claims(preview))
+        legacy = self._legacy_ticket(
+            {"v": 1, "kind": "file_preview", "requestId": "req-1",
+             "fileName": "a.txt", "exp": int(time.time()) - 86400})
+        claims = verify_file_access_ticket(
+            legacy, kind="file_preview", request_id="req-1",
+            file_name="a.txt")
+        self.assertEqual("file_preview", claims["kind"])
+        # download 票保持 900s 过期，过期拒绝。
+        download = mint_file_access_ticket("file_download", "req-1", "a.txt",
+                                           SECRET)
+        self.assertIn("exp", self._decode_claims(download))
+        expired = self._legacy_ticket(
+            {"v": 1, "kind": "file_download", "requestId": "req-1",
+             "fileName": "a.txt", "exp": int(time.time()) - 10})
+        with self.assertRaises(Exception) as ctx:
+            verify_file_access_ticket(
+                expired, kind="file_download", request_id="req-1",
+                file_name="a.txt")
+        self.assertEqual("HOME_TICKET_EXPIRED", ctx.exception.error_code)
+
+    def test_upload_ticket_still_expires(self):
+        ticket = mint_ticket(self._claims(), SECRET)
+        claims = self._decode_claims(ticket)
+        self.assertIn("exp", claims)
+        self.assertLessEqual(claims["exp"] - int(time.time()), 900)
+        expired = self._legacy_ticket(
+            {**self._claims(), "v": 1, "exp": int(time.time()) - 10})
+        with self.assertRaises(Exception) as ctx:
+            verify_ticket(expired, kind="upload", secret=SECRET)
+        self.assertEqual("HOME_TICKET_EXPIRED", ctx.exception.error_code)
+        resp = self._put(expired, b"hello")
+        self.assertEqual(403, resp.status_code, resp.text)
 
     # ---- 2. 入口流式限长 ---------------------------------------------
     def test_upload_body_over_declared_size_aborts_413(self):

@@ -16,8 +16,11 @@ import java.util.Map;
  * cute-tool {@code home/transfer.py} 逐字节一致：
  * {@code base64url(jsonClaims).hmac_sha256_hex}，密钥复用
  * CUTE_TOOL_SHARED_SECRET（回退 CUTE_INTERNAL_EVENT_SECRET）。
- * 票据绑定 owner/purpose/fileId/homePath/size/exp，浏览器凭票
- * 直连 Python，文件字节不经 Java。
+ * 票据绑定 owner/purpose/fileId/homePath/size，浏览器凭票直连
+ * Python，文件字节不经 Java。预览读票（kind=preview）不过期、
+ * 不写 exp（王指令，Python 验票同步跳过 exp 校验）；上传票
+ * 保持 900s exp 与一次性消费。预览链接泄露即长期可读该文件，
+ * 撤销只能轮换共享密钥（全部票据失效）或删/移文件。
  */
 public final class HomeTransferTicket {
 
@@ -35,8 +38,12 @@ public final class HomeTransferTicket {
         JSONObject payload = new JSONObject(true);
         payload.putAll(claims);
         payload.putIfAbsent("v", 1);
-        payload.putIfAbsent("exp",
-                System.currentTimeMillis() / 1000L + DEFAULT_TTL_SECONDS);
+        if ("preview".equals(payload.getString("kind"))) {
+            payload.remove("exp");
+        } else {
+            payload.putIfAbsent("exp",
+                    System.currentTimeMillis() / 1000L + DEFAULT_TTL_SECONDS);
+        }
         String body = Base64.getUrlEncoder().withoutPadding()
                 .encodeToString(JSON.toJSONString(payload).getBytes(StandardCharsets.UTF_8));
         return body + "." + hmacHex(secret.trim(), body);

@@ -44,7 +44,7 @@ interface ImageRendererProps {
   fileName?: string;
   missingReason?: string;
   className?: string;
-  /** 图片加载失败（旧票过期等）通知上层 stat 换新票，不等手动刷新。 */
+  /** 图片加载失败通知上层 stat 换新票（预览票不过期），不等手动刷新。 */
   onLoadError?: () => void;
 }
 

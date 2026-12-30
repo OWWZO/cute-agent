@@ -38,6 +38,10 @@ from .store import HomeStore
 from .sync_scope import is_syncable
 
 MAX_UPLOAD_BYTES = 500 * 1024 * 1024
+# CodeMode 流式 artifact 登记声明上限的硬顶 300MiB（CodeMode 单文件
+# 上限）；与用户上传票 MAX_UPLOAD_BYTES 分开，票据/预览路径不变，
+# 未声明 maxBytes 的历史 artifact 登记仍按 MAX_UPLOAD_BYTES。
+MAX_ARTIFACT_BYTES = 300 * 1024 * 1024
 _TICKET_TTL_DEFAULT = 900
 _SKILL_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$")
 
@@ -602,9 +606,12 @@ class HomeTransferService:
     # ---- 服务端生成物登记 --------------------------------------------
     def register_artifact(self, owner_id: str, home_path: str, chunks: Iterable[bytes],
                           *, capture_id: str, session_id: Optional[str] = None,
-                          expected_hash: Optional[str] = None) -> dict[str, Any]:
+                          expected_hash: Optional[str] = None,
+                          max_bytes: int = MAX_UPLOAD_BYTES) -> dict[str, Any]:
         owner_id = validate_owner_id(owner_id)
-        staged, _ = self._stage_stream(owner_id, capture_id, chunks)
+        staged, _ = self._stage_stream(
+            owner_id, capture_id, chunks,
+            max_bytes=max(0, min(int(max_bytes), MAX_UPLOAD_BYTES)))
         return self.register_artifact_staged(
             owner_id, home_path, staged, capture_id=capture_id,
             session_id=session_id, expected_hash=expected_hash)
@@ -762,18 +769,19 @@ class HomeTransferService:
                   max_columns: int = 1000) -> dict[str, Any]:
         """CSV 解析在 Python，只回 rows（CodeMode 5.10）。"""
         import csv as _csv
-        import io as _io
         logical, target = self._resolve_write(owner_id, home_path)
         if not target.is_file():
             raise HomeError("HOME_NOT_FOUND", "file not found", status=404)
-        text = target.read_text(encoding="utf-8-sig", errors="replace")
-        reader = _csv.reader(_io.StringIO(text),
-                             delimiter=(delimiter or ",")[:1])
+        # 流式逐行解析：只读到 max_rows+1 行就停，不整文件进内存
+        # （单行/单单元格本身过大仍按行驻留，属结构化返回的固有代价）。
         rows_raw = []
-        for row in reader:
-            rows_raw.append(row[:max_columns])
-            if len(rows_raw) > max_rows + 1:
-                break
+        with target.open("r", encoding="utf-8-sig", errors="replace",
+                         newline="") as handle:
+            reader = _csv.reader(handle, delimiter=(delimiter or ",")[:1])
+            for row in reader:
+                rows_raw.append(row[:max_columns])
+                if len(rows_raw) > max_rows + 1:
+                    break
         if not rows_raw:
             return {"path": logical, "columns": [], "rows": [], "rowCount": 0}
         columns = rows_raw[0]

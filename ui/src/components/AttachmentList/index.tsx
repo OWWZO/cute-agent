@@ -151,7 +151,7 @@ function FileThumb({
     !file.missing && isImageFileLike(file)
       ? file.homePath || file.relativePath || file.originFileName || ""
       : "";
-  // 无票 content URL 直连必 401、旧票过期加载失败、无预览地址：
+  // 无票 content URL 直连必 401、加载失败、无预览地址（预览票不过期）：
   // 有会话身份时先 stat 换新票再渲染，不直接降级通用图标。
   const { effectiveSrc, failed, pending, onError } = useFreshPreviewSrc({
     src: thumbSrc,

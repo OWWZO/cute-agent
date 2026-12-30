@@ -4,9 +4,9 @@ import { resolveFreshPreviewUrl } from "@/services/agentWorkspace";
 import { isTicketlessContentUrl } from "@/utils/homePreviewUrl";
 
 /**
- * 图片预览地址换新票：无票 content URL 直连必 401、旧票过期加载
- * 失败、或根本没有预览地址时，按 homePath 身份 stat 换当前
- * previewUrl 重试一次；stat 也失败才由调用方降级。
+ * 图片预览地址换新票：无票 content URL 直连必 401、加载失败、
+ * 或根本没有预览地址时（预览票本身不过期），按 homePath 身份
+ * stat 换当前 previewUrl 重试一次；stat 也失败才由调用方降级。
  *
  * 已试标记必须用 ref 不能用 state：标记进 state 会触发 effect
  * cleanup 把自己刚发起的 stat 取消掉（cancelled=true），新票

@@ -586,7 +586,7 @@ export async function resolveWorkspaceFileByPathWithStat(
     retryDelayMs?: number;
     /**
      * 恢复/重开场景：catalog 命中也 stat 拿新票。catalog 可能是
-     * 长驻 SPA 缓存，签名 URL 已过期时命中旧票预览必失败、
+     * 长驻 SPA 缓存，旧形态 URL 命中时预览可能失败、
      * 只能手动刷新；stat 失败回退 catalog，不丢标签。
      */
     preferFreshStat?: boolean;

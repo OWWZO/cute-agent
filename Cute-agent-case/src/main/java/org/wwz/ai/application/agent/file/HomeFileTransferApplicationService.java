@@ -304,7 +304,7 @@ public class HomeFileTransferApplicationService {
         return recordMap(fileRecordPort.findById(fileId));
     }
 
-    /** 签名预览 URL（随数据下发，过期前端找 Java 续签）。 */
+    /** 签名预览 URL（随数据下发，预览票不过期）。 */
     public String signedPreviewUrl(String ownerId, String homePath) {
         return signedPreviewUrl(ownerId, homePath, null);
     }

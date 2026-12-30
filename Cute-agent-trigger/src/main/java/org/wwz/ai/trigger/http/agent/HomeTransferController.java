@@ -63,7 +63,7 @@ public class HomeTransferController {
         }
     }
 
-    /** 签名预览 URL 续签：数据里带的 URL 过期后前端找 Java 续一个。 */
+    /** 签名预览 URL 签发：无票相对路径前端找 Java 换带票 URL（预览票不过期）。 */
     @PostMapping("/preview-url")
     public Response<Map<String, Object>> previewUrl(@RequestBody PreviewBody body) {
         try {

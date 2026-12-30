@@ -1637,7 +1637,7 @@ const ActionViewInner = forwardRef<ActionViewRef, ActionViewProps>((props, ref) 
   });
 
   /**
-   * 预览取数失败（旧票 / 旧 URL / CORS 形态过期）自动重验一次：
+   * 预览取数失败（旧 URL / CORS 形态过期；预览票不过期）自动重验一次：
    * stat 拿新 URL 重挂重试，不等用户点刷新。同一文件一次打开
    * 周期只自动重试一次，持续失败停在错误卡，防新票 URL 循环。
    */
