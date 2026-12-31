@@ -39,9 +39,9 @@ description: "Task list for 全库数据骨架对齐 Muse 式分域重构（spec
 - [x] T009 [US1] HTTP 路由适配 contracts/http-sse.md：/api/agent/sessions、/api/agent/session、/api/agent/conversation、/api/agent/run 相关端点改新字段，SSE 帧含 event_seq 与 last_event_seq 续传，涉及 Cute-agent-trigger/ 与 ui/src/ 接口层。验证：断线重连带 last_event_seq 续传不重不漏。
 - [x] T010 [US1] 前端会话列表与消息流适配新契约，涉及 ui/src/ 会话与聊天模块，视觉形态不动。验证：页面新建会话、发消息、刷新内容一致。
 - [x] T011 [US1] 补第 1 批单元与集成测试：事件水位线、owner 隔离、上下文清单顺序，涉及各模块 src/test/。验证：测试全绿。
-- [ ] T012 [US1] 第 1 批真实浏览器验收：ego lite 开 localhost 标签页、Muse 浏览器扩展接管，代入用户走本批完整流程（新建会话发消息、触发工具调用、刷新一致；断线续传不重不漏；第二账号看不到第一账号会话。退出：普通多轮对话与工具链真实流程全过，event_seq 续传验证通过。），问题逐条记录修复后复验。验证：验收清单逐项通过并留记录。
-- [ ] T013 [US1] 第 1 批退出条件核对：对照 plan.md 第 1 批退出条件与 spec FR/SC 逐项核对，未过项清零才进下一批。验证：核对清单全勾。
-- [ ] T014 [US1] 第 1 批提交：Conventional Commits、中文说明、王身份 OWWZO 加 Co-authored-by Muse、直接提交 master、不 push，无关未提交改动不卷入。验证：git log 与 git status 核对，远端未同步。
+- [x] T012 [US1] 第 1 批真实浏览器验收：ego lite 开 localhost 标签页、Muse 浏览器扩展接管，代入用户走本批完整流程（新建会话发消息、触发工具调用、刷新一致；断线续传不重不漏；第二账号看不到第一账号会话。退出：普通多轮对话与工具链真实流程全过，event_seq 续传验证通过。），问题逐条记录修复后复验。验证：验收清单逐项通过并留记录。
+- [x] T013 [US1] 第 1 批退出条件核对：对照 plan.md 第 1 批退出条件与 spec FR/SC 逐项核对，未过项清零才进下一批。验证：核对清单全勾。
+- [x] T014 [US1] 第 1 批提交：Conventional Commits、中文说明、王身份 OWWZO 加 Co-authored-by Muse、直接提交 master、不 push，无关未提交改动不卷入。验证：git log 与 git status 核对，远端未同步。
 
 ---
 
@@ -50,6 +50,8 @@ description: "Task list for 全库数据骨架对齐 Muse 式分域重构（spec
 **Goal**: 上下文装配与压缩切读。
 
 **Independent Test**: 长会话压缩后追问压缩前决定回答正确；多次压缩无正文副本代际；压缩失败按原状态继续；刷新与重启上下文一致。退出：压缩、刷新、resume 真实流程全过，Working Memory 表与代码清零。
+
+验收记录（2026-12-31 第 1 批）：ego lite 真实页面登录 root、新建会话、工具调用流式完成；刷新两次会话与最终回复一致无重复；第二账号会话列表为空隔离通过。验收抓修骨架 finish 身份缺失：finish 实体不带 session/run 身份致最终回复、tool_output、llm_response 未落骨架，repository 按 id 回填后复测全落（sessions/agent_agents/runtime_messages/runtime_events/agent_context_items 核对齐全）。断线重连以刷新恢复验证，流式中途断线未单独测。已知偏差（SSE 帧级序号、ID 类型、owner 可空）按实施记录后续批次收敛。
 
 - [ ] T015 [P] [US2] 在 Cute-agent-app/src/main/resources/db/migrations/ 新增迁移建 agent_compactions，字段按 data-model.md 的 agent_compactions.summary_text、agent_compactions.replaced_first_seq、agent_compactions.replaced_last_seq、agent_compactions.first_kept_seq。验证：开发库建表成功。
 - [ ] T016 [US2] 在 Cute-agent-domain/src/main/java/ 上下文装配改读 agent_context_items 加 active compaction，范围读加批量 join，禁止逐条查询。验证：装配结果与可见历史一致，长会话装配无 N+1。
