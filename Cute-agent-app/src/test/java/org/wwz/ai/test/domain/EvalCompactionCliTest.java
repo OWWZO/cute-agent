@@ -61,7 +61,6 @@ public class EvalCompactionCliTest {
         Assert.assertEquals(300, budget.getKeepMaxTokens());
         Assert.assertFalse(budget.isPersistProjection());
         Assert.assertTrue(budget.isAuditEnabled());
-        Assert.assertFalse(budget.isAuditStoreMessages());
         Assert.assertFalse(budget.isMidRunEnabled());
     }
 

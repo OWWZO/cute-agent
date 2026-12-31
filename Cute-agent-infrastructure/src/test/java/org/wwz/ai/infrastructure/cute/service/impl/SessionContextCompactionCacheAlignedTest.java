@@ -106,6 +106,6 @@ public class SessionContextCompactionCacheAlignedTest {
         @SuppressWarnings("unchecked")
         ObjectProvider<CuteRuntimeDependencies> provider = mock(ObjectProvider.class);
         return new SessionContextCompactionServiceImpl(
-                provider, null, null, CompactionBudget.defaults(), null);
+                provider, null, CompactionBudget.defaults(), null);
     }
 }

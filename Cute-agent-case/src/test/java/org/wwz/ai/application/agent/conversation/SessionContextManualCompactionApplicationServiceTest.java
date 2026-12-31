@@ -34,7 +34,7 @@ public class SessionContextManualCompactionApplicationServiceTest {
         Assert.assertThrows(AgentConcurrentRunException.class,
                 () -> service.compact("user-1", "session-1"));
         Mockito.verify(compaction, Mockito.never())
-                .compactNow(anyString(), anyString(), anyString());
+                .compactNow(anyString(), anyString());
     }
 
     @Test
@@ -64,7 +64,7 @@ public class SessionContextManualCompactionApplicationServiceTest {
                                         .source("system_tool_schemas").tokens(10_000).build()))
                         .build();
         Mockito.when(projection.currentContextUsage("session-1")).thenReturn(previous);
-        Mockito.when(compaction.compactNow(eq("session-1"), eq("main"), anyString()))
+        Mockito.when(compaction.compactNow(eq("session-1"), anyString()))
                 .thenReturn(new SessionContextCompactionService.ManualCompactionOutcome(
                         true, "full-llm", 40_000, 5_000, "manual"));
 
@@ -102,7 +102,7 @@ public class SessionContextManualCompactionApplicationServiceTest {
                 ConversationSessionState.ContextUsage.builder()
                         .max(200_000).used(1_000).history(1_000).source("measured").build();
         Mockito.when(projection.currentContextUsage("session-1")).thenReturn(previous);
-        Mockito.when(compaction.compactNow(eq("session-1"), eq("main"), anyString()))
+        Mockito.when(compaction.compactNow(eq("session-1"), anyString()))
                 .thenReturn(new SessionContextCompactionService.ManualCompactionOutcome(
                         false, null, 800, 800, "nothing-to-compact"));
 

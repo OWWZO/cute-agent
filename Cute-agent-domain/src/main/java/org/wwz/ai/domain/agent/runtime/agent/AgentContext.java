@@ -299,11 +299,6 @@ public class AgentContext {
         return Boolean.TRUE.equals(compactionSuppressed);
     }
 
-    /**
-     * context_chain 投影作用域：main 或 sub:{agentId}。
-     */
-    @Builder.Default
-
     // ---- 6. 工具产物、执行账本与子 Agent 嵌套（run 内演化）----
     /**
      * 当前请求运行期的工具产物登记簿。
