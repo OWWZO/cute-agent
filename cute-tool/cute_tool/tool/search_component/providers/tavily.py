@@ -2,6 +2,7 @@
 """Tavily 搜索：Key 与官方 keyless 共用一套请求与解析。"""
 
 import os
+import re
 from typing import Any
 
 from cute_tool.model.document import Doc
@@ -49,6 +50,12 @@ class TavilySearchProvider(SearchBase):
             "include_favicon": True,
             "include_images": include_images,
         }
+        # 中文 query 优先中国来源；country 仅 topic=general 时可用
+        # （Tavily 官方参数：country 为小写英文国名，language 为 ISO 代码）。
+        if re.search(r"[\u4e00-\u9fff]", query or ""):
+            body["topic"] = "general"
+            body["country"] = "china"
+            body["language"] = "zh"
         if start_date:
             body["start_date"] = start_date
         if end_date:
@@ -87,6 +94,7 @@ class TavilySearchProvider(SearchBase):
                 item.get("content"),
                 self._engine,
                 extra={
+                    "score": item.get("score"),
                     "faviconUrl": item.get("favicon"),
                     "publishedDate": item.get("published_date")
                     or item.get("publishedDate"),

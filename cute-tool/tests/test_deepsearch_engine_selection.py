@@ -63,9 +63,9 @@ class DeepSearchEngineSelectionTest(unittest.IsolatedAsyncioTestCase):
         search = DeepSearch(engines=["ddg"])
         provider_doc = Doc(
             doc_type="web_page",
-            title="A",
+            title="query A",
             link="https://example.com/a",
-            content="x" * 1500,
+            content="query " + "x" * 1500,
             data={"search_engine": "ddg", "content_source": "provider"},
         )
 
@@ -92,7 +92,7 @@ class DeepSearchEngineSelectionTest(unittest.IsolatedAsyncioTestCase):
         search = DeepSearch(engines=["ddg"])
         provider_doc = Doc(
             doc_type="web_page",
-            title="Empty",
+            title="query Empty",
             link="https://example.com/empty",
             content="",
             data={"search_engine": "ddg", "content_source": "provider"},
@@ -101,7 +101,7 @@ class DeepSearchEngineSelectionTest(unittest.IsolatedAsyncioTestCase):
             doc_type="web_page",
             title="Fetched",
             link="https://example.com/empty",
-            content="full page content",
+            content="query full page content",
             data={"content_source": "trafilatura"},
         )
 
@@ -120,7 +120,7 @@ class DeepSearchEngineSelectionTest(unittest.IsolatedAsyncioTestCase):
             )
 
         mock_fetch.assert_awaited_once()
-        self.assertEqual("full page content", docs[0].content)
+        self.assertEqual("query full page content", docs[0].content)
         self.assertEqual("trafilatura", docs[0].data["content_source"])
 
     async def test_auto_mode_should_use_ordered_fallback(self):

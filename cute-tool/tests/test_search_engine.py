@@ -5,8 +5,10 @@ from unittest.mock import AsyncMock, Mock, patch
 
 from cute_tool.model.document import Doc
 from cute_tool.tool.search_component.core.router import SearchRouter
+from cute_tool.tool.search_component.core.base import SearchProviderError
 from cute_tool.tool.search_component.search_engine import (
     DDGSearch,
+    ExaSearch,
     MixSearch,
 )
 
@@ -43,6 +45,36 @@ class SearchEngineIntegrationTest(unittest.IsolatedAsyncioTestCase):
             mock_ddgs.call_args.kwargs["proxy"],
         )
 
+    async def test_exa_402_should_raise_quota_error_for_circuit_breaker(self):
+        class FakeResponse:
+            status = 402
+
+            async def __aenter__(self):
+                return self
+
+            async def __aexit__(self, *args):
+                return False
+
+        class FakeSession:
+            async def __aenter__(self):
+                return self
+
+            async def __aexit__(self, *args):
+                return False
+
+            def post(self, *args, **kwargs):
+                return FakeResponse()
+
+        with patch(
+            "cute_tool.tool.search_component.search_engine.aiohttp.ClientSession",
+            return_value=FakeSession(),
+        ):
+            with self.assertRaises(SearchProviderError) as raised:
+                await ExaSearch().search("厦门天气", request_id="req-exa")
+
+        self.assertEqual("quota", raised.exception.kind)
+        self.assertEqual("exa", raised.exception.provider)
+
     @patch.object(DDGSearch, "search", new_callable=AsyncMock)
     async def test_search_and_dedup_should_drop_empty_and_duplicate_content(
         self, mock_search
@@ -52,16 +84,16 @@ class SearchEngineIntegrationTest(unittest.IsolatedAsyncioTestCase):
                 doc_type="web_page",
                 title="A",
                 link="https://example.com/a",
-                content="same",
+                content="AI Agent same",
             ),
             Doc(
                 doc_type="web_page",
                 title="B",
                 link="https://example.com/b",
-                content="same",
+                content="AI Agent same",
             ),
             Doc(
-                doc_type="web_page", title="C", link="https://example.com/c", content=""
+                doc_type="web_page", title="AI Agent C", link="https://example.com/c", content=""
             ),
         ]
         mock_search.return_value = docs
@@ -90,7 +122,7 @@ class SearchEngineIntegrationTest(unittest.IsolatedAsyncioTestCase):
                 doc_type="web_page",
                 title="A",
                 link="https://example.com/a",
-                content="body",
+                content="AI Agent body",
             )
         ]
 
@@ -115,7 +147,7 @@ class SearchEngineIntegrationTest(unittest.IsolatedAsyncioTestCase):
                 doc_type="web_page",
                 title="A",
                 link="https://example.com/a",
-                content="body",
+                content="AI Agent body",
             )
         ]
 

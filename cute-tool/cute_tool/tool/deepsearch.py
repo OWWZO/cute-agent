@@ -145,6 +145,11 @@ class DeepSearch:
                 f"{request_id} no search provider configured, skip query={query!r}"
             )
             return []
+        logger.info(
+            f"{request_id} deepsearch search query={query!r} "
+            f"providers={providers} "
+            f"date_scope={start_date}..{end_date}"
+        )
         result = await self._search_router.fallback(
             query=query,
             providers=providers,
@@ -153,6 +158,11 @@ class DeepSearch:
             end_date=end_date,
             include_images=False,
             content_resolver=self._enrich_search_docs,
+        )
+        logger.info(
+            f"{request_id} deepsearch search done query={query!r} "
+            f"provider={result.provider} hits={len(result.docs)} "
+            f"attempts={[(a.provider, a.status) for a in result.attempts]}"
         )
         return result.docs
 
@@ -1035,11 +1045,23 @@ class DeepSearch:
             state.link_candidates = list(chapter.link_candidates)
             await emit_search()
             if not new_records:
-                state.stop_reason = "NO_NEW_EVIDENCE"
+                # 本轮搜回的全是零相关（router 闸门后为空）或无结果，
+                # 垃圾不算新证据，直接停；搜回了但全是旧文档才是
+                # NO_NEW_EVIDENCE。
+                has_search_action = any(
+                    action.type == "search" for action in review.actions
+                )
+                state.stop_reason = (
+                    "NO_RELEVANT_EVIDENCE"
+                    if has_search_action and not round_docs
+                    else "NO_NEW_EVIDENCE"
+                )
                 _append_iteration(trace)
                 logger.info(
                     f"{request_id} chapter={chapter.chapter_id} round={round_no} "
-                    "iterative stop reason=NO_NEW_EVIDENCE"
+                    f"iterative stop reason={state.stop_reason} "
+                    f"queries={action_queries} "
+                    f"date_scope={chapter.date_scope}"
                 )
                 break
 

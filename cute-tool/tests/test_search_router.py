@@ -52,7 +52,7 @@ class SearchRouterFallbackTest(unittest.IsolatedAsyncioTestCase):
         broken = FakeProvider(error=RuntimeError("boom"), name="broken")
         empty = FakeProvider(name="empty")
         good = FakeProvider(
-            [_doc("A", "https://example.com/a", "body a")],
+            [_doc("A", "https://example.com/a", "AI Agent body a")],
             name="good",
         )
         router = SearchRouter(
@@ -112,12 +112,12 @@ class SearchRouterFallbackTest(unittest.IsolatedAsyncioTestCase):
 
     async def test_should_continue_after_provider_timeout(self):
         slow = FakeProvider(
-            [_doc("slow", "https://example.com/slow", "slow body")],
+            [_doc("slow", "https://example.com/slow", "AI Agent slow body")],
             delay=0.2,
             name="slow",
         )
         fast = FakeProvider(
-            [_doc("fast", "https://example.com/fast", "fast body")],
+            [_doc("fast", "https://example.com/fast", "AI Agent fast body")],
             name="fast",
         )
         router = SearchRouter(
@@ -133,7 +133,7 @@ class SearchRouterFallbackTest(unittest.IsolatedAsyncioTestCase):
 
     async def test_should_keep_empty_content_for_resolver(self):
         provider = FakeProvider(
-            [_doc("empty", "https://example.com/empty", "")],
+            [_doc("AI Agent empty", "https://example.com/empty", "")],
             name="empty",
         )
         router = SearchRouter(
@@ -143,7 +143,7 @@ class SearchRouterFallbackTest(unittest.IsolatedAsyncioTestCase):
 
         async def resolver(docs, *, request_id=None):
             self.assertEqual("req-resolve", request_id)
-            docs[0].content = "resolved body"
+            docs[0].content = "AI Agent resolved body"
             return docs
 
         result = await router.fallback(
@@ -154,20 +154,20 @@ class SearchRouterFallbackTest(unittest.IsolatedAsyncioTestCase):
         )
 
         self.assertEqual("empty", result.provider)
-        self.assertEqual("resolved body", result.docs[0].content)
+        self.assertEqual("AI Agent resolved body", result.docs[0].content)
 
 
 class SearchRouterFanoutTest(unittest.IsolatedAsyncioTestCase):
     async def test_should_isolate_errors_and_dedupe_by_url_then_content(self):
         first = FakeProvider(
-            [_doc("A", "https://example.com/a/", "same body")],
+            [_doc("A", "https://example.com/a/", "AI Agent same body")],
             name="first",
         )
         second = FakeProvider(
             [
-                _doc("A mirror", "https://example.com/a", "mirror body"),
-                _doc("B", "https://example.com/b", "same body"),
-                _doc("C", "https://example.com/c", "unique body"),
+                _doc("A mirror", "https://example.com/a", "AI Agent mirror body"),
+                _doc("B", "https://example.com/b", "AI Agent same body"),
+                _doc("C", "https://example.com/c", "AI Agent unique body"),
             ],
             name="second",
         )
@@ -194,7 +194,7 @@ class SearchRouterFanoutTest(unittest.IsolatedAsyncioTestCase):
 
     async def test_should_apply_content_resolver_to_fanout_docs(self):
         provider = FakeProvider(
-            [_doc("A", "https://example.com/a", "snippet")],
+            [_doc("A", "https://example.com/a", "AI Agent snippet")],
             name="one",
         )
         router = SearchRouter(
@@ -204,7 +204,7 @@ class SearchRouterFanoutTest(unittest.IsolatedAsyncioTestCase):
 
         async def resolver(docs, *, request_id=None):
             self.assertEqual("req-fanout", request_id)
-            docs[0].content = "full article"
+            docs[0].content = "AI Agent full article"
             return docs
 
         docs = await router.fanout(
@@ -214,7 +214,130 @@ class SearchRouterFanoutTest(unittest.IsolatedAsyncioTestCase):
             content_resolver=resolver,
         )
 
-        self.assertEqual("full article", docs[0].content)
+        self.assertEqual("AI Agent full article", docs[0].content)
+
+
+class SearchRouterQuotaCircuitTest(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        from cute_tool.tool.search_component.core.router import (
+            reset_quota_circuit,
+        )
+
+        reset_quota_circuit()
+
+    def tearDown(self):
+        from cute_tool.tool.search_component.core.router import (
+            reset_quota_circuit,
+        )
+
+        reset_quota_circuit()
+
+    async def test_quota_error_trips_circuit_and_skips_provider_next_time(self):
+        exa = FakeProvider(
+            error=SearchProviderError(
+                "exa HTTP 402: quota exhausted",
+                provider="exa",
+                kind="quota",
+                retryable=False,
+            ),
+            name="exa",
+        )
+        tavily = FakeProvider(
+            [_doc("T", "https://example.com/t", "AI Agent tavily body")],
+            name="tavily",
+        )
+        router = SearchRouter(
+            registry=FakeRegistry({"exa": exa, "tavily": tavily}),
+            timeout_seconds=1,
+        )
+
+        first = await router.fallback("AI Agent", ["exa", "tavily"])
+        second = await router.fallback("AI Agent", ["exa", "tavily"])
+
+        self.assertEqual("tavily", first.provider)
+        self.assertEqual("tavily", second.provider)
+        self.assertEqual(1, len(exa.calls))
+        self.assertEqual(
+            ["circuit_open", "ok"],
+            [attempt.status for attempt in second.attempts],
+        )
+
+
+class SearchRouterRelevanceGateTest(unittest.IsolatedAsyncioTestCase):
+    async def test_zero_relevant_docs_moves_to_next_provider(self):
+        tavily = FakeProvider(
+            [
+                _doc(
+                    "北京天气预报",
+                    "https://example.com/beijing",
+                    "北京今天晴，最高气温 20 度。",
+                ),
+                _doc(
+                    "上海天气预报",
+                    "https://example.com/shanghai",
+                    "上海今天多云，最高气温 22 度。",
+                ),
+            ],
+            name="tavily",
+        )
+        keenable = FakeProvider(
+            [
+                _doc(
+                    "厦门天气预报",
+                    "https://example.com/xiamen",
+                    "厦门明天多云转晴，最高气温 28 度。",
+                )
+            ],
+            name="keenable",
+        )
+        router = SearchRouter(
+            registry=FakeRegistry(
+                {"tavily": tavily, "keenable": keenable}
+            ),
+            timeout_seconds=1,
+        )
+
+        result = await router.fallback(
+            "厦门明天天气怎么样", ["tavily", "keenable"]
+        )
+
+        self.assertEqual("keenable", result.provider)
+        self.assertEqual(
+            ["https://example.com/xiamen"],
+            [doc.link for doc in result.docs],
+        )
+        self.assertEqual(
+            ["irrelevant", "ok"],
+            [attempt.status for attempt in result.attempts],
+        )
+
+    async def test_irrelevant_docs_are_dropped_from_hit_batch(self):
+        tavily = FakeProvider(
+            [
+                _doc(
+                    "厦门天气预报",
+                    "https://example.com/xiamen",
+                    "厦门明天多云转晴。",
+                ),
+                _doc(
+                    "北京天气预报",
+                    "https://example.com/beijing",
+                    "北京明天晴。",
+                ),
+            ],
+            name="tavily",
+        )
+        router = SearchRouter(
+            registry=FakeRegistry({"tavily": tavily}),
+            timeout_seconds=1,
+        )
+
+        result = await router.fallback("厦门明天天气怎么样", ["tavily"])
+
+        self.assertEqual(
+            ["https://example.com/xiamen"],
+            [doc.link for doc in result.docs],
+        )
 
 
 if __name__ == "__main__":

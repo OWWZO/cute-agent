@@ -120,6 +120,39 @@ class RestProviderTest(unittest.IsolatedAsyncioTestCase):
         )
         self.assertNotIn("Authorization", client.calls[0]["headers"])
 
+    async def test_tavily_chinese_query_should_boost_china_and_keep_score(self):
+        response = FakeResponse(
+            '{"results":[{"title":"厦门天气","url":"https://t.example/x",'
+            '"content":"厦门明天多云","score":0.91}]}'
+        )
+        patcher, client = _fake_http(response)
+        with patcher, patch.dict(
+            os.environ,
+            {"TAVILY_API_KEY": "tvly-test"},
+            clear=False,
+        ):
+            docs = await TavilySearchProvider().search("厦门明天天气怎么样")
+
+        body = client.calls[0]["json"]
+        self.assertEqual("china", body["country"])
+        self.assertEqual("zh", body["language"])
+        self.assertEqual("general", body["topic"])
+        self.assertEqual(0.91, docs[0].data["score"])
+
+    async def test_tavily_english_query_should_not_force_china(self):
+        response = FakeResponse('{"results":[]}')
+        patcher, client = _fake_http(response)
+        with patcher, patch.dict(
+            os.environ,
+            {"TAVILY_API_KEY": "tvly-test"},
+            clear=False,
+        ):
+            await TavilySearchProvider().search("OpenAI latest model")
+
+        body = client.calls[0]["json"]
+        self.assertNotIn("country", body)
+        self.assertNotIn("language", body)
+
     async def test_firecrawl_should_parse_v2_web_results(self):
         response = FakeResponse(
             '{"data":{"web":[{"title":"F","url":"https://f.example",'

@@ -26,6 +26,7 @@ except ImportError:
     DDGS = None
 
 from cute_tool.model.document import Doc
+from cute_tool.tool.search_component.core.errors import SearchProviderError
 from cute_tool.tool.search_component.domain_filters import apply_domain_filters
 from cute_tool.tool.search_component.providers.common import (
     extract_image_urls,
@@ -613,8 +614,27 @@ class ExaSearch(SearchBase):
                     ),
                 ) as response:
                     if response.status != 200:
-                        logger.error(f"Exa search failed: status={response.status}")
-                        return []
+                        # 不再把 402 额度死吞成空结果：抛 quota 错误让
+                        # router 熔断本进程内的 exa，避免每轮重试。
+                        kind = (
+                            "quota"
+                            if response.status in (402, 429)
+                            else "auth"
+                            if response.status in (401, 403)
+                            else "network"
+                            if response.status >= 500
+                            else "http"
+                        )
+                        logger.error(
+                            f"Exa search failed: status={response.status} "
+                            f"query={query!r}"
+                        )
+                        raise SearchProviderError(
+                            f"exa HTTP {response.status}",
+                            provider="exa",
+                            kind=kind,
+                            retryable=response.status >= 500,
+                        )
 
                     data = await response.json()
                     results = data.get("results", [])
@@ -672,8 +692,10 @@ class ExaSearch(SearchBase):
                         if doc is not None:
                             docs.append(doc)
                     return docs
+        except SearchProviderError:
+            raise
         except Exception as e:
-            logger.error(f"Exa search error: {e}")
+            logger.error(f"Exa search error: {e} query={query!r}")
             return []
 
 

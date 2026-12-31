@@ -261,7 +261,7 @@ class RouterDateFallbackTest(unittest.IsolatedAsyncioTestCase):
             doc_type="web_page",
             title="query",
             link="https://q.example/a",
-            content="query body",
+            content="AI query body",
             data={
                 "timeFilter": build_time_filter(
                     "ddg", "2026-12-01", "2026-12-20"
@@ -272,7 +272,7 @@ class RouterDateFallbackTest(unittest.IsolatedAsyncioTestCase):
             doc_type="web_page",
             title="exact",
             link="https://e.example/a",
-            content="exact body",
+            content="AI exact body",
             data={
                 "timeFilter": build_time_filter(
                     "tavily", "2026-12-01", "2026-12-20"
@@ -306,7 +306,7 @@ class RouterDateFallbackTest(unittest.IsolatedAsyncioTestCase):
             doc_type="web_page",
             title="query",
             link="https://q.example/a",
-            content="query body",
+            content="AI query body",
             data={
                 "timeFilter": build_time_filter(
                     "ddg", "2026-12-01", "2026-12-20"

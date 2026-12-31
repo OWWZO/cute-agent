@@ -90,6 +90,7 @@ class KeenableSearchProvider(SearchBase):
                 item.get("snippet"),
                 self._engine,
                 extra={
+                    "score": item.get("score"),
                     "faviconUrl": item.get("favicon"),
                     "publishedDate": item.get("published_at")
                     or item.get("publishedDate"),

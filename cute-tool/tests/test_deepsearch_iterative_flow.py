@@ -307,7 +307,7 @@ async def test_iterative_flow_stops_on_no_action(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_iterative_flow_stops_when_search_has_no_new_evidence(monkeypatch):
+async def test_iterative_flow_stops_when_search_has_no_relevant_evidence(monkeypatch):
     chapter = _chapter()
 
     async def fake_review(**kwargs):
@@ -336,7 +336,7 @@ async def test_iterative_flow_stops_when_search_has_no_new_evidence(monkeypatch)
         emit_summary=_noop_summary,
     )
 
-    assert chapter.research_state.stop_reason == "NO_NEW_EVIDENCE"
+    assert chapter.research_state.stop_reason == "NO_RELEVANT_EVIDENCE"
     assert chapter.research_state.iterations[0].added_sources == []
 
 

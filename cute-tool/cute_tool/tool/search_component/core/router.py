@@ -1,8 +1,12 @@
 # -*- coding: utf-8 -*-
 """统一搜索调度器。
 
-fallback：按顺序调用，异常或空结果继续下一个，适合 /web_search 与 DeepSearch auto。
-fanout：并发调用多个 provider，隔离单个失败，合并后去重，适合显式多引擎检索。
+fallback：按顺序调用，异常、空结果或零相关结果继续下一个，适合
+/web_search 与 DeepSearch auto。
+fanout：并发调用多个 provider，隔离单个失败，过滤零相关后合并去重，
+适合显式多引擎检索。
+额度错误（402/429 等 quota）触发进程内熔断：一段时间内直接跳过该
+provider，不再每轮重试烧时间。
 """
 
 import asyncio
@@ -19,6 +23,10 @@ from cute_tool.tool.search_component.core.base import (
     SearchProviderError,
 )
 from cute_tool.tool.search_component.core.normalize import dedupe_docs
+from cute_tool.tool.search_component.core.relevance import (
+    doc_score,
+    filter_relevant,
+)
 from cute_tool.tool.search_component.core.registry import (
     SearchRegistry,
     get_default_registry,
@@ -50,6 +58,57 @@ def _safe_error(exc: BaseException) -> str:
 
 
 ContentResolver = Callable[..., Awaitable[list[Doc]]]
+
+# provider -> 熔断截止时刻（monotonic）。进程内共享，重启即清。
+_quota_blocked_until: dict[str, float] = {}
+
+
+def _quota_circuit_seconds() -> float:
+    try:
+        return max(
+            0.0, float(os.getenv("SEARCH_QUOTA_CIRCUIT_SECONDS", "1800"))
+        )
+    except ValueError:
+        return 1800.0
+
+
+def _is_quota_error(exc: BaseException) -> bool:
+    if isinstance(exc, SearchProviderError) and exc.kind == "quota":
+        return True
+    text = str(exc).lower()
+    return "http 402" in text or "http 429" in text
+
+
+def _circuit_open(provider: str) -> bool:
+    until = _quota_blocked_until.get(provider, 0.0)
+    if until <= time.monotonic():
+        _quota_blocked_until.pop(provider, None)
+        return False
+    return True
+
+
+def _trip_quota_circuit(provider: str, error: str) -> None:
+    seconds = _quota_circuit_seconds()
+    if seconds <= 0:
+        return
+    _quota_blocked_until[provider] = time.monotonic() + seconds
+    logger.warning(
+        f"search provider quota circuit open provider={provider} "
+        f"skip_seconds={int(seconds)} error={error}"
+    )
+
+
+def reset_quota_circuit() -> None:
+    """清空额度熔断（测试与人工恢复用）。"""
+    _quota_blocked_until.clear()
+
+
+def _scores(docs: list[Doc]) -> list[float]:
+    return [
+        round(score, 3)
+        for doc in docs
+        if (score := doc_score(doc)) is not None
+    ]
 
 
 class SearchRouter:
@@ -127,7 +186,11 @@ class SearchRouter:
         return time_filter, image_result
 
     def auto_providers(self) -> list[str]:
-        return self._registry.auto_order()
+        return [
+            name
+            for name in self._registry.auto_order()
+            if not _circuit_open(name)
+        ]
 
     async def fallback(
         self,
@@ -162,6 +225,15 @@ class SearchRouter:
         attempts: list[SearchAttempt] = []
         first_empty_provider = ""
         for name, provider in resolved:
+            if _circuit_open(name):
+                attempts.append(
+                    SearchAttempt(provider=name, status="circuit_open")
+                )
+                logger.info(
+                    f"search provider skipped (quota circuit) "
+                    f"provider={name} query={query!r}"
+                )
+                continue
             started = time.monotonic()
             try:
                 docs = await self._call(
@@ -188,15 +260,45 @@ class SearchRouter:
                 )
                 logger.warning(
                     f"search provider failed provider={name} "
-                    f"duration_ms={duration_ms} error={error}"
+                    f"query={query!r} duration_ms={duration_ms} "
+                    f"error={error}"
                 )
+                if _is_quota_error(exc):
+                    _trip_quota_circuit(name, error)
                 continue
 
             duration_ms = int((time.monotonic() - started) * 1000)
+            raw_hits = len(docs)
             docs = dedupe_docs(
                 docs,
                 keep_empty_content=content_resolver is not None,
             )
+            relevant_docs = filter_relevant(query, docs)
+            if docs and not relevant_docs:
+                attempts.append(
+                    SearchAttempt(
+                        provider=name,
+                        status="irrelevant",
+                        hits=raw_hits,
+                        duration_ms=duration_ms,
+                    )
+                )
+                if not first_empty_provider:
+                    first_empty_provider = name
+                logger.warning(
+                    f"search provider zero relevant provider={name} "
+                    f"query={query!r} hits={raw_hits} "
+                    f"scores={_scores(docs)} "
+                    f"date_scope={start_date}..{end_date} "
+                    f"duration_ms={duration_ms}, try next provider"
+                )
+                continue
+            if len(relevant_docs) < len(docs):
+                logger.info(
+                    f"search relevance gate dropped provider={name} "
+                    f"query={query!r} kept={len(relevant_docs)}/{len(docs)}"
+                )
+            docs = relevant_docs
             if docs and content_resolver is not None:
                 try:
                     docs = await content_resolver(
@@ -210,6 +312,8 @@ class SearchRouter:
                         f"error={_safe_error(exc)}"
                     )
                     docs = dedupe_docs(docs)
+            # 正文补抓后可能变空/变相关性不明，以补抓前闸门结果为准；
+            # 这里只按最终有无文档记状态。
             status = "ok" if docs else "empty"
             attempts.append(
                 SearchAttempt(
@@ -221,7 +325,9 @@ class SearchRouter:
             )
             if docs:
                 logger.info(
-                    f"search fallback hit provider={name} hits={len(docs)} "
+                    f"search fallback hit provider={name} query={query!r} "
+                    f"hits={len(docs)} scores={_scores(docs)} "
+                    f"date_scope={start_date}..{end_date} "
                     f"duration_ms={duration_ms}"
                 )
                 time_filter, image_result = self._result_meta(docs)
@@ -235,7 +341,9 @@ class SearchRouter:
             if not first_empty_provider:
                 first_empty_provider = name
 
-        if all(attempt.status == "error" for attempt in attempts):
+        if attempts and all(
+            attempt.status == "error" for attempt in attempts
+        ):
             raise SearchProviderError(
                 "all search providers failed",
                 kind="all_failed",
@@ -266,6 +374,12 @@ class SearchRouter:
             return []
 
         async def _run(name: str, provider: SearchBase) -> list[Doc]:
+            if _circuit_open(name):
+                logger.info(
+                    f"search provider skipped (quota circuit) "
+                    f"provider={name} query={query!r}"
+                )
+                return []
             started = time.monotonic()
             try:
                 docs = await self._call(
@@ -281,16 +395,24 @@ class SearchRouter:
                 )
             except Exception as exc:
                 duration_ms = int((time.monotonic() - started) * 1000)
+                error = _safe_error(exc)
                 logger.warning(
                     f"search provider failed provider={name} "
-                    f"duration_ms={duration_ms} error={_safe_error(exc)}"
+                    f"query={query!r} duration_ms={duration_ms} "
+                    f"error={error}"
                 )
+                if _is_quota_error(exc):
+                    _trip_quota_circuit(name, error)
                 return []
-            logger.debug(
-                f"search provider completed provider={name} hits={len(docs)} "
+            relevant_docs = filter_relevant(query, docs)
+            logger.info(
+                f"search provider completed provider={name} "
+                f"query={query!r} hits={len(docs)} "
+                f"relevant={len(relevant_docs)} scores={_scores(docs)} "
+                f"date_scope={start_date}..{end_date} "
                 f"duration_ms={int((time.monotonic() - started) * 1000)}"
             )
-            return docs
+            return relevant_docs
 
         results = await asyncio.gather(
             *(_run(name, provider) for name, provider in resolved)
@@ -314,4 +436,9 @@ class SearchRouter:
         return dedupe_docs(docs)
 
 
-__all__ = ["SearchAttempt", "SearchResult", "SearchRouter"]
+__all__ = [
+    "SearchAttempt",
+    "SearchResult",
+    "SearchRouter",
+    "reset_quota_circuit",
+]
