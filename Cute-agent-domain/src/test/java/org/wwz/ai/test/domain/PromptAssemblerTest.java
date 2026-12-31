@@ -95,6 +95,21 @@ public class PromptAssemblerTest {
     }
 
     @Test
+    public void workspaceGuidanceRequiresTaskSubdirectory() {
+        String guidance = AgentPrompt.WORKSPACE_GUIDANCE;
+        Assert.assertTrue(guidance.contains("所有会话共享同一个 Home"));
+        Assert.assertTrue(guidance.contains("workspace/<任务关键词-日期或短标识>/"));
+        Assert.assertTrue(guidance.contains("不要裸写 workspace/report.md"));
+        Assert.assertTrue(guidance.contains("用户明确指定路径"));
+        PromptBundle bundle = PromptAssembler.assemble(PromptAssemblyContext.builder()
+                .role(AgentExecutionRole.MAIN)
+                .agentDirective("通用领域职责")
+                .includeMemoryGuidance(false)
+                .build());
+        Assert.assertTrue(bundle.systemPrompt().contains(guidance));
+    }
+
+    @Test
     public void coreRulesStayShort() {
         int length = AgentPrompt.AGENT_CORE_RULES.codePointCount(
                 0, AgentPrompt.AGENT_CORE_RULES.length());

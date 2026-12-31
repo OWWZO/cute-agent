@@ -45,7 +45,7 @@ superseded_by:
 - `BACKGROUND_TASK_GUIDANCE`：后台 Worker 自动回传、不轮询、SendMessage / AgentList / TaskStop。
 - `PARALLEL_TOOL_GUIDANCE`：独立工具在同一次回复中并行请求。
 - `MEMORY_GUIDANCE`：只保存稳定事实，流程和可复用方法写成 skill。
-- `WORKSPACE_GUIDANCE`：跨步骤结果落文件。
+- `WORKSPACE_GUIDANCE`：所有会话共享同一 Home、无会话级隔离；新任务交付物先建 `workspace/<任务关键词-日期或短标识>/` 子目录再写，不裸写 `workspace/report.md` 等通用名（用户指定路径、改已有文件、延续同一任务、既定落点除外），跨步骤结果落文件。
 - `AGENT_DISPATCH_GUIDANCE`：边界清晰才派发，结果由当前 Agent 综合。
 - `USER_FACING_REPLY_CONTRACT`：终答契约，marker 为 `USER_FACING_REPLY_CONTRACT_V8`。
 - `OPENUI_PROTOCOL_MARKER`：界面输出通道，marker 为 `OPENUI_PROTOCOL_V1`。
