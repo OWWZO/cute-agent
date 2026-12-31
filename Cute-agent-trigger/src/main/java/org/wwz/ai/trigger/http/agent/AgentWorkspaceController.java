@@ -3,9 +3,7 @@ package org.wwz.ai.trigger.http.agent;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
-import org.springframework.core.io.InputStreamResource;
 import org.springframework.util.StringUtils;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
@@ -20,7 +18,6 @@ import org.wwz.ai.application.agent.authorization.SessionOwnershipDeniedExceptio
 import org.wwz.ai.api.response.Response;
 import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceFileAccessDeniedException;
 import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceFileMissingException;
-import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceContent;
 import org.wwz.ai.types.agent.user.UserRequestContext;
 import org.wwz.ai.types.enums.ResponseCode;
 
@@ -283,73 +280,6 @@ public class AgentWorkspaceController {
         return redirectTo(transferService.previewUrlWithTicket(ticket));
     }
 
-    public ResponseEntity<org.springframework.core.io.Resource> content(
-            String sessionId,
-            String path,
-            Boolean download,
-            String version,
-            String ifNoneMatch) {
-        return contentInternal(sessionId, path, download, version, null, ifNoneMatch);
-    }
-
-    private ResponseEntity<org.springframework.core.io.Resource> contentInternal(
-            String sessionId,
-            String path,
-            Boolean download,
-            String version,
-            String revision,
-            String ifNoneMatch) {
-        try {
-            WorkspaceFileApplicationService.WorkspaceFileContent content =
-                    workspaceFileApplicationService.openContent(sessionId, path);
-            WorkspaceContent payload = content.content();
-            if (payload instanceof WorkspaceContent.RedirectContent redirect) {
-                return redirectTo(redirect.location());
-            }
-            if (payload instanceof WorkspaceContent.SignedUrlContent signedUrl) {
-                return redirectTo(signedUrl.url());
-            }
-            WorkspaceContent.StreamContent stream = (WorkspaceContent.StreamContent) payload;
-            String currentVersion = stream.version();
-            String etag = "\"" + currentVersion + "\"";
-            String encoded = URLEncoder.encode(stream.fileName(), StandardCharsets.UTF_8)
-                    .replace("+", "%20");
-            String disposition = (Boolean.TRUE.equals(download) ? "attachment" : "inline")
-                    + "; filename*=UTF-8''" + encoded;
-
-            boolean versionMatches = StringUtils.hasText(version)
-                    && version.equals(currentVersion);
-            boolean forcedRevision = StringUtils.hasText(revision);
-            String cacheControl = versionMatches && !forcedRevision
-                    ? "private, max-age=31536000, immutable"
-                    : "private, no-cache";
-
-            if (!forcedRevision && matchesEtag(ifNoneMatch, etag)) {
-                return ResponseEntity.status(304)
-                        .header(HttpHeaders.CACHE_CONTROL, cacheControl)
-                        .header(HttpHeaders.ETAG, etag)
-                        .header("X-Workspace-Version", currentVersion)
-                        .build();
-            }
-
-            return ResponseEntity.ok()
-                    .header(HttpHeaders.CONTENT_DISPOSITION, disposition)
-                    .header(HttpHeaders.CACHE_CONTROL, cacheControl)
-                    .header(HttpHeaders.ETAG, etag)
-                    .header("X-Workspace-Version", currentVersion)
-                    .contentLength(stream.size())
-                    .contentType(parseMediaType(stream.contentType()))
-                    .body(new InputStreamResource(stream.opener().open()));
-        } catch (WorkspaceFileAccessDeniedException e) {
-            return ResponseEntity.status(403).build();
-        } catch (WorkspaceFileMissingException e) {
-            return ResponseEntity.notFound().build();
-        } catch (Exception e) {
-            log.warn("workspace content failed sessionId={} path={}: {}", sessionId, path, e.getMessage());
-            return ResponseEntity.internalServerError().build();
-        }
-    }
-
     private static ResponseEntity<org.springframework.core.io.Resource> redirectTo(String location) {
         return ResponseEntity.status(HttpStatus.FOUND)
                 .header(HttpHeaders.CACHE_CONTROL, "private, no-cache")
@@ -406,34 +336,6 @@ public class AgentWorkspaceController {
                 .hasChildren(entry.getHasChildren())
                 .childCount(entry.getChildCount())
                 .build();
-    }
-
-    private static boolean matchesEtag(String ifNoneMatch, String etag) {
-        if (!StringUtils.hasText(ifNoneMatch)) {
-            return false;
-        }
-        String normalized = ifNoneMatch.trim();
-        if ("*".equals(normalized)) {
-            return true;
-        }
-        for (String candidate : normalized.split(",")) {
-            String value = candidate.trim();
-            if (value.startsWith("W/")) {
-                value = value.substring(2).trim();
-            }
-            if (etag.equals(value)) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    private static MediaType parseMediaType(String contentType) {
-        try {
-            return MediaType.parseMediaType(contentType);
-        } catch (Exception e) {
-            return MediaType.APPLICATION_OCTET_STREAM;
-        }
     }
 
     @lombok.Data

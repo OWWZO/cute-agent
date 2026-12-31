@@ -21,12 +21,16 @@ import static org.mockito.Mockito.when;
 public class WorkspaceHomeLineageTest {
 
     private static WorkspaceService newService(Path homeDataRoot) {
-        return new WorkspaceService(
+        WorkspaceService service = new WorkspaceService(
                 WorkspaceRuntimeOptions.builder()
                         .enabled(true)
                         .homeRoot(homeDataRoot.toString())
                         .build(),
                 null, null, null);
+        // 建目录走 Home API mkdir（替身落同一 homeData 布局）。
+        service.setHomeFileClient(
+                new org.wwz.ai.test.support.FsHomeClient(homeDataRoot));
+        return service;
     }
 
     @Test
@@ -63,8 +67,6 @@ public class WorkspaceHomeLineageTest {
         service.setExecutionLedgerReadRepository(ledger);
 
         Assert.assertTrue(service.resolveSessionHomeRoot("sub_agent-1", null)
-                .endsWith(Path.of("user-9", "home")));
-        Assert.assertTrue(service.resolveSessionWorkspaceRootReadOnly("sub_agent-1")
                 .endsWith(Path.of("user-9", "home")));
     }
 

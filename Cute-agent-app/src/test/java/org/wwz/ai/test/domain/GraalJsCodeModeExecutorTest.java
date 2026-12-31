@@ -8,8 +8,9 @@ import org.junit.Test;
 import org.wwz.ai.domain.agent.runtime.agent.AgentContext;
 import org.wwz.ai.domain.agent.runtime.tool.codemode.CodeModeRequest;
 import org.wwz.ai.domain.agent.runtime.tool.codemode.CodeModeResult;
-import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspacePathGuard;
-import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceService;
+import org.wwz.ai.domain.agent.runtime.CuteRuntimeDependencies;
+import org.wwz.ai.test.domain.support.CuteRuntimeTestSupport;
+import org.wwz.ai.test.support.FsHomeClient;
 import org.wwz.ai.infrastructure.codemode.CodeModeHeapGuard;
 import org.wwz.ai.infrastructure.codemode.GraalJsCodeModeExecutor;
 import org.wwz.ai.types.agent.config.CodeModeProperties;
@@ -31,6 +32,7 @@ import org.wwz.ai.domain.agent.runtime.cancel.RunControl;
  */
 public class GraalJsCodeModeExecutorTest {
 
+    private Path homeData;
     private Path workspace;
     private AgentContext agentContext;
     private GraalJsCodeModeExecutor executor;
@@ -38,22 +40,29 @@ public class GraalJsCodeModeExecutorTest {
     @Before
     public void setUp() throws IOException {
         CodeModeHeapGuard.shared().reset();
-        workspace = Files.createTempDirectory("codemode-exec-");
+        // 本地回退已删：一律 Home 模式（FsHomeClient 落同一布局）。
+        homeData = Files.createTempDirectory("codemode-exec-home-");
+        workspace = homeData.resolve("user-exec").resolve("home").resolve("workspace");
+        Files.createDirectories(workspace);
         agentContext = AgentContext.builder()
                 .requestId("req-exec")
                 .sessionId("sess-exec")
                 .userId("user-exec")
-                .workspaceRoot(workspace.toAbsolutePath().normalize().toString())
+                .workspaceRoot("home:user-exec")
+                .runtimeDependencies(CuteRuntimeDependencies.builder()
+                        .homeFileClient(new FsHomeClient(homeData))
+                        .fileRecordPort(new CuteRuntimeTestSupport.InMemoryFileRecordPort())
+                        .build())
                 .build();
         executor = executor(new CodeModeProperties());
     }
 
     @After
     public void tearDown() throws IOException {
-        if (workspace == null || !Files.exists(workspace)) {
+        if (homeData == null || !Files.exists(homeData)) {
             return;
         }
-        try (Stream<Path> walk = Files.walk(workspace)) {
+        try (Stream<Path> walk = Files.walk(homeData)) {
             for (Path path : new ArrayList<>(walk.sorted(Comparator.reverseOrder()).toList())) {
                 Files.deleteIfExists(path);
             }
@@ -62,8 +71,7 @@ public class GraalJsCodeModeExecutorTest {
 
     private GraalJsCodeModeExecutor executor(CodeModeProperties properties) {
         properties.setEnabled(true);
-        return new GraalJsCodeModeExecutor(properties,
-                new WorkspaceService(null, new WorkspacePathGuard(), null, null));
+        return new GraalJsCodeModeExecutor(properties);
     }
 
     private CodeModeResult run(String source) {
@@ -208,7 +216,7 @@ public class GraalJsCodeModeExecutorTest {
         Map<?, ?> value = (Map<?, ?>) result.getResult();
         Assert.assertEquals("hello code mode", value.get("content"));
         Assert.assertTrue(String.valueOf(value.get("version")).startsWith("sha256:"));
-        Assert.assertTrue(result.getProducedFiles().contains("outputs/hello.txt"));
+        Assert.assertTrue(result.getProducedFiles().contains("workspace/outputs/hello.txt"));
     }
 
     @Test
@@ -306,7 +314,7 @@ public class GraalJsCodeModeExecutorTest {
         Assert.assertTrue(String.valueOf(result.getErrorMessage()), result.isSuccess());
         Map<?, ?> value = (Map<?, ?>) result.getResult();
         Assert.assertEquals(2L, ((Number) value.get("rowCount")).longValue());
-        Assert.assertEquals("outputs/merged.csv", value.get("outputPath"));
+        Assert.assertEquals("workspace/outputs/merged.csv", value.get("outputPath"));
         Assert.assertTrue(Files.isRegularFile(workspace.resolve("outputs/merged.csv")));
     }
 
@@ -372,7 +380,7 @@ public class GraalJsCodeModeExecutorTest {
         Assert.assertTrue(String.valueOf(result.getErrorMessage()), result.isSuccess());
         Map<?, ?> value = (Map<?, ?>) result.getResult();
         Assert.assertEquals(Boolean.FALSE, value.get("ok"));
-        Assert.assertTrue(String.valueOf(value.get("error")).contains("runtime_unavailable"));
+        Assert.assertTrue(String.valueOf(value), String.valueOf(value.get("error")).contains("opencli_unavailable"));
     }
 
     @Test

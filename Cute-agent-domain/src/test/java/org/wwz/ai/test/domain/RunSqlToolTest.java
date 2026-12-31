@@ -4,6 +4,7 @@ import org.junit.Assert;
 import org.junit.Before;
 import org.junit.Test;
 import org.wwz.ai.domain.agent.adapter.port.FileArtifactPort;
+import org.wwz.ai.domain.agent.adapter.port.HomeFileClient;
 import org.wwz.ai.domain.agent.rag.DataAgentQueryService;
 import org.wwz.ai.domain.agent.rag.model.chatmodel.ChatMetric;
 import org.wwz.ai.domain.agent.rag.model.query.DataQueryColumn;
@@ -57,6 +58,13 @@ public class RunSqlToolTest {
                 new WorkspacePathGuard(),
                 mock(SkillRegistry.class),
                 new SkillVirtualPaths(SkillRuntimeOptions.builder().enabled(false).build()));
+        // 建 cwd 目录走 Home API mkdir（迁移第一批）：替身只确认幂等建目录。
+        HomeFileClient homeClient = mock(HomeFileClient.class);
+        when(homeClient.isAvailable()).thenReturn(true);
+        when(homeClient.mkdir(anyString(), anyString(), anyString()))
+                .thenAnswer(inv -> new HomeFileClient.HomeMkdir(
+                        inv.getArgument(0), inv.getArgument(1), false, 0L));
+        workspaceService.setHomeFileClient(homeClient);
         tool = new RunSqlTool(workspaceService, options);
     }
 

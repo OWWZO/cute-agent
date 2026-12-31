@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Home API：POST /v1/home/{stat,list,tree,read,write,edit,glob,grep}。
+"""Home API：POST /v1/home/{stat,list,tree,read,write,edit,glob,grep,mkdir,archive}。
 
 阶段 1 只读四端点 + 阶段 2 子段 A 工具语义四端点（Java 工具
 子段 B 才切过来，本子段先落地端点与契约）。write/edit 带
@@ -17,7 +17,7 @@ from __future__ import annotations
 from typing import Any, Optional
 
 from fastapi import APIRouter
-from fastapi.responses import JSONResponse, Response
+from fastapi.responses import JSONResponse, Response, StreamingResponse
 from loguru import logger
 from pydantic import AliasChoices, BaseModel, ConfigDict, Field
 
@@ -319,4 +319,55 @@ def home_grep(body: GrepRequest):
                 timeout_ms=body.timeout_ms,
             )
         )
+    )
+
+
+class MkdirRequest(_HomeRequest):
+    pass
+
+
+class ArchiveRequest(_HomeRequest):
+    pass
+
+
+@router.post("/mkdir")
+def home_mkdir(body: MkdirRequest):
+    return _run(lambda svc: _ok(svc.mkdir(body.owner_id, body.path, body.cwd)))
+
+
+@router.post("/archive")
+def home_archive(body: ArchiveRequest):
+    """整包下载流式 zip：清单走完才开流，路径错误回 JSON 不吐半截包。
+
+    内部接口走 HMAC（Java 转发流给浏览器），不加票据豁免；
+    黑名单口径与文件面板一致，见 HomeService.archive。
+    """
+    service = HomeService.from_env()
+    try:
+        stream = service.archive(body.owner_id, body.path, body.cwd)
+    except HomeError as error:
+        service.close()
+        return _error(error)
+    except Exception:
+        service.close()
+        logger.exception("[home] archive failed")
+        return JSONResponse(
+            status_code=500,
+            content={
+                "code": 500,
+                "message": "internal error",
+                "errorCode": "HOME_INTERNAL",
+            },
+        )
+
+    def generate():
+        try:
+            yield from stream
+        finally:
+            service.close()
+
+    return StreamingResponse(
+        generate(),
+        media_type="application/zip",
+        headers={"Content-Disposition": 'attachment; filename="workspace.zip"'},
     )

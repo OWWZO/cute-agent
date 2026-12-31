@@ -4,9 +4,10 @@ import org.junit.After;
 import org.junit.Assert;
 import org.junit.Before;
 import org.junit.Test;
+import org.wwz.ai.domain.agent.runtime.CuteRuntimeDependencies;
 import org.wwz.ai.domain.agent.runtime.agent.AgentContext;
-import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspacePathGuard;
-import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceService;
+import org.wwz.ai.test.domain.support.CuteRuntimeTestSupport;
+import org.wwz.ai.test.support.FsHomeClient;
 import org.wwz.ai.infrastructure.codemode.CodeModeExecutionBudget;
 import org.wwz.ai.infrastructure.codemode.CodeModeExecutionException;
 import org.wwz.ai.infrastructure.codemode.WorkspaceCodeCapability;
@@ -24,36 +25,46 @@ import java.util.Map;
 import java.util.stream.Stream;
 
 /**
- * Workspace capability：路径安全、任意字节读写、CSV 合并/覆盖、版本冲突、原子写入。
+ * Workspace capability：路径安全、任意字节读写、CSV 合并/覆盖、版本冲突。
+ * 本地回退已删（Java 直读 Home 迁移第一批）：一律 Home 模式，
+ * 写先 pending spool、flush 后落 Home。
  */
 public class CodeModeWorkspaceCapabilityTest {
 
+    private Path homeData;
     private Path workspace;
     private WorkspaceCodeCapability capability;
 
     @Before
     public void setUp() throws IOException {
-        workspace = Files.createTempDirectory("codemode-ws-");
-        AgentContext agentContext = AgentContext.builder()
-                .requestId("req-1")
+        homeData = Files.createTempDirectory("codemode-home-");
+        workspace = homeData.resolve("user-1").resolve("home").resolve("workspace");
+        Files.createDirectories(workspace);
+        capability = new WorkspaceCodeCapability(
+                homeContext("req-1"),
+                new CodeModeExecutionBudget(30_000L, 64L * 1024 * 1024),
+                new CodeModeProperties().getWorkspace());
+    }
+
+    private AgentContext homeContext(String requestId) {
+        return AgentContext.builder()
+                .requestId(requestId)
                 .sessionId("sess-1")
                 .userId("user-1")
-                .workspaceRoot(workspace.toAbsolutePath().normalize().toString())
+                .workspaceRoot("home:user-1")
+                .runtimeDependencies(CuteRuntimeDependencies.builder()
+                        .homeFileClient(new FsHomeClient(homeData))
+                        .fileRecordPort(new CuteRuntimeTestSupport.InMemoryFileRecordPort())
+                        .build())
                 .build();
-        WorkspaceService workspaceService = new WorkspaceService(null, new WorkspacePathGuard(), null, null);
-        capability = new WorkspaceCodeCapability(
-                agentContext,
-                new CodeModeExecutionBudget(30_000L, 64L * 1024 * 1024),
-                workspaceService,
-                new CodeModeProperties().getWorkspace());
     }
 
     @After
     public void tearDown() throws IOException {
-        if (workspace == null || !Files.exists(workspace)) {
+        if (homeData == null || !Files.exists(homeData)) {
             return;
         }
-        try (Stream<Path> walk = Files.walk(workspace)) {
+        try (Stream<Path> walk = Files.walk(homeData)) {
             List<Path> paths = new ArrayList<>(walk.sorted(Comparator.reverseOrder()).toList());
             for (Path path : paths) {
                 Files.deleteIfExists(path);
@@ -67,7 +78,7 @@ public class CodeModeWorkspaceCapabilityTest {
         Map<String, Object> written = (Map<String, Object>) capability.writeText(Map.of(
                 "path", "outputs/note.txt",
                 "content", "hello 世界"));
-        Assert.assertEquals("outputs/note.txt", written.get("path"));
+        Assert.assertEquals("workspace/outputs/note.txt", written.get("path"));
         Assert.assertTrue(String.valueOf(written.get("version")).startsWith("sha256:"));
 
         Map<String, Object> read = (Map<String, Object>) capability.readText(Map.of("path", "outputs/note.txt"));
@@ -89,6 +100,7 @@ public class CodeModeWorkspaceCapabilityTest {
         Assert.assertEquals(256, ((Number) read.get("bytes")).intValue());
         Assert.assertEquals(base64, read.get("base64"));
 
+        capability.flush();
         byte[] onDisk;
         try {
             onDisk = Files.readAllBytes(workspace.resolve("outputs/blob.bin"));
@@ -156,7 +168,8 @@ public class CodeModeWorkspaceCapabilityTest {
             Assert.assertEquals("CODE_MODE_FILE_CONFLICT", e.getErrorCode().code());
         }
 
-        // 冲突失败后旧内容必须完好
+        // 冲突失败后旧内容必须完好（flush 落 Home 后核对磁盘）
+        capability.flush();
         String content;
         try {
             content = Files.readString(workspace.resolve("data/products.csv"), StandardCharsets.UTF_8);
@@ -168,9 +181,9 @@ public class CodeModeWorkspaceCapabilityTest {
     }
 
     @Test
-    public void rejectsPathsOutsideSessionWorkspace() {
-        assertDenied("../outside.txt");
-        assertDenied("outputs/../../outside.txt");
+    public void rejectsPathsEscapingHome() {
+        assertDenied("../../outside.txt");
+        assertDenied("outputs/../../../outside.txt");
         assertDenied(workspace.getParent().resolve("host-abs.txt").toString());
         assertDenied("/etc/passwd");
     }
@@ -199,13 +212,9 @@ public class CodeModeWorkspaceCapabilityTest {
         CodeModeProperties.Workspace limits = new CodeModeProperties().getWorkspace();
         limits.setMaxWriteBytes(8);
         limits.setMaxReadBytes(4);
-        AgentContext agentContext = AgentContext.builder()
-                .requestId("req-2")
-                .workspaceRoot(workspace.toAbsolutePath().normalize().toString())
-                .build();
         WorkspaceCodeCapability small = new WorkspaceCodeCapability(
-                agentContext, new CodeModeExecutionBudget(30_000L, 1_000_000L),
-                new WorkspaceService(null, new WorkspacePathGuard(), null, null), limits);
+                homeContext("req-2"), new CodeModeExecutionBudget(30_000L, 1_000_000L),
+                limits);
 
         try {
             small.writeText(Map.of("path", "outputs/big.txt", "content", "123456789"));
@@ -231,6 +240,21 @@ public class CodeModeWorkspaceCapabilityTest {
                 "path", "outputs/long.txt", "maxChars", 4));
         Assert.assertEquals("abcd", read.get("content"));
         Assert.assertEquals(Boolean.TRUE, read.get("truncated"));
+    }
+
+    @Test
+    public void withoutHomeIdentityFailsExplicitly() {
+        WorkspaceCodeCapability noHome = new WorkspaceCodeCapability(
+                AgentContext.builder().requestId("req-3").sessionId("sess-3").build(),
+                new CodeModeExecutionBudget(30_000L, 1_000_000L),
+                new CodeModeProperties().getWorkspace());
+        try {
+            noHome.writeText(Map.of("path", "outputs/x.txt", "content", "x"));
+            Assert.fail("expected CODE_MODE_CAPABILITY_UNAVAILABLE");
+        } catch (CodeModeExecutionException e) {
+            Assert.assertEquals("CODE_MODE_CAPABILITY_UNAVAILABLE",
+                    e.getErrorCode().code());
+        }
     }
 
     private void writeRaw(String relative, String content) {

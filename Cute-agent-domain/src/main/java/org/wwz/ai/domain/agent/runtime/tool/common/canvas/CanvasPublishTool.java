@@ -17,8 +17,6 @@ import org.wwz.ai.domain.agent.runtime.tool.contract.ToolSideEffectScope;
 
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -108,21 +106,33 @@ public class CanvasPublishTool implements BaseTool {
                 return failure(title, "canvas_publish requires an active agent context");
             }
 
-            String relativePath = resolveWorkspaceRelativePath(htmlPath, context);
+            // 校验走 Home API stat（size/是否文件），路径守卫以 Home
+            // 为界在 Python 侧；Java 不再本地 toRealPath 直读 Home
+            // （Java 直读 Home 迁移第一批）。
+            var homeFileClient = context.getRuntimeDependencies()
+                    .getOptionalHomeFileClient();
+            if (homeFileClient == null || !homeFileClient.isAvailable()
+                    || StringUtils.isBlank(context.getUserId())) {
+                return failure(title, "canvas_publish home file service unavailable");
+            }
+            String relativePath = normalizeHomeRelativePath(htmlPath);
             if (relativePath == null) {
                 return failure(title, "html_path not found or outside the active workspace: " + htmlPath);
             }
+            var stat = homeFileClient.stat(context.getUserId(), relativePath, "");
+            if (!stat.exists() || stat.isDir()) {
+                return failure(title, "html_path not found or outside the active workspace: " + htmlPath);
+            }
+            relativePath = stat.path();
+            int fileSize = (int) Math.min(
+                    stat.size() == null ? 0L : stat.size(), Integer.MAX_VALUE);
+            String fileName = relativePath.substring(
+                    relativePath.lastIndexOf('/') + 1);
 
             CuteConfig cuteConfig = context.getRuntimeDependencies().requireCuteConfig();
             if (cuteConfig == null || StringUtils.isBlank(cuteConfig.getCodeInterpreterUrl())) {
                 return failure(title, "canvas_publish file service URL is not configured");
             }
-
-            Path filePath = context.homePhysicalRoot()
-                    .resolve(relativePath)
-                    .normalize();
-            int fileSize = (int) Math.min(Files.size(filePath), Integer.MAX_VALUE);
-            String fileName = Path.of(relativePath).getFileName().toString();
             // 旧 /v1/file_tool/{preview,download}/{sessionId}/... 公开 URL
             // 已下线：改签名预览形式，票据绑定 owner+homePath。
             String previewUrl = buildSignedPreviewUrl(cuteConfig, relativePath, context);
@@ -185,44 +195,40 @@ public class CanvasPublishTool implements BaseTool {
         }
     }
 
-    private String resolveWorkspaceRelativePath(String htmlPath, AgentContext context) {
-        if (context == null || StringUtils.isBlank(context.getSessionId())) {
-            return null;
-        }
+    /**
+     * html_path 归一为 Home 相对逻辑路径：相对路径按 Home 根解释
+     * （与旧本地 sessionRoot.resolve 同口径，cwd 不参与）；绝对
+     * 路径/盘符/逃逸 Home 的 {@code ..} 一律拒绝，真实存在性与
+     * symlink 守卫由 Python Home API stat 判定。
+     */
+    private String normalizeHomeRelativePath(String htmlPath) {
         String normalized = htmlPath.trim().replace('\\', '/');
-        if (StringUtils.isBlank(normalized)) {
+        if (StringUtils.isBlank(normalized) || normalized.startsWith("/")
+                || normalized.startsWith("~")
+                || normalized.matches("^[A-Za-z]:.*")
+                || normalized.indexOf('\0') >= 0) {
             return null;
         }
-        try {
-            if (context.homePhysicalRoot() == null) {
-                return null;
+        java.util.Deque<String> stack = new java.util.ArrayDeque<>();
+        for (String segment : normalized.split("/")) {
+            if (segment.isEmpty() || ".".equals(segment)) {
+                continue;
             }
-            Path sessionRoot = context.homePhysicalRoot()
-                    .toAbsolutePath()
-                    .normalize();
-            Path inputPath = Path.of(normalized);
-            Path candidate = inputPath.isAbsolute()
-                    ? inputPath.normalize()
-                    : sessionRoot.resolve(normalized).normalize();
-            if (!candidate.startsWith(sessionRoot) || !Files.isRegularFile(candidate)) {
-                return null;
+            if ("..".equals(segment)) {
+                if (stack.isEmpty()) {
+                    return null;
+                }
+                stack.removeLast();
+            } else {
+                stack.addLast(segment);
             }
-
-            // 检查真实路径，避免工作区内的符号链接把 html_path 指向工作区外。
-            if (!candidate.toRealPath().startsWith(sessionRoot.toRealPath())) {
-                return null;
-            }
-            return sessionRoot.relativize(candidate).toString().replace('\\', '/');
-        } catch (Exception e) {
-            log.warn("{} canvas_publish html_path validation failed path={}",
-                    context.getRequestId(), htmlPath, e);
-            return null;
         }
+        return stack.isEmpty() ? null : String.join("/", stack);
     }
 
     private String buildSignedPreviewUrl(CuteConfig cuteConfig, String relativePath,
                                          AgentContext context) {
-        var homeFileClient = context.getRuntimeDependencies().getHomeFileClient();
+        var homeFileClient = context.getRuntimeDependencies().getOptionalHomeFileClient();
         if (homeFileClient == null || !homeFileClient.isAvailable()
                 || StringUtils.isBlank(context.getUserId())) {
             throw new IllegalStateException("canvas_publish home file service unavailable");

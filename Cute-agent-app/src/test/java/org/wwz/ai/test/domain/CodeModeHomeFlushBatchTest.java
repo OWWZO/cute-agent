@@ -134,7 +134,7 @@ public class CodeModeHomeFlushBatchTest {
                 .build();
         return new WorkspaceCodeCapability(context,
                 new CodeModeExecutionBudget(30_000L, 64L * 1024 * 1024),
-                null, new CodeModeProperties().getWorkspace());
+                new CodeModeProperties().getWorkspace());
     }
 
     @Test

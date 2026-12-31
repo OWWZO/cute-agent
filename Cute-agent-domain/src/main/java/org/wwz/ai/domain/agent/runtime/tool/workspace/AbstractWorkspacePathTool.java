@@ -10,7 +10,6 @@ import org.wwz.ai.domain.agent.runtime.tool.BaseTool;
 import org.wwz.ai.domain.agent.runtime.tool.ToolResultPayload;
 
 import java.nio.file.Path;
-import java.nio.file.Files;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
@@ -115,14 +114,17 @@ public abstract class AbstractWorkspacePathTool implements BaseTool {
             return root;
         }
         String cwd = WorkspaceService.normalizeCwd(context.getCwd());
-        Path cwdRoot = cwd == null ? root.resolve(WorkspacePaths.DEFAULT_CWD)
-                : root.resolve(cwd);
-        try {
-            Files.createDirectories(cwdRoot);
-        } catch (Exception ignored) {
-            // 目录建不出来时后续路径守卫/IO 会给出具体错误，这里不掩盖。
+        String cwdRel = cwd == null ? WorkspacePaths.DEFAULT_CWD : cwd;
+        // 建 cwd 目录走 Python Home API mkdir（幂等），Java 不再
+        // 本地 createDirectories 用户 Home（迁移第一批）；物理
+        // 路径返回值只供尚未迁移的同机消费方（RunSql，第二批）。
+        if (homeFileClient == null || !homeFileClient.isAvailable()) {
+            throw new WorkspaceAccessException(
+                    "Home file service unavailable; cannot ensure cwd directory "
+                            + cwdRel);
         }
-        return cwdRoot.normalize();
+        homeFileClient.mkdir(context.getUserId(), cwdRel, "");
+        return root.resolve(cwdRel).normalize();
     }
 
     /** Home API 输入：path 相对 cwd，或已换算为 Home 相对（cwd 为 null）。 */

@@ -10,14 +10,10 @@ import org.wwz.ai.domain.agent.runtime.tool.codemode.CodeModeExecutorPort;
 import org.wwz.ai.domain.agent.runtime.tool.codemode.CodeModeRequest;
 import org.wwz.ai.domain.agent.runtime.tool.codemode.CodeModeRequestValidator;
 import org.wwz.ai.domain.agent.runtime.tool.codemode.CodeModeResult;
-import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceAccessException;
-import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceService;
 import org.wwz.ai.types.agent.config.CodeModeProperties;
 
 import java.io.Writer;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.Map;
@@ -58,7 +54,6 @@ public class GraalJsCodeModeExecutor implements CodeModeExecutorPort {
             """;
 
     private final CodeModeProperties properties;
-    private final WorkspaceService workspaceService;
     private final ScheduledExecutorService watchdog;
     private final CodeModeHeapGuard heapGuard = CodeModeHeapGuard.shared();
     // workspaceFile 源码按哈希内存 LRU 缓存（5.10）：stat 哈希未变不重读全文。
@@ -69,9 +64,8 @@ public class GraalJsCodeModeExecutor implements CodeModeExecutorPort {
                 }
             });
 
-    public GraalJsCodeModeExecutor(CodeModeProperties properties, WorkspaceService workspaceService) {
+    public GraalJsCodeModeExecutor(CodeModeProperties properties) {
         this.properties = properties == null ? new CodeModeProperties() : properties;
-        this.workspaceService = workspaceService;
         this.watchdog = Executors.newScheduledThreadPool(1, runnable -> {
             Thread thread = new Thread(runnable, "code-mode-watchdog");
             thread.setDaemon(true);
@@ -126,7 +120,7 @@ public class GraalJsCodeModeExecutor implements CodeModeExecutorPort {
         CodeModeHeapGuard.Handle heapWatch = null;
         BrowserCodeCapability browserCapability = null;
         WorkspaceCodeCapability workspaceCapability = new WorkspaceCodeCapability(
-                agentContext, budget, workspaceService, this.properties.getWorkspace());
+                agentContext, budget, this.properties.getWorkspace());
         try {
             context = GraalJsContextFactory.newContext();
             browserCapability = new BrowserCodeCapability(
@@ -280,85 +274,50 @@ public class GraalJsCodeModeExecutor implements CodeModeExecutorPort {
             throw new CodeModeExecutionException(
                     CodeModeErrorCode.valueOf(validation.errorCode()), validation.message());
         }
-        // Home 语义优先：经 Home API 按需取源码，哈希命中走 LRU 缓存。
-        if (agentContext.getRuntimeDependencies() != null
-                && agentContext.getRuntimeDependencies().getOptionalHomeFileClient() != null
-                && agentContext.getRuntimeDependencies().getOptionalHomeFileClient().isAvailable()
-                && StringUtils.isNotBlank(agentContext.getUserId())) {
-            var home = agentContext.getRuntimeDependencies().getOptionalHomeFileClient();
-            String cwd = StringUtils.defaultIfBlank(agentContext.getCwd(), "workspace");
-            String key = agentContext.getUserId() + "|" + cwd + "|" + workspaceFile.trim();
-            try {
-                var stat = home.stat(agentContext.getUserId(), workspaceFile.trim(), cwd);
-                if (!stat.exists()) {
-                    throw new CodeModeExecutionException(
-                            CodeModeErrorCode.CODE_MODE_WORKSPACE_FILE_NOT_FOUND,
-                            "脚本文件不存在：" + workspaceFile);
-                }
-                String[] cached = scriptCache.get(key);
-                if (cached != null && stat.hash() != null && stat.hash().equals(cached[0])) {
-                    return cached[1];
-                }
-                var read = home.read(agentContext.getUserId(), workspaceFile.trim(), cwd,
-                        org.wwz.ai.domain.agent.adapter.port.HomeFileClient.ReadOptions
-                                .bytes(0, maxSourceChars() * 4L));
-                String src = read.content() != null ? read.content()
-                        : new String(java.util.Base64.getDecoder().decode(
-                                StringUtils.defaultString(read.contentBase64())),
-                                StandardCharsets.UTF_8);
-                if (src.length() > maxSourceChars()) {
-                    throw new CodeModeExecutionException(CodeModeErrorCode.CODE_MODE_INVALID_SOURCE,
-                            "脚本超过最大字符数 " + maxSourceChars());
-                }
-                scriptCache.put(key, new String[]{stat.hash(), src});
-                return src;
-            } catch (CodeModeExecutionException e) {
-                throw e;
-            } catch (RuntimeException e) {
+        // 只经 Home API 取源码（Java 直读 Home 迁移第一批删本地
+        // 回退）：无 Home 身份/服务不可用显式报错，不直读本地 Home。
+        if (agentContext.getRuntimeDependencies() == null
+                || agentContext.getRuntimeDependencies().getOptionalHomeFileClient() == null
+                || !agentContext.getRuntimeDependencies().getOptionalHomeFileClient().isAvailable()
+                || StringUtils.isBlank(agentContext.getUserId())) {
+            throw new CodeModeExecutionException(
+                    CodeModeErrorCode.CODE_MODE_CAPABILITY_UNAVAILABLE,
+                    "workspaceFile 需要登录用户 Home 与 cute-tool Home 服务");
+        }
+        var home = agentContext.getRuntimeDependencies().getOptionalHomeFileClient();
+        String cwd = StringUtils.defaultIfBlank(agentContext.getCwd(), "workspace");
+        String key = agentContext.getUserId() + "|" + cwd + "|" + workspaceFile.trim();
+        try {
+            var stat = home.stat(agentContext.getUserId(), workspaceFile.trim(), cwd);
+            if (!stat.exists()) {
                 throw new CodeModeExecutionException(
                         CodeModeErrorCode.CODE_MODE_WORKSPACE_FILE_NOT_FOUND,
-                        "读取脚本失败：" + e.getMessage(), e);
+                        "脚本文件不存在：" + workspaceFile);
             }
-        }
-        if (workspaceService == null) {
-            throw new CodeModeExecutionException(CodeModeErrorCode.CODE_MODE_CAPABILITY_UNAVAILABLE,
-                    "workspace 未装配");
-        }
-        Path workspaceRoot = agentContext.homePhysicalRoot() != null
-                ? agentContext.homePhysicalRoot()
-                : workspaceService.resolveSessionHomeRoot(
-                        agentContext.getSessionId(), agentContext.getUserId());
-        Path script;
-        try {
-            script = workspaceService.resolveAllowedPath(workspaceRoot, workspaceFile.trim());
-        } catch (WorkspaceAccessException e) {
-            throw new CodeModeExecutionException(CodeModeErrorCode.CODE_MODE_WORKSPACE_FILE_DENIED, e.getMessage(), e);
-        }
-        if (!script.toAbsolutePath().normalize().startsWith(workspaceRoot)) {
-            throw new CodeModeExecutionException(CodeModeErrorCode.CODE_MODE_WORKSPACE_FILE_DENIED,
-                    "脚本路径不在当前会话 workspace 内");
-        }
-        if (!Files.isRegularFile(script)) {
-            throw new CodeModeExecutionException(CodeModeErrorCode.CODE_MODE_WORKSPACE_FILE_NOT_FOUND,
-                    "脚本文件不存在：" + workspaceFile);
-        }
-        String source;
-        try {
-            long size = Files.size(script);
-            if (size > maxSourceChars() * 4L) {
+            String[] cached = scriptCache.get(key);
+            if (cached != null && stat.hash() != null && stat.hash().equals(cached[0])) {
+                return cached[1];
+            }
+            var read = home.read(agentContext.getUserId(), workspaceFile.trim(), cwd,
+                    org.wwz.ai.domain.agent.adapter.port.HomeFileClient.ReadOptions
+                            .bytes(0, maxSourceChars() * 4L));
+            String src = read.content() != null ? read.content()
+                    : new String(java.util.Base64.getDecoder().decode(
+                            StringUtils.defaultString(read.contentBase64())),
+                            StandardCharsets.UTF_8);
+            if (src.length() > maxSourceChars()) {
                 throw new CodeModeExecutionException(CodeModeErrorCode.CODE_MODE_INVALID_SOURCE,
-                        "脚本文件超过大小上限");
+                        "脚本超过最大字符数 " + maxSourceChars());
             }
-            source = Files.readString(script, StandardCharsets.UTF_8);
-        } catch (java.io.IOException e) {
-            throw new CodeModeExecutionException(CodeModeErrorCode.CODE_MODE_WORKSPACE_FILE_NOT_FOUND,
+            scriptCache.put(key, new String[]{stat.hash(), src});
+            return src;
+        } catch (CodeModeExecutionException e) {
+            throw e;
+        } catch (RuntimeException e) {
+            throw new CodeModeExecutionException(
+                    CodeModeErrorCode.CODE_MODE_WORKSPACE_FILE_NOT_FOUND,
                     "读取脚本失败：" + e.getMessage(), e);
         }
-        if (source.length() > maxSourceChars()) {
-            throw new CodeModeExecutionException(CodeModeErrorCode.CODE_MODE_INVALID_SOURCE,
-                    "脚本超过最大字符数 " + maxSourceChars());
-        }
-        return source;
     }
 
     private long resolveTimeout(CodeModeRequest request) {

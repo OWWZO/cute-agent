@@ -102,6 +102,17 @@ public class CuteToolHomeFileClientTest {
                         + "\"text\":\"HELLO\",\"matched\":null,\"count\":null}],"
                         + "\"content\":\"workspace/note.txt:1:HELLO\",\"numLines\":1,\"numMatches\":1,"
                         + "\"truncated\":false,\"engine\":\"ripgrep\",\"homeVersion\":11}}";
+            } else if (path.endsWith("/mkdir")) {
+                body = "{\"code\":200,\"data\":{\"ownerId\":\"user-1\","
+                        + "\"path\":\"workspace\",\"created\":true,\"homeVersion\":9}}";
+            } else if (path.endsWith("/archive")) {
+                if (lastBody.get().contains("denied")) {
+                    status = 400;
+                    body = "{\"code\":400,\"message\":\"path denied\","
+                            + "\"errorCode\":\"HOME_PATH_DENIED\"}";
+                } else {
+                    body = "PK-zip-bytes";
+                }
             } else if (path.endsWith("/transfer/artifact")) {
                 body = "{\"code\":200,\"data\":{\"homePath\":\"workspace/outputs/big.bin\","
                         + "\"name\":\"big.bin\",\"size\":" + lastBodyBytes.get()
@@ -263,5 +274,32 @@ public class CuteToolHomeFileClientTest {
         Assert.assertTrue(client.isAvailable());
         Assert.assertFalse(new CuteToolHomeFileClient(new OkHttpClient(), " ").isAvailable());
         Assert.assertEquals(List.of(), List.of());
+    }
+
+    @Test
+    public void mkdirParsesEnvelope() {
+        HomeFileClient.HomeMkdir result = client.mkdir("user-1", "workspace", "");
+        Assert.assertEquals("/v1/home/mkdir", lastPath.get());
+        Assert.assertTrue(lastBody.get().contains("\"path\":\"workspace\""));
+        Assert.assertEquals("workspace", result.path());
+        Assert.assertTrue(result.created());
+        Assert.assertEquals(9L, result.homeVersion());
+    }
+
+    @Test
+    public void archiveStreamsZipBytesAndMapsErrors() throws Exception {
+        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+        client.archive("user-1", "", "", out);
+        Assert.assertEquals("/v1/home/archive", lastPath.get());
+        Assert.assertEquals("PK-zip-bytes",
+                out.toString(StandardCharsets.UTF_8));
+        try {
+            client.archive("user-1", "denied", "",
+                    new java.io.ByteArrayOutputStream());
+            Assert.fail("expected HomeClientException");
+        } catch (HomeClientException e) {
+            Assert.assertEquals(400, e.getStatus());
+            Assert.assertEquals("HOME_PATH_DENIED", e.getErrorCode());
+        }
     }
 }

@@ -1,37 +1,20 @@
 package org.wwz.ai.domain.agent.runtime.tool.workspace;
 
-import java.io.IOException;
-import java.io.FilterInputStream;
-import java.io.InputStream;
-import java.io.InputStreamReader;
-import java.io.Reader;
 import java.nio.ByteBuffer;
-import java.nio.channels.FileChannel;
+import java.util.Arrays;
 import java.nio.charset.CharacterCodingException;
 import java.nio.charset.Charset;
 import java.nio.charset.CharsetDecoder;
 import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.AtomicMoveNotSupportedException;
-import java.nio.file.Files;
-import java.nio.file.LinkOption;
-import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
-import java.nio.file.StandardOpenOption;
-import java.nio.file.attribute.PosixFilePermission;
-import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.List;
-import java.util.Set;
 
 /**
- * 工作区文本编解码与原子写：对齐 ZCode text-metadata/atomicWrite 的可见行为，
+ * 工作区文本编解码（纯字节）：对齐 ZCode text-metadata 的可见行为，
  * 使用 JDK Charset 覆盖 UTF-8、UTF-16LE、GB2312、GBK、GB18030。
+ * 文件读写方法已删（Java 直读 Home 迁移第一批）：字节经 Home API
+ * 取回后在此解码，Java 不再本地读 Home 文件。
  */
 final class WorkspaceTextCodec {
-
-    private static final long FAST_PATH_MAX_BYTES = 10L * 1024 * 1024;
-    private static final int ENCODING_SAMPLE_BYTES = 4096;
 
     enum Encoding {
         UTF8("utf8", StandardCharsets.UTF_8),
@@ -69,134 +52,7 @@ final class WorkspaceTextCodec {
                        long sizeBytes, byte[] rawBytes) {
     }
 
-    record TextRange(String content, Encoding encoding, LineEndings lineEndings,
-                     long sizeBytes, long bytesRead, long startLine,
-                     int numLines, long totalLines) {
-    }
-
     private WorkspaceTextCodec() {
-    }
-
-    static DecodedText readText(Path path, Long maxBytes) throws IOException {
-        long size = Files.size(path);
-        if (maxBytes != null && size > maxBytes) {
-            throw new WorkspaceTextTooLargeException(
-                    "File content (" + formatFileSize(size) + ") exceeds maximum allowed size ("
-                            + formatFileSize(maxBytes)
-                            + "). Use offset and limit parameters to read specific portions of the file, "
-                            + "or search for specific content instead of reading the whole file.");
-        }
-        byte[] bytes = Files.readAllBytes(path);
-        DecodedText decoded = decode(bytes);
-        return new DecodedText(decoded.content(), decoded.encoding(), decoded.lineEndings(),
-                size, bytes);
-    }
-
-    static TextRange readRange(Path path, Long maxBytes, long offsetLine, Long limitLines)
-            throws IOException {
-        long size = Files.size(path);
-        if (maxBytes != null && size > maxBytes) {
-            throw new WorkspaceTextTooLargeException(
-                    "File content (" + formatFileSize(size) + ") exceeds maximum allowed size ("
-                            + formatFileSize(maxBytes)
-                            + "). Use offset and limit parameters to read specific portions of the file, "
-                            + "or search for specific content instead of reading the whole file.");
-        }
-        if (size <= FAST_PATH_MAX_BYTES) {
-            return readRangeFast(path, size, offsetLine, limitLines);
-        }
-        return readRangeStreaming(path, size, offsetLine, limitLines);
-    }
-
-    private static TextRange readRangeFast(Path path, long size, long offsetLine, Long limitLines)
-            throws IOException {
-        byte[] bytes = Files.readAllBytes(path);
-        DecodedText decoded = decode(bytes);
-        List<String> lines = decoded.content().isEmpty()
-                ? List.of() : Arrays.asList(decoded.content().split("\n", -1));
-        long start = Math.min(Math.max(0L, offsetLine), lines.size());
-        long end = limitLines == null
-                ? lines.size()
-                : Math.min((long) lines.size(), addSaturated(start, Math.max(0L, limitLines)));
-        List<String> selected = start >= lines.size()
-                ? List.of() : lines.subList((int) start, (int) Math.max(start, end));
-        return new TextRange(String.join("\n", selected), decoded.encoding(), decoded.lineEndings(),
-                size, bytes.length, offsetLine + 1, selected.size(), lines.size());
-    }
-
-    private static TextRange readRangeStreaming(Path path, long size, long offsetLine, Long limitLines)
-            throws IOException {
-        Encoding encoding = detectEncodingFromHead(path);
-        List<String> selected = new ArrayList<>();
-        StringBuilder line = new StringBuilder();
-        long lineIndex = 0;
-        int crlfCount = 0;
-        int lfCount = 0;
-        boolean sawAnyBytes = size > 0;
-        long bytesRead;
-        try (CountingInputStream counting = new CountingInputStream(Files.newInputStream(path));
-             Reader reader = new InputStreamReader(counting, encoding.charset)) {
-            char[] chunk = new char[8192];
-            int read;
-            while ((read = reader.read(chunk)) >= 0) {
-                for (int index = 0; index < read; index++) {
-                    char current = chunk[index];
-                    if (current != '\n') {
-                        line.append(current);
-                        continue;
-                    }
-                    boolean crlf = line.length() > 0 && line.charAt(line.length() - 1) == '\r';
-                    if (crlf) {
-                        line.setLength(line.length() - 1);
-                        crlfCount++;
-                    } else {
-                        lfCount++;
-                    }
-                    if (shouldSelectLine(lineIndex, offsetLine, limitLines, selected.size())) {
-                        selected.add(line.toString());
-                    }
-                    line.setLength(0);
-                    lineIndex++;
-                }
-            }
-            bytesRead = counting.count();
-            if (sawAnyBytes) {
-                if (line.length() > 0 && line.charAt(line.length() - 1) == '\r') {
-                    line.setLength(line.length() - 1);
-                }
-                if (shouldSelectLine(lineIndex, offsetLine, limitLines, selected.size())) {
-                    selected.add(line.toString());
-                }
-                lineIndex++;
-            }
-        }
-        LineEndings endings = crlfCount > lfCount ? LineEndings.CRLF : LineEndings.LF;
-        return new TextRange(String.join("\n", selected), encoding, endings,
-                size, bytesRead, offsetLine + 1, selected.size(), lineIndex);
-    }
-
-    private static Encoding detectEncodingFromHead(Path path) throws IOException {
-        byte[] sample = new byte[ENCODING_SAMPLE_BYTES];
-        int read;
-        try (InputStream input = Files.newInputStream(path)) {
-            read = input.read(sample);
-        }
-        if (read < 0) {
-            return Encoding.UTF8;
-        }
-        return detectEncoding(Arrays.copyOf(sample, read), true);
-    }
-
-    private static boolean shouldSelectLine(long lineIndex, long offsetLine,
-                                            Long limitLines, int selectedCount) {
-        if (lineIndex < offsetLine) {
-            return false;
-        }
-        return limitLines == null || selectedCount < Math.max(0L, limitLines);
-    }
-
-    private static long addSaturated(long left, long right) {
-        return left > Long.MAX_VALUE - right ? Long.MAX_VALUE : left + right;
     }
 
     static DecodedText decode(byte[] bytes) {
@@ -294,60 +150,6 @@ final class WorkspaceTextCodec {
         return (double) controlBytes / bytes.length > 0.3;
     }
 
-    static void atomicWrite(Path target, byte[] content) throws IOException {
-        Path normalized = target.toAbsolutePath().normalize();
-        if (Files.isSymbolicLink(normalized)) {
-            throw new WorkspaceAccessException("Refusing to write through symlink: "
-                    + normalized + ". Resolve the symlink and pass the real target path explicitly.");
-        }
-        Path parent = normalized.getParent();
-        if (parent != null) {
-            Files.createDirectories(parent);
-        }
-        Set<PosixFilePermission> existingPermissions = null;
-        try {
-            if (Files.exists(normalized, LinkOption.NOFOLLOW_LINKS)) {
-                existingPermissions = Files.getPosixFilePermissions(normalized);
-            }
-        } catch (UnsupportedOperationException ignored) {
-            existingPermissions = null;
-        }
-
-        Path temp = normalized.resolveSibling(
-                "." + normalized.getFileName() + ".tmp." + ProcessHandle.current().pid() + "."
-                        + Long.toHexString(System.nanoTime()));
-        try {
-            try (FileChannel channel = FileChannel.open(temp,
-                    StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE)) {
-                ByteBuffer buffer = ByteBuffer.wrap(content);
-                while (buffer.hasRemaining()) {
-                    channel.write(buffer);
-                }
-                channel.force(true);
-            }
-            if (existingPermissions != null) {
-                try {
-                    Files.setPosixFilePermissions(temp, existingPermissions);
-                } catch (UnsupportedOperationException ignored) {
-                    // Windows 文件系统不支持 POSIX 权限，保留默认权限。
-                }
-            }
-            try {
-                Files.move(temp, normalized, StandardCopyOption.ATOMIC_MOVE,
-                        StandardCopyOption.REPLACE_EXISTING);
-            } catch (AtomicMoveNotSupportedException e) {
-                Files.move(temp, normalized, StandardCopyOption.REPLACE_EXISTING);
-            }
-        } catch (IOException | RuntimeException e) {
-            try {
-                Files.deleteIfExists(temp);
-            } catch (IOException ignored) {
-                // 清理失败不覆盖原始写入错误。
-            }
-            throw e;
-        }
-    }
-
     static String formatFileSize(long bytes) {
         if (bytes < 1024) {
             return bytes + "B";
@@ -430,42 +232,6 @@ final class WorkspaceTextCodec {
             return true;
         } catch (CharacterCodingException e) {
             return false;
-        }
-    }
-
-    private static final class CountingInputStream extends FilterInputStream {
-        private long count;
-
-        private CountingInputStream(InputStream input) {
-            super(input);
-        }
-
-        @Override
-        public int read() throws IOException {
-            int value = super.read();
-            if (value >= 0) {
-                count++;
-            }
-            return value;
-        }
-
-        @Override
-        public int read(byte[] buffer, int offset, int length) throws IOException {
-            int read = super.read(buffer, offset, length);
-            if (read > 0) {
-                count += read;
-            }
-            return read;
-        }
-
-        long count() {
-            return count;
-        }
-    }
-
-    static class WorkspaceTextTooLargeException extends WorkspaceAccessException {
-        WorkspaceTextTooLargeException(String message) {
-            super(message);
         }
     }
 

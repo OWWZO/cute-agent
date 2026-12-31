@@ -32,7 +32,7 @@ public class AgentWorkspaceControllerTest {
         f.set(controller, transfer);
         Field w = AgentWorkspaceController.class.getDeclaredField("workspaceFileApplicationService");
         w.setAccessible(true);
-        w.set(controller, new WorkspaceFileApplicationService(null, null, null));
+        w.set(controller, new WorkspaceFileApplicationService(null));
     }
 
     @Test

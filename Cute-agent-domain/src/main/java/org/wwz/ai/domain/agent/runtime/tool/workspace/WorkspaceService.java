@@ -11,7 +11,6 @@ import org.wwz.ai.domain.agent.runtime.tool.skill.SkillDefinition;
 import org.wwz.ai.domain.agent.runtime.tool.skill.SkillRegistry;
 import org.wwz.ai.domain.agent.runtime.tool.skill.SkillVirtualPaths;
 
-import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -38,6 +37,7 @@ public class WorkspaceService {
     /** Home 文件服务客户端（阶段6：工具构造时从此处取，工厂统一注入一处）。 */
     private org.wwz.ai.domain.agent.adapter.port.HomeFileClient homeFileClient;
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
     public void setHomeFileClient(
             org.wwz.ai.domain.agent.adapter.port.HomeFileClient homeFileClient) {
         this.homeFileClient = homeFileClient;
@@ -143,15 +143,28 @@ public class WorkspaceService {
         return Path.of(expanded).toAbsolutePath().normalize();
     }
 
-    /** 解析并确保 Home 根与默认 cwd 目录存在（写/CLI 过渡期共存同一 Home）。 */
+    /**
+     * 解析 Home 物理根并确保默认 cwd 目录存在：建目录走 Python
+     * Home API mkdir（幂等），Java 不再本地 createDirectories
+     * 用户 Home（Java 直读 Home 迁移第一批）。物理根返回值只供
+     * 尚未迁移的同机消费方（第二、三批）定位，Home 服务不可用
+     * 时显式报错、不降级本地建目录。
+     */
     public Path resolveAndEnsureHomeRoot(String userId) {
-        Path home = resolveHomeRoot(userId);
-        try {
-            Files.createDirectories(home.resolve(WorkspacePaths.DEFAULT_CWD));
-        } catch (IOException e) {
-            throw new WorkspaceAccessException("failed to create home root: " + home, e);
+        String owner = requireValidOwnerId(userId);
+        ensureHomeDirectory(owner, WorkspacePaths.DEFAULT_CWD);
+        return resolveHomeRoot(owner);
+    }
+
+    /** 经 Home API 幂等建 Home 内目录；服务不可用显式报错。 */
+    public void ensureHomeDirectory(String userId, String homeRelativeDir) {
+        String owner = requireValidOwnerId(userId);
+        if (homeFileClient == null || !homeFileClient.isAvailable()) {
+            throw new WorkspaceAccessException(
+                    "Home file service unavailable; cannot ensure directory "
+                            + homeRelativeDir + " for owner " + owner);
         }
-        return home;
+        homeFileClient.mkdir(owner, homeRelativeDir, "");
     }
 
     /** workspaceRoot 是否正是该 userId 的 Home 物理根（工具层判断 Home 模式）。 */
@@ -196,21 +209,6 @@ public class WorkspaceService {
         }
         String owner = lookupSessionOwnerId(sessionId);
         return isValidOwnerId(owner) ? homeLogicalId(owner) : null;
-    }
-
-    /**
-     * 只读解析：不创建目录。按 session 查 userId → Home 根，读不到 user
-     * 返回 null（旧会话死链优雅降级，调用方按不存在处理）。
-     *
-     * <p>公开的文件内容 URL 没有登录态，不能因为一个不存在的 sessionId 就在磁盘上
-     * 建出空目录；读取侧必须只读。</p>
-     */
-    public Path resolveSessionWorkspaceRootReadOnly(String sessionId) {
-        String owner = lookupSessionOwnerId(sessionId);
-        if (StringUtils.isNotBlank(owner)) {
-            return resolveHomeRoot(owner);
-        }
-        return null;
     }
 
     /**

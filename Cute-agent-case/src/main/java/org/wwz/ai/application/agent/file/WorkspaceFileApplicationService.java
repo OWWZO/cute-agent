@@ -4,16 +4,11 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 import org.wwz.ai.application.agent.authorization.ConversationSessionAuthorizationService;
-import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceContent;
-import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceContext;
-import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceEntry;
-import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceProvider;
-import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceRef;
+import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceFileMissingException;
 import org.wwz.ai.domain.agent.adapter.port.HomeClientException;
 import org.wwz.ai.domain.agent.adapter.port.HomeFileClient;
 import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspacePaths;
 import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceService;
-import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceTree;
 
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
@@ -22,8 +17,10 @@ import java.util.List;
 /**
  * 工作区文件读取面：左侧文件树、单文件 stat、文件内容预览。
  *
- * <p>存储实现由 {@link WorkspaceProvider} 决定：本地磁盘、远端沙箱或对象存储都可以替换，
- * 这一层只负责会话授权，并把存储事实映射成带内容 URL 的响应。</p>
+ * <p>全部经 Home API（Python）读 Home，Java 不直读用户 Home 物理
+ * 路径（Java 直读 Home 迁移第一批删本地 Provider 链）；这一层只
+ * 负责会话授权，并把 Home 事实映射成带内容 URL 的响应。文件内容
+ * 字节走签名 URL 直连 Python，不经 Java。</p>
  *
  * <p>路径口径（阶段2子段C）：入参 {@code path} 与出参 {@code relativePath}
  * 都是 homePath（Home 相对逻辑 POSIX 路径，如 {@code workspace/reports/a.md}）；
@@ -35,8 +32,6 @@ import java.util.List;
 public class WorkspaceFileApplicationService {
 
     private final ConversationSessionAuthorizationService conversationSessionAuthorizationService;
-    private final WorkspaceProviderRegistry workspaceProviderRegistry;
-    private final WorkspaceContext workspaceContext;
 
     /** cwd 切换用（阶段2子段B）：setter 注入，避免改构造器签名。 */
     private HomeFileClient homeFileClient;
@@ -248,40 +243,23 @@ public class WorkspaceFileApplicationService {
             throw new org.wwz.ai.domain.agent.runtime.tool.workspace
                     .WorkspaceFileAccessDeniedException("path is denied");
         }
-        return toEntry(userId, sessionId, provider(sessionId).stat(workspaceContext.ref(sessionId), path));
-    }
-
-    /**
-     * 返回工作区里的真实文件内容。
-     *
-     * <p>内容入口只认 preview 票据（阶段3），通过后 302 到
-     * Python 签名 URL 直连读取，文件字节不经 Java。</p>
-     */
-    public WorkspaceFileContent openContent(String sessionId, String path) {
-        WorkspaceContent content = provider(sessionId).open(workspaceContext.ref(sessionId), path);
-        return new WorkspaceFileContent(content);
-    }
-
-    private WorkspaceProvider provider(String sessionId) {
-        WorkspaceRef ref = workspaceContext.ref(sessionId);
-        return workspaceProviderRegistry.resolve(ref.providerId());
-    }
-
-    private WorkspaceFileEntry toEntry(String userId, String sessionId, WorkspaceEntry entry) {
-        String contentUrl = entry.directory()
-                ? null
-                : previewUrl(userId, sessionId, entry.relativePath(), entry.version());
-        return WorkspaceFileEntry.builder()
-                .relativePath(entry.relativePath())
-                .name(entry.name())
-                .directory(entry.directory())
-                .size(entry.size())
-                .modifiedAt(entry.modifiedAt())
-                .version(entry.version())
-                .contentType(entry.contentType())
-                .previewUrl(contentUrl)
-                .downloadUrl(contentUrl == null ? null : contentUrl + "&download=1")
-                .build();
+        if (homeFileClient == null || !homeFileClient.isAvailable()) {
+            throw new IllegalStateException("Home file service unavailable");
+        }
+        // path 是 Home 相对逻辑路径，cwd 传空串从 Home 根解析
+        // （与 listTree/listLayer 同口径，不再本地 readAttributes）。
+        HomeFileClient.HomeStat stat = homeFileClient.stat(
+                userId, path == null ? "" : path, "");
+        if (!stat.exists()) {
+            throw new WorkspaceFileMissingException("文件或目录不存在");
+        }
+        String relativePath = stat.path() == null ? "" : stat.path();
+        String name = relativePath.isEmpty() ? ""
+                : relativePath.substring(relativePath.lastIndexOf('/') + 1);
+        return toEntry(userId, sessionId, new HomeFileClient.Entry(
+                name, relativePath, stat.type(), stat.isDir(), stat.size(),
+                stat.mtimeMs(), null, stat.hash(), stat.version(),
+                stat.readonly(), null));
     }
 
     /**
@@ -352,6 +330,4 @@ public class WorkspaceFileApplicationService {
         private Long homeVersion;
     }
 
-    public record WorkspaceFileContent(WorkspaceContent content) {
-    }
 }

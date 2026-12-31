@@ -5,8 +5,6 @@ import org.junit.Test;
 import org.wwz.ai.domain.agent.adapter.port.HomeFileClient;
 import org.wwz.ai.domain.agent.runtime.CuteRuntimeDependencies;
 import org.wwz.ai.domain.agent.runtime.agent.AgentContext;
-import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspacePathGuard;
-import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceService;
 import org.wwz.ai.infrastructure.codemode.CodeModeExecutionBudget;
 import org.wwz.ai.infrastructure.codemode.CodeModeExecutionException;
 import org.wwz.ai.infrastructure.codemode.WorkspaceCodeCapability;
@@ -175,7 +173,7 @@ public class CodeModeChunkedFileTest {
                         .build())
                 .build();
         return new WorkspaceCodeCapability(context,
-                new CodeModeExecutionBudget(120_000L, 8L * GIB), null, limits);
+                new CodeModeExecutionBudget(120_000L, 8L * GIB), limits);
     }
 
     @Test
@@ -335,16 +333,10 @@ public class CodeModeChunkedFileTest {
     }
 
     @Test
-    public void localChunkWriteCommitAndReadSlice() throws IOException {
-        Path workspace = Files.createTempDirectory("codemode-chunk-local-");
-        AgentContext context = AgentContext.builder()
-                .requestId("req-1").sessionId("sess-1").userId("user1")
-                .workspaceRoot(workspace.toAbsolutePath().normalize().toString())
-                .build();
-        WorkspaceCodeCapability cap = new WorkspaceCodeCapability(context,
-                new CodeModeExecutionBudget(60_000L, 8L * GIB),
-                new WorkspaceService(null, new WorkspacePathGuard(), null, null),
-                new CodeModeProperties().getWorkspace());
+    public void chunkWriteCommitAndReadSlice() throws IOException {
+        // 本地回退已删：分片写一律 Home pending spool，commit 后落 Home。
+        FakeHome home = new FakeHome();
+        WorkspaceCodeCapability cap = capability(home, new CodeModeProperties().getWorkspace());
         String part = Base64.getEncoder().encodeToString(
                 "hello-".getBytes(StandardCharsets.UTF_8));
         cap.writeChunk(Map.of("path", "outputs/note.txt", "base64", part, "offset", 0L));
@@ -352,13 +344,13 @@ public class CodeModeChunkedFileTest {
         Map<String, Object> pending = cap.readChunk(Map.of(
                 "path", "outputs/note.txt", "offset", 6L, "maxBytes", 1024L));
         Assert.assertEquals("world", pending.get("content"));
-        Assert.assertFalse("提交前目标文件不应出现",
-                Files.exists(workspace.resolve("outputs/note.txt")));
+        Assert.assertFalse("提交前 Home 不应出现目标文件",
+                home.files.containsKey("workspace/outputs/note.txt"));
 
         Map<String, Object> committed = cap.commitWrite(Map.of("path", "outputs/note.txt"));
         Assert.assertEquals(11L, ((Number) committed.get("bytes")).longValue());
-        Assert.assertEquals("hello-world",
-                Files.readString(workspace.resolve("outputs/note.txt"), StandardCharsets.UTF_8));
+        Assert.assertEquals("hello-world", new String(
+                home.files.get("workspace/outputs/note.txt"), StandardCharsets.UTF_8));
         Map<String, Object> after = cap.readChunk(Map.of(
                 "path", "outputs/note.txt", "offset", 0L, "maxBytes", 5L,
                 "encoding", "base64"));

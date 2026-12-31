@@ -54,7 +54,6 @@ import org.wwz.ai.domain.agent.runtime.subagent.SubAgentConcurrencyGate;
 import org.wwz.ai.domain.agent.runtime.subagent.SubAgentRegistry;
 import org.wwz.ai.domain.agent.runtime.subagent.SubAgentRunner;
 import org.wwz.ai.domain.agent.runtime.tool.codemode.CodeModeExecutorPort;
-import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceService;
 import org.wwz.ai.infrastructure.codemode.GraalJsCodeModeExecutor;
 import org.wwz.ai.types.agent.config.AgentExecutorNames;
 import org.wwz.ai.types.agent.config.AgentExecutorProperties;
@@ -131,9 +130,8 @@ public class CuteRuntimeAutoConfiguration {
      */
     @Bean
     @ConditionalOnProperty(prefix = "cute.code-mode", name = "enabled", havingValue = "true")
-    public CodeModeExecutorPort codeModeExecutorPort(CodeModeProperties codeModeProperties,
-                                                     ObjectProvider<WorkspaceService> workspaceServiceProvider) {
-        return new GraalJsCodeModeExecutor(codeModeProperties, workspaceServiceProvider.getIfAvailable());
+    public CodeModeExecutorPort codeModeExecutorPort(CodeModeProperties codeModeProperties) {
+        return new GraalJsCodeModeExecutor(codeModeProperties);
     }
 
     /**

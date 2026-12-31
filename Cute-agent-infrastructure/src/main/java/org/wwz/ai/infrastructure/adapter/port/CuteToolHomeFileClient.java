@@ -260,6 +260,68 @@ public class CuteToolHomeFileClient implements HomeFileClient {
                 data.getString("engine"), data.getLongValue("homeVersion"));
     }
 
+    @Override
+    public HomeMkdir mkdir(String ownerId, String path, String cwd) {
+        JSONObject data = post("/v1/home/mkdir", baseBody(ownerId, path, cwd));
+        return new HomeMkdir(
+                data.getString("ownerId"), data.getString("path"),
+                data.getBooleanValue("created"),
+                data.getLongValue("homeVersion"));
+    }
+
+    /**
+     * 整包下载：Python 流式打包 zip，Java 逐块转发到浏览器输出流，
+     * 不本地 walk、不整包进内存。打包可能耗时，读超时放宽到
+     * 10 分钟且不设 call 总超时；错误响应是 JSON 信封，先判
+     * 状态码再决定转发字节还是抛 HomeClientException。
+     */
+    @Override
+    public void archive(String ownerId, String path, String cwd,
+                        java.io.OutputStream outputStream) throws IOException {
+        String base = baseUrl();
+        if (StringUtils.isBlank(base)) {
+            throw new HomeClientException(0, "HOME_UNAVAILABLE",
+                    "cute-tool base url (codeInterpreterUrl) is not configured");
+        }
+        OkHttpClient client = sharedClient.newBuilder()
+                .connectTimeout(10L, TimeUnit.SECONDS)
+                .readTimeout(600L, TimeUnit.SECONDS)
+                .writeTimeout(30L, TimeUnit.SECONDS)
+                .callTimeout(0L, TimeUnit.SECONDS)
+                .proxy(Proxy.NO_PROXY)
+                .build();
+        Request request = new Request.Builder()
+                .url(normalizeBaseUrl(base) + "/v1/home/archive")
+                .post(RequestBody.create(
+                        baseBody(ownerId, path, cwd).toJSONString(), JSON_MEDIA))
+                .build();
+        try (Response response = client.newCall(request).execute()) {
+            if (!response.isSuccessful()) {
+                String text = readTextBody(response.body());
+                JSONObject envelope = parseEnvelope(text, "/v1/home/archive",
+                        response.code());
+                int code = envelope.getIntValue("code");
+                throw new HomeClientException(
+                        code == 0 ? response.code() : code,
+                        StringUtils.defaultIfBlank(
+                                envelope.getString("errorCode"), "HOME_INTERNAL"),
+                        StringUtils.defaultIfBlank(envelope.getString("message"),
+                                "home archive failed"),
+                        details(envelope));
+            }
+            ResponseBody body = response.body();
+            if (body == null) {
+                throw new HomeClientException(response.code(), "HOME_INTERNAL",
+                        "home archive response missing body");
+            }
+            try (java.io.InputStream input = body.byteStream()) {
+                input.transferTo(outputStream);
+            }
+            outputStream.flush();
+        }
+        // 浏览器断开/Python 中途断流以 IOException 如实抛给调用方：
+        // 已转发部分无法撤回，不伪装成完整包。
+    }
 
     // ---- 阶段3：写路径记账与直连传输 --------------------------------
 

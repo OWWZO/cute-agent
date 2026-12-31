@@ -55,6 +55,10 @@ public final class FsHomeClient implements HomeFileClient {
         Path target = path == null || path.isBlank() || ".".equals(path)
                 ? base : base.resolve(path);
         target = target.normalize();
+        if (!target.startsWith(home)) {
+            throw new HomeClientException(400, "HOME_PATH_INVALID",
+                    "path escapes Home root: " + path);
+        }
         Path cursor = home;
         for (Path part : home.relativize(target)) {
             cursor = cursor.resolve(part);
@@ -211,6 +215,10 @@ public final class FsHomeClient implements HomeFileClient {
     public HomeRead read(String ownerId, String path, String cwd, ReadOptions options) {
         Path target = resolve(ownerId, path, cwd);
         String logical = logical(ownerId, target);
+        if (!Files.isRegularFile(target)) {
+            return new HomeRead(ownerId, logical, false, false, 0L, null, null, null,
+                    null, null, null, null, null, null, false, null, null, null, null, null);
+        }
         try {
             byte[] all = Files.readAllBytes(target);
             long mtime = Files.getLastModifiedTime(target).toMillis();
@@ -447,6 +455,84 @@ public final class FsHomeClient implements HomeFileClient {
                 content ? List.of() : filenames, entries, null,
                 content ? entries.size() : null, entries.size(), false,
                 null, null, "fallback", homeVersion.get());
+    }
+
+    @Override
+    public HomeMkdir mkdir(String ownerId, String path, String cwd) {
+        Path target = resolve(ownerId, path, cwd);
+        boolean created = !Files.exists(target);
+        if (!created && !Files.isDirectory(target)) {
+            throw new HomeClientException(400, "HOME_PATH_INVALID",
+                    "path exists and is not a directory: " + path);
+        }
+        try {
+            Files.createDirectories(target);
+        } catch (Exception e) {
+            throw new RuntimeException(e);
+        }
+        return new HomeMkdir(ownerId, logical(ownerId, target), created,
+                homeVersion.get());
+    }
+
+    @Override
+    public void archive(String ownerId, String path, String cwd,
+                        java.io.OutputStream outputStream) throws java.io.IOException {
+        Path root = resolve(ownerId, path, cwd);
+        try (java.util.zip.ZipOutputStream zip =
+                     new java.util.zip.ZipOutputStream(outputStream)) {
+            if (!Files.isDirectory(root)) {
+                return;
+            }
+            try (var walk = Files.walk(root)) {
+                for (Path file : walk.filter(Files::isRegularFile)
+                        .filter(p -> !Files.isSymbolicLink(p)).sorted().toList()) {
+                    String entryName = root.relativize(file).toString()
+                            .replace('\\', '/');
+                    String homePath = logical(ownerId, file);
+                    if (!org.wwz.ai.domain.agent.runtime.tool.workspace
+                            .WorkspacePanelVisibility.isVisible(homePath, "")) {
+                        continue;
+                    }
+                    zip.putNextEntry(new java.util.zip.ZipEntry(entryName));
+                    Files.copy(file, zip);
+                    zip.closeEntry();
+                }
+            }
+        }
+    }
+
+    @Override
+    public Map<String, Object> parseCsv(String ownerId, String homePath, String cwd,
+                                        String delimiter, int maxRows, int maxColumns) {
+        // homePath 已是 Home 相对逻辑路径，不再叠 cwd（与 Python
+        // Home 根相对头解析一致）。
+        Path target = resolve(ownerId, homePath, null);
+        try {
+            String text = Files.readString(target, StandardCharsets.UTF_8)
+                    .replace("\uFEFF", "");
+            List<String> lines = text.lines().filter(l -> !l.isEmpty()).toList();
+            String delim = delimiter == null || delimiter.isEmpty() ? "," : delimiter;
+            List<String> columns = lines.isEmpty() ? List.of()
+                    : List.of(lines.get(0).split(Pattern.quote(delim), -1));
+            List<Map<String, Object>> rows = new ArrayList<>();
+            for (int i = 1; i < lines.size() && rows.size() < maxRows; i++) {
+                String[] cells = lines.get(i).split(Pattern.quote(delim), -1);
+                Map<String, Object> row = new java.util.LinkedHashMap<>();
+                for (int c = 0; c < columns.size() && c < maxColumns; c++) {
+                    row.put(columns.get(c), c < cells.length ? cells[c] : "");
+                }
+                rows.add(row);
+            }
+            Map<String, Object> result = new java.util.LinkedHashMap<>();
+            result.put("path", logical(ownerId, target));
+            result.put("columns", columns);
+            result.put("rows", rows);
+            result.put("rowCount", rows.size());
+            result.put("version", "sha256:" + sha256Hex(target));
+            return result;
+        } catch (Exception e) {
+            throw new RuntimeException(e);
+        }
     }
 
     private static String sha256Hex(Path file) {

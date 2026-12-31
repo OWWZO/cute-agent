@@ -14,7 +14,6 @@ import org.wwz.ai.domain.agent.runtime.agent.AgentContext;
 import org.wwz.ai.domain.agent.runtime.artifact.ToolArtifactSource;
 import org.wwz.ai.domain.agent.runtime.tool.ToolResultPayload;
 import org.wwz.ai.domain.agent.runtime.tool.common.canvas.CanvasPublishTool;
-import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspacePaths;
 import org.wwz.ai.test.domain.support.CuteRuntimeTestSupport;
 
 import java.nio.charset.StandardCharsets;
@@ -29,11 +28,15 @@ public class CanvasPublishToolTest {
     private static final String SESSION_ID = "canvas-publish-direct-url-test";
     private static final String FILE_PATH = "pages/canvas page.html";
 
+    private Path homeData;
     private Path sessionRoot;
 
     @Before
     public void setUp() throws Exception {
-        sessionRoot = WorkspacePaths.homePhysicalRoot("canvas-test");
+        // 校验走 Home API stat：文件落在 FsHomeClient 的 Home 里，
+        // 不再写真实 Home 物理根。
+        homeData = Files.createTempDirectory("cute-canvas-home");
+        sessionRoot = homeData.resolve("canvas-test").resolve("home");
         Files.createDirectories(sessionRoot.resolve("pages"));
         Files.writeString(
                 sessionRoot.resolve(FILE_PATH),
@@ -47,6 +50,8 @@ public class CanvasPublishToolTest {
         Files.deleteIfExists(sessionRoot.resolve(FILE_PATH));
         Files.deleteIfExists(sessionRoot.resolve("pages"));
         Files.deleteIfExists(sessionRoot);
+        Files.deleteIfExists(sessionRoot.getParent());
+        Files.deleteIfExists(homeData);
     }
 
     @Test
@@ -99,6 +104,21 @@ public class CanvasPublishToolTest {
     }
 
     @Test
+    public void shouldRejectPathEscapingHome() {
+        FileArtifactPort fileArtifactPort = Mockito.mock(FileArtifactPort.class);
+        AgentContext agentContext = createAgentContext(fileArtifactPort);
+
+        ToolResultPayload result = execute(agentContext, Map.of(
+                "title", "Canvas",
+                "html_path", "../outside.html",
+                "open_in_panel", false
+        ));
+
+        Assert.assertTrue(result.getFailed());
+        Mockito.verifyNoInteractions(fileArtifactPort);
+    }
+
+    @Test
     public void shouldRejectInlineHtmlInput() {
         FileArtifactPort fileArtifactPort = Mockito.mock(FileArtifactPort.class);
         AgentContext agentContext = createAgentContext(fileArtifactPort);
@@ -133,6 +153,7 @@ public class CanvasPublishToolTest {
         CuteRuntimeDependencies base = CuteRuntimeTestSupport.runtimeDependencies(cuteConfig);
         CuteRuntimeDependencies dependencies = base.toBuilder()
                 .fileArtifactPort(fileArtifactPort)
+                .homeFileClient(new org.wwz.ai.test.support.FsHomeClient(homeData))
                 .build();
         AgentContext context = AgentContext.builder()
                 .requestId("request-canvas-publish-direct-url")

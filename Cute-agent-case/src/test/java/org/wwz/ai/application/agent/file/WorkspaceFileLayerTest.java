@@ -5,7 +5,6 @@ import org.junit.Test;
 import org.mockito.Mockito;
 import org.wwz.ai.application.agent.authorization.ConversationSessionAuthorizationService;
 import org.wwz.ai.domain.agent.adapter.port.HomeFileClient;
-import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceContext;
 
 import java.util.List;
 
@@ -48,9 +47,7 @@ public class WorkspaceFileLayerTest {
         ConversationSessionAuthorizationService authorization =
                 Mockito.mock(ConversationSessionAuthorizationService.class);
         WorkspaceFileApplicationService service = new WorkspaceFileApplicationService(
-                authorization,
-                Mockito.mock(WorkspaceProviderRegistry.class),
-                Mockito.mock(WorkspaceContext.class));
+                authorization);
         HomeFileClient client = Mockito.mock(HomeFileClient.class);
         Mockito.when(client.isAvailable()).thenReturn(true);
         Mockito.when(client.stat(Mockito.anyString(), Mockito.anyString(),

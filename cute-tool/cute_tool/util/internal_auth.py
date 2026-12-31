@@ -440,7 +440,11 @@ class CuteToolAuthMiddleware:
 
         async def replay_receive():
             if state["done"]:
-                return {"type": "http.disconnect"}
+                # body 重放完后透传真实 receive：不能伪造
+                # http.disconnect，StreamingResponse 的 disconnect
+                # 监听会据此取消流（整包下载变 0 字节）。真实断开
+                # 时 uvicorn 会在此送 disconnect。
+                return await receive()
             if spool_path is None:
                 state["done"] = True
                 return {"type": "http.request", "body": body,

@@ -6,15 +6,9 @@ import org.mockito.Mockito;
 import org.wwz.ai.application.agent.authorization.ConversationSessionAuthorizationService;
 import org.wwz.ai.domain.agent.adapter.port.HomeFileClient;
 import org.wwz.ai.domain.agent.ledger.entity.DialogueSession;
-import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceContent;
-import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceContext;
-import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceEntry;
-import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceProvider;
-import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceRef;
-import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceTree;
+import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceFileAccessDeniedException;
+import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceFileMissingException;
 
-import java.io.ByteArrayInputStream;
-import java.nio.charset.StandardCharsets;
 import java.util.List;
 
 public class WorkspaceFileApplicationServiceTest {
@@ -60,29 +54,48 @@ public class WorkspaceFileApplicationServiceTest {
 
     @Test
     public void directoryEntriesDoNotExposeContentUrls() {
+        WorkspaceFileApplicationService service = service();
+        service.setHomeFileClient(homeClientWithVersion(42L));
         WorkspaceFileApplicationService.WorkspaceFileEntry entry =
-                service().stat("user-1", "session-1", "notes");
+                service.stat("user-1", "session-1", "notes");
 
         Assert.assertTrue(entry.isDirectory());
+        Assert.assertEquals("notes", entry.getRelativePath());
         Assert.assertNull(entry.getPreviewUrl());
         Assert.assertNull(entry.getDownloadUrl());
     }
 
     @Test
-    public void openContentReturnsStoreResource() throws Exception {
-        WorkspaceFileApplicationService.WorkspaceFileContent content =
-                service().openContent("session-1", "notes/report.md");
+    public void statFileGoesThroughHomeApi() {
+        WorkspaceFileApplicationService service = service();
+        service.setHomeFileClient(homeClientWithVersion(42L));
+        WorkspaceFileApplicationService.WorkspaceFileEntry entry =
+                service.stat("user-1", "session-1", "workspace/report.md");
 
-        WorkspaceContent.StreamContent stream =
-                (WorkspaceContent.StreamContent) content.content();
-        Assert.assertEquals("report.md", stream.fileName());
-        Assert.assertEquals(5L, stream.size());
-        Assert.assertEquals("text/markdown; charset=utf-8", stream.contentType());
-        Assert.assertEquals("18bcfe56800-5-0", stream.version());
-        Assert.assertEquals(
-                "hello",
-                new String(stream.opener().open().readAllBytes(), StandardCharsets.UTF_8)
-        );
+        Assert.assertFalse(entry.isDirectory());
+        Assert.assertEquals("workspace/report.md", entry.getRelativePath());
+        Assert.assertEquals("report.md", entry.getName());
+        Assert.assertEquals(5L, entry.getSize());
+        Assert.assertEquals("7", entry.getVersion());
+        Assert.assertTrue(entry.getPreviewUrl().contains("workspace%2Freport.md"));
+    }
+
+    @Test
+    public void statMissingThrowsMissingAndDeniedThrowsDenied() {
+        WorkspaceFileApplicationService service = service();
+        service.setHomeFileClient(homeClientWithVersion(42L));
+        try {
+            service.stat("user-1", "session-1", "workspace/nope.md");
+            Assert.fail("expected WorkspaceFileMissingException");
+        } catch (WorkspaceFileMissingException expected) {
+            // 与旧本地 stat 不存在口径一致
+        }
+        try {
+            service.stat("user-1", "session-1", "workspace/.env");
+            Assert.fail("expected WorkspaceFileAccessDeniedException");
+        } catch (WorkspaceFileAccessDeniedException expected) {
+            // denylist 不查存在性
+        }
     }
 
     @Test
@@ -119,10 +132,28 @@ public class WorkspaceFileApplicationServiceTest {
         HomeFileClient client = Mockito.mock(HomeFileClient.class);
         Mockito.when(client.isAvailable()).thenReturn(true);
         Mockito.when(client.stat(Mockito.anyString(), Mockito.anyString(),
-                        Mockito.isNull()))
-                .thenReturn(new HomeFileClient.HomeStat(
-                        "user-1", "", true, "dir", true, null, null, null,
-                        null, false, version));
+                        Mockito.any()))
+                .thenAnswer(invocation -> {
+                    String path = invocation.getArgument(1);
+                    if (path == null || path.isEmpty()) {
+                        return new HomeFileClient.HomeStat(
+                                "user-1", "", true, "dir", true, null, null, null,
+                                null, false, version);
+                    }
+                    if ("notes".equals(path)) {
+                        return new HomeFileClient.HomeStat(
+                                "user-1", "notes", true, "dir", true, null, 1L, null,
+                                null, false, version);
+                    }
+                    if ("workspace/report.md".equals(path)) {
+                        return new HomeFileClient.HomeStat(
+                                "user-1", path, true, "file", false, 5L,
+                                1_700_000_000_000L, null, 7L, false, version);
+                    }
+                    return new HomeFileClient.HomeStat(
+                            "user-1", path, false, null, false, null, null, null,
+                            null, false, version);
+                });
         Mockito.when(client.tree(Mockito.anyString(), Mockito.anyString(),
                         Mockito.anyString(), Mockito.any(), Mockito.anyInt(),
                         Mockito.any()))
@@ -153,75 +184,6 @@ public class WorkspaceFileApplicationServiceTest {
                         .sessionId(invocation.getArgument(1))
                         .userId(invocation.getArgument(0))
                         .build());
-        return new WorkspaceFileApplicationService(
-                authorization, new WorkspaceProviderRegistry(List.of(provider())),
-                new WorkspaceContext() {
-                    @Override
-                    public String providerId() {
-                        return "local";
-                    }
-                });
-    }
-
-    private static WorkspaceProvider provider() {
-        return new WorkspaceProvider() {
-            @Override
-            public String providerId() {
-                return "local";
-            }
-
-            @Override
-            public WorkspaceTree list(WorkspaceRef ref,
-                                      String path,
-                                      Integer limit,
-                                      Integer maxDepth,
-                                      boolean includeDirectories) {
-                return new WorkspaceTree(
-                        List.of(fileEntry()),
-                        false,
-                        1
-                );
-            }
-
-            @Override
-            public WorkspaceEntry stat(WorkspaceRef ref, String path) {
-                if ("notes".equals(path)) {
-                    return new WorkspaceEntry("notes", "notes", true, 0L, 1L, "1-0-0", null);
-                }
-                return fileEntry();
-            }
-
-            @Override
-            public WorkspaceContent open(WorkspaceRef ref, String path) {
-                return new WorkspaceContent.StreamContent(
-                        "report.md",
-                        5L,
-                        "text/markdown; charset=utf-8",
-                        "18bcfe56800-5-0",
-                        () -> new ByteArrayInputStream(
-                                "hello".getBytes(StandardCharsets.UTF_8))
-                );
-            }
-
-            @Override
-            public void writeArchive(WorkspaceRef ref, java.io.OutputStream outputStream) {
-                throw new UnsupportedOperationException();
-            }
-
-
-
-
-            private WorkspaceEntry fileEntry() {
-                return new WorkspaceEntry(
-                        "notes/report.md",
-                        "report.md",
-                        false,
-                        5L,
-                        1_700_000_000_000L,
-                        "18bcfe56800-5-0",
-                        "text/markdown; charset=utf-8"
-                );
-            }
-        };
+        return new WorkspaceFileApplicationService(authorization);
     }
 }

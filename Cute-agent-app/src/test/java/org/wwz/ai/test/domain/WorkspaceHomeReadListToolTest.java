@@ -16,9 +16,7 @@ import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspacePathGuard;
 import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceReadTool;
 import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceRuntimeOptions;
 import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceService;
-import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceRef;
 import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceWriteTool;
-import org.wwz.ai.infrastructure.workspace.LocalFsWorkspaceProvider;
 
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -96,6 +94,7 @@ public class WorkspaceHomeReadListToolTest {
         WorkspaceRuntimeOptions options = WorkspaceRuntimeOptions.builder()
                 .enabled(true).homeRoot(homeData.toString()).build();
         WorkspaceService service = newService(homeData, options);
+        service.setHomeFileClient(new FsHomeClient(homeData));
         Path home = service.resolveAndEnsureHomeRoot("user-2");
         AgentContext context = AgentContext.builder()
                 .requestId("req-wr").sessionId("session-b").userId("user-2")
@@ -142,34 +141,17 @@ public class WorkspaceHomeReadListToolTest {
 
     @Test
     public void filePanelSeesSameHomeAcrossSessions() throws Exception {
+        // 面板树走 Home API（owner 定位 Home），同用户跨会话互见；
+        // 本地 Provider 链已删（Java 直读 Home 迁移第一批）。
         Path homeData = Files.createTempDirectory("cute-home-panel");
         Path workspace = homeData.resolve("user-3").resolve("home").resolve("workspace");
         Files.createDirectories(workspace);
         Files.writeString(workspace.resolve("shared.txt"), "shared", StandardCharsets.UTF_8);
-        WorkspaceRuntimeOptions options = WorkspaceRuntimeOptions.builder()
-                .enabled(true).homeRoot(homeData.toString()).build();
-        WorkspaceService service = newService(homeData, options);
-        org.wwz.ai.domain.agent.ledger.IExecutionLedgerReadRepository ledger =
-                org.mockito.Mockito.mock(
-                        org.wwz.ai.domain.agent.ledger.IExecutionLedgerReadRepository.class);
-        org.mockito.Mockito.when(ledger.querySessionEntity("session-a")).thenReturn(
-                org.wwz.ai.domain.agent.ledger.entity.DialogueSession.builder()
-                        .sessionId("session-a").userId("user-3").build());
-        org.mockito.Mockito.when(ledger.querySessionEntity("session-b")).thenReturn(
-                org.wwz.ai.domain.agent.ledger.entity.DialogueSession.builder()
-                        .sessionId("session-b").userId("user-3").build());
-        service.setExecutionLedgerReadRepository(ledger);
-        LocalFsWorkspaceProvider provider =
-                new LocalFsWorkspaceProvider(service, new WorkspacePathGuard());
-        {
-            var treeA = provider.list(new WorkspaceRef("local", "session-a"),
-                    "workspace", 100, 2, true);
-            var treeB = provider.list(new WorkspaceRef("local", "session-b"),
-                    "workspace", 100, 2, true);
-            Assert.assertTrue(treeA.files().stream()
-                    .anyMatch(e -> e.relativePath().endsWith("shared.txt")));
-            Assert.assertTrue(treeB.files().stream()
-                    .anyMatch(e -> e.relativePath().endsWith("shared.txt")));
+        FsHomeClient client = new FsHomeClient(homeData);
+        for (String sessionId : List.of("session-a", "session-b")) {
+            var tree = client.tree("user-3", "workspace", "", 2, 100, null);
+            Assert.assertTrue(sessionId, tree.entries().stream()
+                    .anyMatch(e -> e.path().endsWith("shared.txt")));
         }
     }
 

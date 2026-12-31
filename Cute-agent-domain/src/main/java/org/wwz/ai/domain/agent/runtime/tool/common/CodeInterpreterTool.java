@@ -23,14 +23,10 @@ import org.wwz.ai.domain.agent.runtime.util.StringUtil;
 import org.wwz.ai.domain.agent.ledger.model.tooloutput.CodeInterpreterToolOutput;
 import org.wwz.ai.domain.agent.ledger.model.tooloutput.ToolFileRefMapper;
 
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Future;
 import java.util.concurrent.atomic.AtomicReference;
-import java.util.stream.Collectors;
-import java.util.stream.Stream;
 
 /**
  * 代码解释器工具。
@@ -109,27 +105,43 @@ public class CodeInterpreterTool implements BaseTool {
     }
 
     /**
-     * 列出工作区顶层文件名，供 Python 侧感知可用的输入文件。
-     * 目录不存在 / workspaceRoot 未配置时返回空列表（降级，不抛异常）。
+     * 列出 Home 根顶层文件名，供 Python 侧感知可用的输入文件。
+     * 经 Home API list（Java 直读 Home 迁移第一批，不再本地
+     * Files.list Home 根）；无 Home 身份/服务不可用时返回空列表
+     * （降级，不抛异常，与旧口径一致）。黑名单条目由 Python
+     * 面板口径过滤，不进名单。
      */
     private List<String> listWorkspaceTopLevelFileNames(AgentContext ctx) {
-        Path workspace = ctx == null ? null : ctx.homePhysicalRoot();
-        if (workspace == null) {
+        if (ctx == null || StringUtils.isBlank(ctx.getUserId())
+                || ctx.getRuntimeDependencies() == null) {
+            return List.of();
+        }
+        var homeFileClient = ctx.getRuntimeDependencies()
+                .getOptionalHomeFileClient();
+        if (homeFileClient == null || !homeFileClient.isAvailable()) {
             return List.of();
         }
         try {
-            if (!Files.isDirectory(workspace)) {
-                return List.of();
+            List<String> names = new ArrayList<>();
+            String cursor = null;
+            // list 单页上限 1000；cursor 翻完为止，页数设防呆上限。
+            for (int page = 0; page < 20; page++) {
+                var list = homeFileClient.list(
+                        ctx.getUserId(), "", "", cursor, 1000);
+                for (var entry : list.entries()) {
+                    if (!entry.isDir()) {
+                        names.add(entry.name());
+                    }
+                }
+                cursor = list.nextCursor();
+                if (StringUtils.isBlank(cursor)) {
+                    break;
+                }
             }
-            try (Stream<Path> entries = Files.list(workspace)) {
-                return entries
-                        .filter(Files::isRegularFile)
-                        .map(path -> path.getFileName().toString())
-                        .sorted()
-                        .collect(Collectors.toList());
-            }
+            names.sort(String::compareTo);
+            return names;
         } catch (Exception e) {
-            log.warn("{} list workspace file names failed root={}", ctx.getRequestId(), workspace, e);
+            log.warn("{} list workspace file names failed", ctx.getRequestId(), e);
             return List.of();
         }
     }

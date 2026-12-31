@@ -12,6 +12,7 @@ import uuid
 
 import pytest
 from fastapi import FastAPI, Request
+from fastapi.responses import StreamingResponse
 from fastapi.testclient import TestClient
 
 from cute_tool.util import internal_auth
@@ -31,6 +32,13 @@ def _build_app() -> FastAPI:
     async def echo(request: Request):
         body = await request.body()
         return {"body": body.decode("utf-8")}
+
+    @app.post("/v1/home/archive")
+    def archive():
+        def generate():
+            yield b"PK-"
+            yield b"zip-bytes"
+        return StreamingResponse(generate(), media_type="application/zip")
 
     @app.post("/v1/file_tool/upload_file_data")
     async def upload(request: Request):
@@ -166,3 +174,13 @@ def test_internal_secret_fallback_enforces_auth(monkeypatch):
     assert client.post("/v1/tool/echo", content=b"{}").status_code == 401
     headers = _signed("legacy-secret", "POST", "/v1/tool/echo", b"{}")
     assert client.post("/v1/tool/echo", content=b"{}", headers=headers).status_code == 200
+
+
+def test_streaming_response_not_cancelled_by_body_replay(client):
+    # body 重放后不能伪造 http.disconnect：StreamingResponse 的
+    # disconnect 监听会据此取消流，整包下载变 0 字节（第一批实测）。
+    body = b'{"ownerId":"u1","path":""}'
+    headers = _signed(SECRET, "POST", "/v1/home/archive", body)
+    response = client.post("/v1/home/archive", content=body, headers=headers)
+    assert response.status_code == 200
+    assert response.content == b"PK-zip-bytes"

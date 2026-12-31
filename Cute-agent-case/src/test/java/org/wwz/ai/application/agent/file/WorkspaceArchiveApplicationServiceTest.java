@@ -2,35 +2,36 @@ package org.wwz.ai.application.agent.file;
 
 import org.junit.Assert;
 import org.junit.Test;
+import org.mockito.Mockito;
 import org.wwz.ai.application.agent.authorization.ConversationSessionAuthorizationService;
+import org.wwz.ai.domain.agent.adapter.port.HomeFileClient;
 import org.wwz.ai.domain.agent.ledger.entity.DialogueSession;
-import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceContent;
-import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceContext;
-import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceEntry;
-import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceProvider;
-import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceRef;
-import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceTree;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
-import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
-import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
 
+/**
+ * 整包下载走 Home API 流式打包（Java 直读 Home 迁移第一批）：
+ * Java 只授权并转发流，不本地 walk Home。
+ */
 public class WorkspaceArchiveApplicationServiceTest {
 
     @Test
-    public void delegatesArchiveToResolvedProvider() throws IOException {
-        AtomicReference<WorkspaceRef> archivedRef = new AtomicReference<>();
-        WorkspaceProvider provider = new StubProvider() {
-            @Override
-            public void writeArchive(WorkspaceRef ref, OutputStream outputStream)
-                    throws IOException {
-                archivedRef.set(ref);
-                outputStream.write("zip".getBytes(StandardCharsets.UTF_8));
-            }
-        };
+    public void delegatesArchiveToHomeFileClient() throws IOException {
+        AtomicReference<String> archivedOwner = new AtomicReference<>();
+        HomeFileClient client = Mockito.mock(HomeFileClient.class);
+        Mockito.when(client.isAvailable()).thenReturn(true);
+        Mockito.doAnswer(invocation -> {
+            archivedOwner.set(invocation.getArgument(0));
+            Assert.assertEquals("", invocation.getArgument(1));
+            Assert.assertEquals("", invocation.getArgument(2));
+            ((java.io.OutputStream) invocation.getArgument(3))
+                    .write("zip".getBytes(StandardCharsets.UTF_8));
+            return null;
+        }).when(client).archive(Mockito.anyString(), Mockito.anyString(),
+                Mockito.anyString(), Mockito.any());
         ConversationSessionAuthorizationService authorization =
                 new ConversationSessionAuthorizationService(null, null, null) {
                     @Override
@@ -40,52 +41,28 @@ public class WorkspaceArchiveApplicationServiceTest {
                                 .sessionId(sessionId).userId(userId).build();
                     }
                 };
-        WorkspaceContext context = new WorkspaceContext() {
-            @Override
-            public String providerId() {
-                return "local";
-            }
-
-        };
-        WorkspaceArchiveApplicationService service = new WorkspaceArchiveApplicationService(
-                authorization,
-                new WorkspaceProviderRegistry(List.of(provider)),
-                context);
+        WorkspaceArchiveApplicationService service =
+                new WorkspaceArchiveApplicationService(authorization);
+        service.setHomeFileClient(client);
         ByteArrayOutputStream output = new ByteArrayOutputStream();
 
         service.writeArchive("user-1", "session-1", output);
 
-        Assert.assertEquals("local", archivedRef.get().providerId());
-        Assert.assertEquals("session-1", archivedRef.get().sessionId());
+        Assert.assertEquals("user-1", archivedOwner.get());
         Assert.assertEquals("zip", output.toString(StandardCharsets.UTF_8));
     }
 
-    private static class StubProvider implements WorkspaceProvider {
-        @Override
-        public String providerId() {
-            return "local";
+    @Test
+    public void unavailableHomeServiceFailsExplicitly() throws IOException {
+        ConversationSessionAuthorizationService authorization =
+                Mockito.mock(ConversationSessionAuthorizationService.class);
+        WorkspaceArchiveApplicationService service =
+                new WorkspaceArchiveApplicationService(authorization);
+        try {
+            service.writeArchive("user-1", "session-1", new ByteArrayOutputStream());
+            Assert.fail("expected IllegalStateException");
+        } catch (IllegalStateException expected) {
+            Assert.assertTrue(expected.getMessage().contains("unavailable"));
         }
-
-        @Override
-        public WorkspaceTree list(WorkspaceRef ref, String path, Integer limit,
-                                  Integer maxDepth, boolean includeDirectories) {
-            throw new UnsupportedOperationException();
-        }
-
-        @Override
-        public WorkspaceEntry stat(WorkspaceRef ref, String path) {
-            throw new UnsupportedOperationException();
-        }
-
-        @Override
-        public WorkspaceContent open(WorkspaceRef ref, String path) {
-            throw new UnsupportedOperationException();
-        }
-
-        @Override
-        public void writeArchive(WorkspaceRef ref, OutputStream outputStream) throws IOException {
-            throw new UnsupportedOperationException();
-        }
-
     }
 }

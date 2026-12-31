@@ -5,7 +5,7 @@ import java.util.Map;
 
 /**
  * Home 文件服务端口：Java 侧文件访问收敛到此接口，实现走 Python
- * cute-tool {@code POST /v1/home/{stat,list,tree,read,write,edit,glob,grep}}。
+ * cute-tool {@code POST /v1/home/{stat,list,tree,read,write,edit,glob,grep,mkdir,archive}}。
  * <p>
  * 协议面是 owner + Home 相对逻辑路径：{@code path} 相对 {@code cwd}
  * （cwd 本身相对 Home，默认 {@code workspace}）解析，
@@ -79,6 +79,30 @@ public interface HomeFileClient {
     HomeGlob glob(String ownerId, String pattern, String path, String cwd, int maxResults);
 
     HomeGrep grep(String ownerId, String pattern, String path, String cwd, GrepOptions options);
+
+    /**
+     * 幂等建目录（含父级）：已存在目录不报错（{@code created=false}），
+     * 已存在文件报错。Java 直读 Home 迁移第一批起，建
+     * Home/workspace/cwd 目录只走此接口，Java 不再本地
+     * {@code createDirectories} 用户 Home。
+     */
+    default HomeMkdir mkdir(String ownerId, String path, String cwd) {
+        throw new UnsupportedOperationException("mkdir not implemented");
+    }
+
+    /**
+     * 整包下载流式 zip：Python 按 owner + Home 相对路径 walk 打包
+     * （黑名单与文件面板同口径），Java 只转发流到浏览器，
+     * 不本地 walk/copy、不整包进内存。根不存在时 Python 回空 zip。
+     */
+    default void archive(String ownerId, String path, String cwd,
+                         java.io.OutputStream outputStream) throws java.io.IOException {
+        throw new UnsupportedOperationException("archive not implemented");
+    }
+
+    record HomeMkdir(String ownerId, String path, boolean created,
+                     long homeVersion) {
+    }
 
     record Entry(String name, String path, String type, boolean isDir,
                  Long size, Long mtimeMs, Long mtimeNs, String hash,

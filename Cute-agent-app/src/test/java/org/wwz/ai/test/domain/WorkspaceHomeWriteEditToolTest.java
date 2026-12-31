@@ -74,6 +74,19 @@ public class WorkspaceHomeWriteEditToolTest {
         }
 
         @Override
+        public HomeMkdir mkdir(String ownerId, String path, String cwd) {
+            Path target = resolve(ownerId, path, cwd);
+            boolean created = !Files.exists(target);
+            try {
+                Files.createDirectories(target);
+            } catch (Exception e) {
+                throw new RuntimeException(e);
+            }
+            return new HomeMkdir(ownerId, logical(ownerId, target), created,
+                    homeVersion.get());
+        }
+
+        @Override
         public HomeList list(String ownerId, String path, String cwd, String cursor, int limit) {
             throw new UnsupportedOperationException();
         }
@@ -261,7 +274,9 @@ public class WorkspaceHomeWriteEditToolTest {
                 .enabled(true).homeRoot(homeData.toString()).build();
         WorkspaceService service = new WorkspaceService(options, new WorkspacePathGuard(), null,
                 new SkillVirtualPaths(SkillRuntimeOptions.builder().enabled(false).build()));
-        return new Fixture(homeData, service, options, new FakeHomeClient(homeData));
+        FakeHomeClient client = new FakeHomeClient(homeData);
+        service.setHomeFileClient(client);
+        return new Fixture(homeData, service, options, client);
     }
 
     private static Map<?, ?> data(Object payload) {
@@ -287,7 +302,8 @@ public class WorkspaceHomeWriteEditToolTest {
         Map<?, ?> written = data(write.execute(
                 Map.of("file_path", "note.txt", "content", "alpha\n beta\n"), context));
         Assert.assertEquals("create", written.get("type"));
-        Assert.assertEquals("note.txt", written.get("filePath"));
+        // agent 路径是 Home 相对身份（workspace/...），不再 cwd 相对
+        Assert.assertEquals("workspace/note.txt", written.get("filePath"));
         Assert.assertTrue(Files.exists(f.homeFile("workspace/note.txt")));
 
         WorkspaceEditTool edit = new WorkspaceEditTool(f.service(), f.options());
@@ -301,14 +317,14 @@ public class WorkspaceHomeWriteEditToolTest {
         WorkspaceGlobTool glob = new WorkspaceGlobTool(f.service(), f.options());
         glob.setHomeFileClient(f.client());
         Map<?, ?> globbed = data(glob.execute(Map.of("pattern", "*.txt"), context));
-        Assert.assertEquals(List.of("note.txt"), globbed.get("filenames"));
+        Assert.assertEquals(List.of("workspace/note.txt"), globbed.get("filenames"));
 
         WorkspaceGrepTool grep = new WorkspaceGrepTool(f.service(), f.options());
         grep.setHomeFileClient(f.client());
         // pattern 带前导空格按字面搜（不 trim）：只命中 " beta" 行
         Map<?, ?> grepped = data(grep.execute(Map.of(
                 "pattern", " beta", "output_mode", "content"), context));
-        Assert.assertEquals("note.txt:2: beta", grepped.get("content"));
+        Assert.assertEquals("workspace/note.txt:2: beta", grepped.get("content"));
     }
 
     @Test

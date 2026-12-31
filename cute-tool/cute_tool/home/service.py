@@ -20,8 +20,9 @@ import codecs
 import hashlib
 import json
 import os
+import zipfile
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any, Iterator, Optional
 
 from .config import HomeConfig
 from .denylist import is_denied_logical, is_denied_parts
@@ -206,6 +207,152 @@ class HomeService(HomeToolOpsMixin):
             "truncated": truncated,
             "homeVersion": version,
         }
+
+    # ---- mkdir ---------------------------------------------------
+    def mkdir(
+        self, owner_id: str, path: str = "", cwd: Optional[str] = None
+    ) -> dict[str, Any]:
+        """幂等建目录（含父级）：已存在目录不报错，已存在文件报错。
+
+        Java 直读 Home 迁移第一批：建 Home/workspace/cwd 目录改走
+        此接口，Java 不再本地 createDirectories 用户 Home。路径
+        守卫（逃逸/denylist）与 stat/list 共用 resolver；系统技能
+        只读根拒绝。目录本身不记账（home_file 只记文件），
+        homeVersion 原样返回作探针基线。
+        """
+        resolved = self.resolver.resolve(owner_id, path, cwd)
+        if resolved.readonly:
+            raise HomePathError(
+                f"path is readonly: {resolved.logical_path}")
+        absolute = resolved.absolute_path
+        created = not os.path.lexists(absolute)
+        if not created and not absolute.is_dir():
+            raise HomePathError(
+                f"path exists and is not a directory: {resolved.logical_path}")
+        if created:
+            with owner_lock(self.store.db_path, owner_id):
+                # 锁内复核：并发 mkdir 同一路径只有一个算 created。
+                created = not os.path.lexists(absolute)
+                if created:
+                    absolute.mkdir(parents=True, exist_ok=True)
+                elif not absolute.is_dir():
+                    raise HomePathError(
+                        "path exists and is not a directory: "
+                        f"{resolved.logical_path}")
+        return {
+            "ownerId": owner_id,
+            "path": resolved.logical_path,
+            "created": created,
+            "homeVersion": self.store.home_version(owner_id),
+        }
+
+    # ---- archive -------------------------------------------------
+    def archive(
+        self, owner_id: str, path: str = "", cwd: Optional[str] = None
+    ) -> Iterator[bytes]:
+        """流式 zip 打包（整包下载）：逐文件分块读、边压边吐。
+
+        黑名单与文件面板同口径：复用 ``_visible_children`` 的
+        denylist + sync_scope 跳过规则（node_modules/target/.git/
+        .venv/dist/build 等与 ``.cute/tmp|trash|worktrees`` 不进包，
+        ``.cute/artifacts`` 可进包）。symlink 一律不打包（防借链接
+        带出 Home 外文件，与旧 Java 本地 walk 口径一致）。条目名
+        相对打包根保持结构；根不存在回空 zip（旧口径：Home 尚未
+        落盘时整包下载是空包而非报错）；根是文件时只打该文件。
+        全程不把整包/整文件读进内存（2C4G 节点约束）。
+        """
+        resolved = self.resolver.resolve(owner_id, path, cwd)
+        # 先把文件清单走完再开流：路径/权限类错误在响应头发出前
+        # 抛给 API 层回 JSON 错误，不吐半截 zip。
+        entries = self._archive_entries(resolved)
+        return self._zip_stream(entries)
+
+    def _archive_entries(
+        self, resolved: ResolvedPath
+    ) -> list[tuple[Path, str]]:
+        absolute = resolved.absolute_path
+        if not os.path.lexists(absolute) or absolute.is_symlink():
+            return []
+        if absolute.is_file():
+            name = resolved.logical_path.rsplit("/", 1)[-1] or absolute.name
+            return [(absolute, name)]
+        if not absolute.is_dir():
+            return []
+        entries: list[tuple[Path, str]] = []
+        # 栈式 DFS，子项逆序入栈保持目录优先、名称序（同 tree）。
+        stack: list[tuple[Path, str, str]] = [
+            (child, self._join_logical(resolved.logical_path, child.name),
+             child.name)
+            for child in reversed(
+                self._visible_children(
+                    resolved, absolute, resolved.logical_path))
+        ]
+        while stack:
+            child, logical, relative = stack.pop()
+            if child.is_symlink():
+                continue
+            if self._is_real_dir(child):
+                for grandchild in reversed(
+                        self._visible_children(resolved, child, logical)):
+                    stack.append((
+                        grandchild,
+                        self._join_logical(logical, grandchild.name),
+                        f"{relative}/{grandchild.name}",
+                    ))
+            elif child.is_file():
+                entries.append((child, relative))
+        return entries
+
+    @staticmethod
+    def _zip_stream(entries: list[tuple[Path, str]]) -> Iterator[bytes]:
+        class _Sink:
+            """zipfile 的不可寻址写端：攒块供生成器逐块吐出。"""
+
+            def __init__(self) -> None:
+                self.chunks: list[bytes] = []
+                self.total = 0
+
+            def write(self, data: bytes) -> int:
+                self.chunks.append(bytes(data))
+                self.total += len(data)
+                return len(data)
+
+            def flush(self) -> None:
+                pass
+
+            def tell(self) -> int:
+                return self.total
+
+            def seekable(self) -> bool:
+                return False
+
+            def drain(self) -> list[bytes]:
+                chunks, self.chunks = self.chunks, []
+                return chunks
+
+        sink = _Sink()
+        with zipfile.ZipFile(
+                sink, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+            for absolute, entry_name in entries:
+                try:
+                    info = zipfile.ZipInfo.from_file(absolute, entry_name)
+                except OSError:
+                    # 清单与打包之间文件被删：跳过，不整包失败。
+                    continue
+                info.compress_type = zipfile.ZIP_DEFLATED
+                try:
+                    with open(absolute, "rb") as source, \
+                            archive.open(info, "w") as target:
+                        while True:
+                            chunk = source.read(256 * 1024)
+                            if not chunk:
+                                break
+                            target.write(chunk)
+                            yield from sink.drain()
+                except OSError:
+                    continue
+                yield from sink.drain()
+        yield from sink.drain()
 
     # ---- read ----------------------------------------------------
     def read(
