@@ -10,8 +10,7 @@ import org.wwz.ai.domain.agent.adapter.port.SubAgentSessionPort;
 import org.wwz.ai.domain.agent.adapter.port.SubAgentSessionStreamPort;
 import org.wwz.ai.domain.agent.ledger.model.ExecutionLedgerConstants;
 import org.wwz.ai.domain.agent.ledger.ExecutionLedgerRunSupport;
-import org.wwz.ai.domain.agent.memory.SessionWorkingMemoryService;
-import org.wwz.ai.domain.agent.memory.WorkingMemoryScopes;
+import org.wwz.ai.domain.agent.memory.SessionContextChainService;
 import org.wwz.ai.domain.agent.runtime.CuteRuntimeDependencies;
 import org.wwz.ai.domain.agent.runtime.agent.AgentContext;
 import org.wwz.ai.domain.agent.runtime.agent.ReactImplAgent;
@@ -57,7 +56,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 /**
  * 子 Agent 执行引擎。
  * 阻塞跑完嵌套 ReactImplAgent（LLM 侧流式），只把结论文本回传主 Agent。
- * 结束后将 Memory 投影到子会话自己的 working_memory（scope={@code main}），支持再次唤醒。
+ * 结束后将 Memory 投影到子会话自己的 context_chain（scope={@code main}），支持再次唤醒。
  */
 @Slf4j
 @Component
@@ -76,7 +75,7 @@ public class SubAgentRunner {
 
     private final SubAgentRegistry registry;
     private final SubAgentConcurrencyGate concurrencyGate;
-    private SessionWorkingMemoryService sessionWorkingMemoryService;
+    private SessionContextChainService sessionContextChainService;
     private WorkspaceReadStateStore workspaceReadStateStore;
     private CuteUiCatalogLoadStateStore cuteUiCatalogLoadStateStore;
     private SkillViewLoadStateStore skillViewLoadStateStore;
@@ -94,8 +93,8 @@ public class SubAgentRunner {
     }
 
     @Autowired(required = false)
-    public void setSessionWorkingMemoryService(SessionWorkingMemoryService sessionWorkingMemoryService) {
-        this.sessionWorkingMemoryService = sessionWorkingMemoryService;
+    public void setSessionContextChainService(SessionContextChainService sessionContextChainService) {
+        this.sessionContextChainService = sessionContextChainService;
     }
 
 
@@ -115,19 +114,16 @@ public class SubAgentRunner {
     }
 
     /**
-     * 子 Agent 是否已有可唤醒的工作记忆。
+     * 子 Agent 是否已有可唤醒的上下文链。
      * <p>记忆按 {@code (childSessionId, main)} 存——子会话与主会话同构，
      * 不再挂在父 sessionId 的 {@code sub:{agentId}} 作用域下。</p>
      */
     public boolean hasPersistedMemory(String childSessionId) {
-        if (sessionWorkingMemoryService == null || StringUtils.isBlank(childSessionId)) {
+        if (sessionContextChainService == null || StringUtils.isBlank(childSessionId)) {
             return false;
         }
         String agentId = extractAgentIdFromChildSessionId(childSessionId);
-        List<Message> prior = sessionWorkingMemoryService.loadReadyMessages(
-                childSessionId,
-                WorkingMemoryScopes.MAIN,
-                null);
+        List<Message> prior = sessionContextChainService.loadReadyMessages(childSessionId, null);
         return prior != null && !prior.isEmpty();
     }
 
@@ -211,7 +207,7 @@ public class SubAgentRunner {
     }
 
     /**
-     * @param resumeAgentId 非空时从子会话的 working_memory hydrate 并续跑同一 agentId
+     * @param resumeAgentId 非空时从子会话的 context_chain hydrate 并续跑同一 agentId
      */
     public SubAgentResult run(AgentContext parentContext,
                               String description,
@@ -386,9 +382,9 @@ public class SubAgentRunner {
                     "父 Agent 工具池为空", SubAgentResult.ERROR_PARENT_TOOLS_MISSING, false);
         }
 
-        if (resume && sessionWorkingMemoryService == null) {
+        if (resume && sessionContextChainService == null) {
             return failedExistingAgent(agentId, childSessionId, definition, description, prompt, start,
-                    "无法唤醒子 Agent：SessionWorkingMemoryService 未注入", "MEMORY_SERVICE_MISSING",
+                    "无法唤醒子 Agent：SessionContextChainService 未注入", "MEMORY_SERVICE_MISSING",
                     false, false, null, null);
         }
 
@@ -630,11 +626,8 @@ public class SubAgentRunner {
                         rejectionReason, "AGENT_BUSY", true, false, false, childRequestId);
             }
 
-            // 记忆键统一为 (childSessionId, main)：子会话与主会话同构，用户从会话树点进来
-            // 续聊时读到的是同一份记忆（见 D11/D15）。
-            childContext.setMemoryScope(WorkingMemoryScopes.MAIN);
-
-            // resume：每次运行需要唯一 requestId，否则 working_memory persist 幂等跳过
+            // 子会话按自己的 sessionId/agentId 独立成链，与主会话同构。
+            // resume：每次运行需要唯一 requestId，否则 context_chain persist 幂等跳过
             if (resume) {
                 if (isSubAgentStillRunning(parentContext, agentId, logicalRunId)) {
                     return failed(agentId, childSessionId, definition, description, prompt, start,
@@ -643,23 +636,23 @@ public class SubAgentRunner {
                 }
                 // 与首跑统一短 requestId；父 requestId 仅用于日志
                 // 隔离流路径下 requestId 已在建流时定死，不能重新分配，否则投影与 ledger run 对不上；
-                // 仅旧透传路径仍按原逻辑换新 requestId，保证 working_memory persist 不被幂等跳过。
+                // 仅旧透传路径仍按原逻辑换新 requestId，保证 context_chain persist 不被幂等跳过。
                 String resumeRequestId = memoryTurnRequestId(childContext);
-                List<Message> prior = sessionWorkingMemoryService.loadReadyMessages(
-                        childContext.getSessionId(), WorkingMemoryScopes.MAIN, resumeRequestId);
+                List<Message> prior = sessionContextChainService.loadReadyMessages(
+                        childContext.getSessionId(), resumeRequestId);
                 if (prior == null || prior.isEmpty()) {
                     childRunStatus.set(ExecutionLedgerConstants.STATUS_SUCCESS);
-                    childRunSummary.set("等待子 Agent 工作记忆就绪");
+                    childRunSummary.set("等待子 Agent 上下文链就绪");
                     return waiting(agentId, childSessionId, definition, description, prompt, start,
-                            "无法唤醒子 Agent：未找到 agentId=" + agentId + " 的工作记忆（可能已过期或从未成功结束）",
+                            "无法唤醒子 Agent：未找到 agentId=" + agentId + " 的上下文链（可能已过期或从未成功结束）",
                             childRequestId, "MEMORY_NOT_FOUND", false);
                 }
-                childContext.setWorkingMemoryMessages(new ArrayList<>(prior));
+                childContext.setContextMessages(new ArrayList<>(prior));
                 log.info("{} resume subagent type={} id={} priorMsgs={} childRequestId={} parentRequestId={}",
                         parentContext.getRequestId(), definition.getAgentType(), agentId, prior.size(),
                         resumeRequestId, parentContext.getRequestId());
             } else {
-                childContext.setWorkingMemoryMessages(null);
+                childContext.setContextMessages(null);
                 log.info("{} spawn subagent type={} id={} childRequestId={} parentRequestId={}",
                         parentContext.getRequestId(), definition.getAgentType(), agentId,
                         childContext.getRequestId(), parentContext.getRequestId());
@@ -705,7 +698,7 @@ public class SubAgentRunner {
                     // 取消后即使模型正常返回，也不能把本轮记成 COMPLETED/SUCCESS；
                     // 否则 finally 会把账本改写成 STOPPED，而返回给父 Agent 的结果仍是成功。
                     int toolUseCount = countToolUses(agent);
-                    boolean memoryPersisted = persistSubWorkingMemory(childContext, parentContext, agent, definition);
+                    boolean memoryPersisted = persistSubContextChain(childContext, parentContext, agent, definition);
                     String content = emitSubAgentFinalReply(
                             childContext,
                             agent,
@@ -721,7 +714,7 @@ public class SubAgentRunner {
                 boolean thinkFailed = isThinkFailed(agent, runResult);
                 int toolUseCount = countToolUses(agent);
                 // 成功/think 失败都落库，便于主 Agent resume
-                boolean memoryPersisted = persistSubWorkingMemory(childContext, parentContext, agent, definition);
+                boolean memoryPersisted = persistSubContextChain(childContext, parentContext, agent, definition);
                 markConsumedNotifications(childContext, memoryPersisted);
                 String content;
                 if (thinkFailed) {
@@ -748,7 +741,7 @@ public class SubAgentRunner {
                             .totalTokens(totalTokensOf(childContext))
                             .errorMsg("LLM think failed: " + reason
                                     + "；请用 send_message(to=\"" + agentId + "\", message=…) 续跑"
-                                    + (memoryPersisted ? "" : "（注意：工作记忆未落库，resume 可能失败）"))
+                                    + (memoryPersisted ? "" : "（注意：上下文链未落库，resume 可能失败）"))
                             .memoryPersisted(memoryPersisted)
                             .build();
                 }
@@ -818,7 +811,7 @@ public class SubAgentRunner {
         } catch (Exception e) {
             if (childContext != null && childContext.isRunCancelled()) {
                 int toolUseCount = agent == null ? 0 : countToolUses(agent);
-                boolean memoryPersisted = persistSubWorkingMemory(childContext, parentContext, agent, definition);
+                boolean memoryPersisted = persistSubContextChain(childContext, parentContext, agent, definition);
                 String content = emitSubAgentFinalReply(
                         childContext,
                         agent,
@@ -833,7 +826,7 @@ public class SubAgentRunner {
             }
             log.error("{} streaming subagent failed type={} id={}",
                     parentContext.getRequestId(), definition.getAgentType(), agentId, e);
-            boolean memoryPersisted = persistSubWorkingMemory(childContext, parentContext, agent, definition);
+            boolean memoryPersisted = persistSubContextChain(childContext, parentContext, agent, definition);
             String err = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
             String content = buildResumeHintContent(
                     "Terminated: subagent failed: " + err, agentId, memoryPersisted);
@@ -893,7 +886,7 @@ public class SubAgentRunner {
                                                             String agentId) {
         String content = "";
         int toolUseCount = countToolUses(agent);
-        boolean memoryPersisted = persistSubWorkingMemory(childContext, parentContext, agent, definition);
+        boolean memoryPersisted = persistSubContextChain(childContext, parentContext, agent, definition);
         for (int closingTurn = 0; closingTurn < SubAgentTreeLimits.MAX_CLOSING_TURNS; closingTurn++) {
             if (childContext.isRunCancelled() || parentContext.isRunCancelled()) {
                 return new ForegroundDrainResult(content, toolUseCount, memoryPersisted, true);
@@ -905,10 +898,10 @@ public class SubAgentRunner {
 
             // 同一前台逻辑任务继续下一轮：先把本轮完整记忆作为下一轮前缀，
             // 再把后台通知在 BaseAgent 首步 drain 进上下文。
-            childContext.setWorkingMemoryMessages(new ArrayList<>(agent.getMemory().getMessages()));
+            childContext.setContextMessages(new ArrayList<>(agent.getMemory().getMessages()));
             String turnResult = agent.run("");
             toolUseCount = countToolUses(agent);
-            memoryPersisted = persistSubWorkingMemory(childContext, parentContext, agent, definition);
+            memoryPersisted = persistSubContextChain(childContext, parentContext, agent, definition);
             markConsumedNotifications(childContext, memoryPersisted);
             content = ReactFinalAnswerResolver.resolve(agent, turnResult);
         }
@@ -1257,44 +1250,40 @@ public class SubAgentRunner {
     }
 
     /**
-     * 子 Agent 工作记忆落库。
+     * 子 Agent 上下文链落库。
      * <p>
      * 作用域键是 <b>childSessionId</b>，scope 为 {@code main}：
      * {@link #hasPersistedMemory} / resume 分支都按同一子会话寻址。
-     * 子会话自己的 ledger run 与 working_memory 行使用相同会话键。
+     * 子会话自己的 ledger run 与 context_chain 行使用相同会话键。
      *
      * @return true 若成功写入至少一条投影
      */
-    private boolean persistSubWorkingMemory(AgentContext childContext,
+    private boolean persistSubContextChain(AgentContext childContext,
                                             AgentContext parentContext,
                                             ReactImplAgent agent,
                                             SubAgentDefinition definition) {
-        if (sessionWorkingMemoryService == null || childContext == null || agent == null) {
-            log.warn("{} skip persist sub WM: service/agent missing scope={}",
-                    childContext == null ? "-" : childContext.getRequestId(),
-                    childContext == null ? "-" : childContext.resolveMemoryScope());
+        if (sessionContextChainService == null || childContext == null || agent == null) {
+            log.warn("{} skip persist sub context chain: service/agent missing",
+                    childContext == null ? "-" : childContext.getRequestId());
             return false;
         }
-        // 记忆键统一为 (childSessionId, main)：子会话是独立会话，不该把记忆写进父会话名下。
-        // 模式 1（父派发）与模式 2（用户直聊）读写同一份记忆，这正是「同一个会话两种驱动方式」。
-        String workingMemorySessionId = childContext.getSessionId();
+        // 子会话独立成链：父派发与用户直聊读写同一份链。
+        String contextChainSessionId = childContext.getSessionId();
         try {
-            List<Message> delta = agent.exportWorkingMemoryDelta();
+            List<Message> delta = agent.exportContextDelta();
             List<Message> all = agent.getMemory() == null ? null : agent.getMemory().getMessages();
             if (all == null || all.isEmpty()) {
-                log.info("{} skip persist sub WM empty memory scope={} agentId={}",
-                        childContext.getRequestId(), childContext.resolveMemoryScope(),
-                        childContext.getSubAgentId());
+                log.info("{} skip persist sub context chain empty memory agentId={}",
+                        childContext.getRequestId(), childContext.getSubAgentId());
                 return false;
             }
             if (delta == null || delta.isEmpty()) {
                 // 每个 step 已在边界增量落库（compact 也会自行替换投影），
                 // 结束时不再整轮重写，避免把增量 turn 反复作废。
-                childContext.setWorkingMemoryMessages(new ArrayList<>(all));
+                childContext.setContextMessages(new ArrayList<>(all));
                 settleConsumedInboxItems(childContext);
-                log.info("{} sub working memory already persisted scope={} msgs={} requestId={}",
-                        childContext.getRequestId(), childContext.resolveMemoryScope(), all.size(),
-                        memoryTurnRequestId(childContext));
+                log.info("{} sub context chain already persisted msgs={} requestId={}",
+                        childContext.getRequestId(), all.size(), memoryTurnRequestId(childContext));
                 return true;
             }
             Long runId = childContext.getAgentRunState() == null
@@ -1303,10 +1292,8 @@ public class SubAgentRunner {
             String memoryRequestId = memoryTurnRequestId(childContext);
             String entry = "sub_" + StringUtils.defaultIfBlank(
                     definition == null ? null : definition.getAgentType(), "agent");
-            String scope = childContext.resolveMemoryScope();
-            boolean persisted = sessionWorkingMemoryService.appendTurnMessages(
-                    workingMemorySessionId,
-                    scope,
+            boolean persisted = sessionContextChainService.appendTurnMessages(
+                    contextChainSessionId,
                     memoryRequestId,
                     runId,
                     entry,
@@ -1315,15 +1302,15 @@ public class SubAgentRunner {
                 releaseInboxClaims(childContext);
                 return false;
             }
-            log.info("{} persisted sub working memory scope={} msgs={} requestId={} persistOk=true",
-                    childContext.getRequestId(), scope, delta.size(), memoryRequestId);
+            log.info("{} persisted sub context chain msgs={} requestId={} persistOk=true",
+                    childContext.getRequestId(), delta.size(), memoryRequestId);
             // 推进已落库前缀：同一 run 内多次调用（收尾轮）只追加新增消息，不重复写。
-            childContext.setWorkingMemoryMessages(new ArrayList<>(all));
+            childContext.setContextMessages(new ArrayList<>(all));
             settleConsumedInboxItems(childContext);
             return true;
         } catch (Exception e) {
             releaseInboxClaims(childContext);
-            log.warn("{} persist sub working memory failed persistOk=false: {}",
+            log.warn("{} persist sub context chain failed persistOk=false: {}",
                     childContext.getRequestId(), e.getMessage());
             return false;
         }
@@ -1354,7 +1341,7 @@ public class SubAgentRunner {
     }
 
     /**
-     * 工作记忆轮次键必须是「逻辑 run 唯一」而不是稳定的 childRequestId：
+     * 上下文链轮次键必须是「逻辑 run 唯一」而不是稳定的 childRequestId：
      * 后者用于流/账本身份，多次 wake 复用同一值时 persistTurn 会把后续轮次当重复幂等跳过。
      */
     private static String memoryTurnRequestId(AgentContext childContext) {
@@ -1435,13 +1422,13 @@ public class SubAgentRunner {
             sb.append(head.trim());
         }
         if (!memoryPersisted) {
-            sb.append("\n\n工作记忆未成功落库，当前无法通过 send_message 续跑；请重新调用 agent。");
+            sb.append("\n\n上下文链未成功落库，当前无法通过 send_message 续跑；请重新调用 agent。");
             return sb.toString();
         }
         sb.append("\n\n请使用 send_message(to=\"")
                 .append(StringUtils.defaultString(agentId))
                 .append("\", message=…) 唤醒该子 Agent 继续任务");
-        sb.append("（工作记忆已保存）。");
+        sb.append("（上下文链已保存）。");
         return sb.toString();
     }
 

@@ -14,8 +14,7 @@ import org.wwz.ai.domain.agent.ledger.entity.LlmInvocation;
 import org.wwz.ai.domain.agent.ledger.entity.ToolInvocation;
 import org.wwz.ai.domain.agent.ledger.model.DialogueRunFinishRecord;
 import org.wwz.ai.domain.agent.ledger.model.ExecutionLedgerConstants;
-import org.wwz.ai.domain.agent.memory.WorkingMemoryReplayService;
-import org.wwz.ai.domain.agent.memory.WorkingMemoryScopes;
+import org.wwz.ai.domain.agent.memory.ContextChainReplayService;
 import org.wwz.ai.domain.agent.runtime.inbox.SessionInboxPort;
 import org.wwz.ai.domain.agent.runtime.subagent.BackgroundSubAgentExecutor;
 
@@ -37,7 +36,7 @@ public class DefaultRunSettlementService implements RunSettlementService {
     private final AgentExecutionRecorder recorder;
     private final IExecutionLedgerWriteRepository writeRepository;
     private final IExecutionLedgerReadRepository readRepository;
-    private final WorkingMemoryReplayService replayService;
+    private final ContextChainReplayService replayService;
     private final ObjectProvider<SessionInboxPort> inboxProvider;
     private final ExecutorService settlementExecutor;
 
@@ -47,7 +46,7 @@ public class DefaultRunSettlementService implements RunSettlementService {
     public DefaultRunSettlementService(AgentExecutionRecorder recorder,
                                        IExecutionLedgerWriteRepository writeRepository,
                                        IExecutionLedgerReadRepository readRepository,
-                                       WorkingMemoryReplayService replayService,
+                                       ContextChainReplayService replayService,
                                        ObjectProvider<SessionInboxPort> inboxProvider) {
         this.recorder = recorder;
         this.writeRepository = writeRepository;
@@ -100,7 +99,7 @@ public class DefaultRunSettlementService implements RunSettlementService {
 
         finishRun(runId, requestId, request, now);
         closeRunningInvocations(runId, request, now);
-        replayWorkingMemory(sessionId, requestId, runId, run, request);
+        replayContextChain(sessionId, requestId, runId, run, request);
         releaseInboxClaims(sessionId, requestId, request);
         notifyParentTask(request);
     }
@@ -182,12 +181,12 @@ public class DefaultRunSettlementService implements RunSettlementService {
         }
     }
 
-    private void replayWorkingMemory(String sessionId,
+    private void replayContextChain(String sessionId,
                                      String requestId,
                                      Long runId,
                                      DialogueRun run,
                                      SettlementRequest request) {
-        if (!request.replayWorkingMemory()) {
+        if (!request.replayContextChain()) {
             return;
         }
         if (StringUtils.isBlank(sessionId)) {
@@ -195,10 +194,10 @@ public class DefaultRunSettlementService implements RunSettlementService {
         }
         try {
             String entryAgent = run == null ? "react" : run.getEntryAgent();
-            replayService.replayIfMissing(sessionId, WorkingMemoryScopes.MAIN,
+            replayService.replayIfMissing(sessionId,
                     requestId, runId, entryAgent);
         } catch (Exception e) {
-            log.warn("settlement working memory replay failed runId={}", runId, e);
+            log.warn("settlement context chain replay failed runId={}", runId, e);
         }
     }
 

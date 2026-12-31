@@ -33,7 +33,7 @@ import java.util.function.Function;
  * 对齐 zCode 的 {@code ToolEntry.formatModelContent}：模型只拿它需要的，UI / 账本仍拿完整 JSON。
  * 改造后三通道收敛为两列：
  * <ul>
- *   <li>{@code modelContentJson} ← 本类产出的文本块（与 working_memory 一致）</li>
+ *   <li>{@code modelContentJson} ← 本类产出的文本块（与 context_chain 一致）</li>
  *   <li>{@code tool_result} ← {@code llmData} 的完整 JSON（历史回放 / 前端卡片）</li>
  * </ul>
  * 未注册的工具、未接入失败投影的 ok=false、缺键或异常返回 {@code null}，由调用方回落 JSON 序列化；

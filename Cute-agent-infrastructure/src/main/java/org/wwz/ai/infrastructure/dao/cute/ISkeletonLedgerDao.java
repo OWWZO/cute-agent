@@ -5,8 +5,8 @@ import org.apache.ibatis.annotations.Param;
 
 /**
  * spec 034 第 1 批骨架 DAO：agent_agents / sessions 身份同步与
- * runtime_requests / runtime_messages / runtime_events / agent_context_items /
- * agent_runtime_state / runtime_outbox 写入。owner 条件写死在 mapper SQL。
+ * runtime_requests / runtime_events / agent_runtime_state / runtime_outbox 写入。
+ * 消息与上下文条目由上下文链 DAO 单写。owner 条件写死在 mapper SQL。
  */
 @Mapper
 public interface ISkeletonLedgerDao {
@@ -52,30 +52,14 @@ public interface ISkeletonLedgerDao {
 
     int insertRuntimeStateIfAbsent(@Param("agentId") String agentId, @Param("ownerUserId") String ownerUserId);
 
-    /** 锁定 runtime_state 行并返回当前 context seq（同事务分配 seq）。 */
-    Long lockCurrentContextSeq(@Param("agentId") String agentId);
-
-    int advanceRuntimeState(@Param("agentId") String agentId,
-                            @Param("currentContextSeq") long currentContextSeq,
-                            @Param("lastEventSeq") long lastEventSeq,
-                            @Param("latestUserMessageId") String latestUserMessageId);
+    int advanceEventWatermark(@Param("agentId") String agentId,
+                              @Param("lastEventSeq") long lastEventSeq);
 
     int insertRequest(@Param("requestId") String requestId,
                       @Param("ownerUserId") String ownerUserId,
                       @Param("sessionId") String sessionId,
                       @Param("agentId") String agentId,
                       @Param("requestOrigin") String requestOrigin);
-
-    int insertMessage(@Param("messageId") String messageId,
-                      @Param("ownerUserId") String ownerUserId,
-                      @Param("sessionId") String sessionId,
-                      @Param("agentId") String agentId,
-                      @Param("requestId") String requestId,
-                      @Param("runId") String runId,
-                      @Param("role") String role,
-                      @Param("messageKind") String messageKind,
-                      @Param("bodyText") String bodyText,
-                      @Param("isFinal") int isFinal);
 
     int insertEvent(@Param("eventId") String eventId,
                     @Param("ownerUserId") String ownerUserId,
@@ -91,21 +75,6 @@ public interface ISkeletonLedgerDao {
                     @Param("payloadJson") String payloadJson);
 
     long queryLastInsertId();
-
-    int insertContextItem(@Param("contextItemId") String contextItemId,
-                          @Param("ownerUserId") String ownerUserId,
-                          @Param("sessionId") String sessionId,
-                          @Param("agentId") String agentId,
-                          @Param("seq") long seq,
-                          @Param("itemKind") String itemKind,
-                          @Param("requestId") String requestId,
-                          @Param("runId") String runId,
-                          @Param("eventSeq") Long eventSeq,
-                          @Param("messageId") String messageId,
-                          @Param("toolCallId") String toolCallId,
-                          @Param("role") String role,
-                          @Param("toolName") String toolName,
-                          @Param("success") Boolean success);
 
     int insertOutbox(@Param("outboxId") String outboxId,
                      @Param("ownerUserId") String ownerUserId,

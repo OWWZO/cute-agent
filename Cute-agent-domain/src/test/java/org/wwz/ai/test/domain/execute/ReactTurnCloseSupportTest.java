@@ -13,7 +13,7 @@ import org.wwz.ai.domain.agent.ledger.model.LlmInvocationFinishRecord;
 import org.wwz.ai.domain.agent.ledger.model.LlmInvocationStartRecord;
 import org.wwz.ai.domain.agent.ledger.model.ToolInvocationBatchStartRecord;
 import org.wwz.ai.domain.agent.ledger.model.ToolInvocationFinishRecord;
-import org.wwz.ai.domain.agent.memory.SessionWorkingMemoryService;
+import org.wwz.ai.domain.agent.memory.SessionContextChainService;
 import org.wwz.ai.domain.agent.memory.ltm.LtmTurnSyncSupport;
 import org.wwz.ai.domain.agent.runtime.agent.AgentContext;
 import org.wwz.ai.domain.agent.runtime.agent.ReActAgent;
@@ -35,7 +35,7 @@ import java.util.Set;
  * React / PlanSolve 成功轮的收口顺序。
  * <p>
  * closeSuccessfulTurn 是成功轮的必经之路：发 result 事件、结束 ledger run、
- * 投影 working memory、同步 LTM、落 workspace read-state。任何一步顺序错乱
+ * 投影 context chain、同步 LTM、落 workspace read-state。任何一步顺序错乱
  * 都会造成前端拿不到终答或下一轮上下文缺失，但它此前零测试覆盖。
  */
 public class ReactTurnCloseSupportTest {
@@ -91,11 +91,11 @@ public class ReactTurnCloseSupportTest {
     }
 
     @Test
-    public void persistsWorkingMemoryWhenExecutorPresent() {
+    public void persistsContextChainWhenExecutorPresent() {
         RecordingPrinter printer = new RecordingPrinter();
         AgentContext context = contextWith(printer);
         context.activateLedgerRun(88L, "req-close-1");
-        RecordingWorkingMemoryService memory = new RecordingWorkingMemoryService();
+        RecordingContextChainService memory = new RecordingContextChainService();
         ReactTurnCloseSupport support = supportWith(memory);
 
         StubExecutor executor = new StubExecutor();
@@ -109,10 +109,10 @@ public class ReactTurnCloseSupportTest {
     }
 
     @Test
-    public void skipsWorkingMemoryWhenExecutorAbsent() {
+    public void skipsContextChainWhenExecutorAbsent() {
         RecordingPrinter printer = new RecordingPrinter();
         AgentContext context = contextWith(printer);
-        RecordingWorkingMemoryService memory = new RecordingWorkingMemoryService();
+        RecordingContextChainService memory = new RecordingContextChainService();
         ReactTurnCloseSupport support = supportWith(memory);
 
         support.closeSuccessfulTurn(context, null, "答复", ExecutionLedgerConstants.ENTRY_AGENT_REACT);
@@ -137,24 +137,24 @@ public class ReactTurnCloseSupportTest {
     }
 
     @Test
-    public void finishesLedgerRunBeforePersistingWorkingMemory() {
-        // 顺序很重要：finishRun 先落 run 终态，working memory 再作为下一轮 prompt 投影。
+    public void finishesLedgerRunBeforePersistingContextChain() {
+        // 顺序很重要：finishRun 先落 run 终态，context chain 再作为下一轮 prompt 投影。
         // 反过来会让 delta 挂在尚未结束的 run 上，下一轮 hydrate 读到半轮上下文。
-        RecordingWorkingMemoryService memory = new RecordingWorkingMemoryService();
+        RecordingContextChainService memory = new RecordingContextChainService();
         RecordingPrinter printer = new RecordingPrinter();
         AgentContext context = contextWith(printer);
         context.activateLedgerRun(99L, "req-close-1");
         memory.observe(context);
         ReactTurnCloseSupport support = new ReactTurnCloseSupport();
         org.springframework.test.util.ReflectionTestUtils.setField(
-                support, "sessionWorkingMemoryService", memory);
+                support, "sessionContextChainService", memory);
 
         StubExecutor executor = new StubExecutor();
         executor.getMemory().addMessage(Message.userMessage("问题", null));
         support.closeSuccessfulTurn(context, executor, "答复", ExecutionLedgerConstants.ENTRY_AGENT_REACT);
 
         Assert.assertEquals(1, memory.turnClosedAtPersist.size());
-        Assert.assertTrue("persistWorkingMemory 必须发生在 finishRun 之后",
+        Assert.assertTrue("persistContextChain 必须发生在 finishRun 之后",
                 memory.turnClosedAtPersist.get(0));
     }
 
@@ -178,7 +178,7 @@ public class ReactTurnCloseSupportTest {
                 .registerLocalAgent("后台任务", "general-purpose", "scan");
         context.control().addConsumedBackgroundNotifications(Set.of(task.getId()));
 
-        RecordingWorkingMemoryService memory = new RecordingWorkingMemoryService();
+        RecordingContextChainService memory = new RecordingContextChainService();
         ReactTurnCloseSupport support = supportWith(memory);
         StubExecutor executor = new StubExecutor();
         executor.getMemory().addMessage(Message.userMessage("问题", null));
@@ -210,7 +210,7 @@ public class ReactTurnCloseSupportTest {
                         .build()))
                 .build();
         context.control().markInboxItemClaimed(9L);
-        RecordingWorkingMemoryService memory = new RecordingWorkingMemoryService();
+        RecordingContextChainService memory = new RecordingContextChainService();
         memory.persistResult = false;
         ReactTurnCloseSupport support = supportWith(memory);
 
@@ -219,7 +219,7 @@ public class ReactTurnCloseSupportTest {
 
         Mockito.verify(inbox).releaseClaimsForRetry(
                 "session-close-persist-failed", "req-close-persist-failed", Set.of(9L),
-                "WORKING_MEMORY_PERSIST_FAILED", "工作记忆落库失败，Inbox 消息未投递");
+                "CONTEXT_CHAIN_PERSIST_FAILED", "上下文链落库失败，Inbox 消息未投递");
         Mockito.verify(inbox, Mockito.never()).ackDelivered(
                 Mockito.anyString(), Mockito.anyCollection(), Mockito.anyString());
     }
@@ -297,10 +297,10 @@ public class ReactTurnCloseSupportTest {
 
     // ---------- fixtures ----------
 
-    private static ReactTurnCloseSupport supportWith(SessionWorkingMemoryService memory) {
+    private static ReactTurnCloseSupport supportWith(SessionContextChainService memory) {
         ReactTurnCloseSupport support = new ReactTurnCloseSupport();
         org.springframework.test.util.ReflectionTestUtils.setField(
-                support, "sessionWorkingMemoryService", memory);
+                support, "sessionContextChainService", memory);
         return support;
     }
 
@@ -360,7 +360,7 @@ public class ReactTurnCloseSupportTest {
         }
     }
 
-    private static final class RecordingWorkingMemoryService implements SessionWorkingMemoryService {
+    private static final class RecordingContextChainService implements SessionContextChainService {
         private final List<Object[]> persistedScopes = new ArrayList<>();
         private final List<Boolean> turnClosedAtPersist = new ArrayList<>();
         private boolean persistResult = true;
@@ -371,21 +371,24 @@ public class ReactTurnCloseSupportTest {
         }
 
         @Override
-        public List<Message> loadReadyMessages(String sessionId, String memoryScope, String currentRequestId) {
+        public List<Message> loadReadyMessages(String sessionId, String currentRequestId) {
             return List.of();
         }
 
         @Override
-        public boolean persistTurn(String sessionId, String memoryScope, String requestId, Long runId,
-                                   String entryAgent, List<Message> turnMessages) {
+        public boolean appendTurnMessages(String sessionId, String requestId, Long runId,
+                                          String entryAgent, List<Message> turnMessages) {
             persistedScopes.add(new Object[]{sessionId, requestId, runId, entryAgent});
             turnClosedAtPersist.add(observed != null && observed.isTurnClosed());
             return persistResult;
         }
 
         @Override
-        public void replaceReadyProjection(String sessionId, String memoryScope, String compactRequestId,
-                                           List<Message> compactedMessages) {
+        public String applyCompaction(String sessionId, String triggerRequestId, String compactRequestId,
+                                      List<Message> original, List<Message> result, String strategy,
+                                      int tokensBefore, int tokensAfter, int thresholdTokens,
+                                      String modelName, String errorMessage) {
+            return compactRequestId;
         }
     }
 }

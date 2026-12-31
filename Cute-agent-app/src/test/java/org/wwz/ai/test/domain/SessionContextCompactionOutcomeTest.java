@@ -6,15 +6,14 @@ import org.junit.Test;
 import org.springframework.beans.factory.ObjectProvider;
 import org.wwz.ai.domain.agent.memory.CompactionBudget;
 import org.wwz.ai.domain.agent.memory.CompactionPrompt;
-import org.wwz.ai.domain.agent.memory.SessionWorkingMemoryService;
-import org.wwz.ai.domain.agent.memory.WorkingMemoryCompactionEvent;
-import org.wwz.ai.domain.agent.memory.WorkingMemoryCompactor;
+import org.wwz.ai.domain.agent.memory.SessionContextChainService;
+import org.wwz.ai.domain.agent.memory.ContextCompactionEvent;
+import org.wwz.ai.domain.agent.memory.ContextCompactor;
 import org.wwz.ai.domain.agent.runtime.CuteRuntimeDependencies;
 import org.wwz.ai.domain.agent.runtime.dto.Message;
 import org.wwz.ai.domain.agent.runtime.llm.ContextTokenTracker;
 import org.wwz.ai.domain.agent.runtime.llm.PromptShape;
 import org.wwz.ai.domain.agent.runtime.llm.TokenCounter;
-import org.wwz.ai.infrastructure.dao.cute.IWorkingMemoryCompactionDao;
 import org.wwz.ai.infrastructure.cute.service.impl.SessionContextCompactionServiceImpl;
 
 import java.util.ArrayList;
@@ -65,7 +64,6 @@ public class SessionContextCompactionOutcomeTest {
         Assert.assertEquals(props.isMidRunEnabled(), defaults.isMidRunEnabled());
         Assert.assertEquals(props.isPersistProjection(), defaults.isPersistProjection());
         Assert.assertEquals(props.isAuditEnabled(), defaults.isAuditEnabled());
-        Assert.assertEquals(props.isAuditStoreMessages(), defaults.isAuditStoreMessages());
     }
 
     @Test
@@ -236,7 +234,7 @@ public class SessionContextCompactionOutcomeTest {
 
     @Test
     public void staticFallbackProducesCheckpoint() {
-        WorkingMemoryCompactor compactor = new WorkingMemoryCompactor();
+        ContextCompactor compactor = new ContextCompactor();
         String fallback = compactor.buildStaticFallbackSummary(
                 List.of(
                         Message.userMessage("old request", null),
@@ -252,7 +250,7 @@ public class SessionContextCompactionOutcomeTest {
 
     @Test
     public void applyIfNeededUsesFullLlmStrategy() {
-        AtomicReference<WorkingMemoryCompactionEvent> audited = new AtomicReference<>();
+        AtomicReference<ContextCompactionEvent> audited = new AtomicReference<>();
         List<Message> input = oversizedMessages();
         String handoff = CompactionPrompt.wrapSummaryForReinject("## Goal\ndone\n## Active State\nok", true);
         List<Message> compactResult = List.of(
@@ -261,23 +259,23 @@ public class SessionContextCompactionOutcomeTest {
                 Message.assistantMessage("reply", null)
         );
         RecordingService service = new RecordingService(audited, compactResult, null);
-        List<Message> out = service.applyIfNeeded("s1", "main", "req-1", input);
+        List<Message> out = service.applyIfNeeded("s1", "req-1", input);
         Assert.assertTrue(out.stream().anyMatch(m -> m.getContent() != null
                 && m.getContent().contains(CompactionPrompt.CONTEXT_COMPACTION_PREFIX)));
         Assert.assertEquals(SessionContextCompactionServiceImpl.STRATEGY_FULL_LLM, audited.get().getStrategy());
-        Assert.assertEquals(WorkingMemoryCompactionEvent.STATUS_SUCCESS, audited.get().getStatus().intValue());
+        Assert.assertEquals(ContextCompactionEvent.STATUS_COMPLETED, audited.get().getStatus());
     }
 
     @Test
     public void applyIfNeededUsesLocalFallbackOnTransientFailure() {
-        AtomicReference<WorkingMemoryCompactionEvent> audited = new AtomicReference<>();
+        AtomicReference<ContextCompactionEvent> audited = new AtomicReference<>();
         String handoff = CompactionPrompt.wrapSummaryForReinject("## Goal\nfallback", true);
         List<Message> smallFallback = List.of(
                 Message.userMessage(handoff, null),
                 Message.userMessage("latest", null));
         RecordingService service = new RecordingService(audited, null, new IllegalStateException("502 timeout"));
         service.fallbackResult = smallFallback;
-        List<Message> out = service.applyIfNeeded("s1", "main", "req-2", oversizedMessages());
+        List<Message> out = service.applyIfNeeded("s1", "req-2", oversizedMessages());
         Assert.assertTrue(out.stream().anyMatch(m -> m.getContent() != null
                 && m.getContent().contains(CompactionPrompt.CONTEXT_COMPACTION_PREFIX)));
         Assert.assertEquals(SessionContextCompactionServiceImpl.STRATEGY_LOCAL_FALLBACK, audited.get().getStrategy());
@@ -285,37 +283,37 @@ public class SessionContextCompactionOutcomeTest {
 
     @Test
     public void applyIfNeededAbortsUnchangedOnPermanentFailure() {
-        AtomicReference<WorkingMemoryCompactionEvent> audited = new AtomicReference<>();
+        AtomicReference<ContextCompactionEvent> audited = new AtomicReference<>();
         List<Message> input = oversizedMessages();
         Message marker = input.get(0);
         RecordingService service = new RecordingService(audited, null, new IllegalStateException("401 insufficient_quota"));
-        List<Message> out = service.applyIfNeeded("s1", "main", "req-3", input);
+        List<Message> out = service.applyIfNeeded("s1", "req-3", input);
         Assert.assertSame(marker, out.get(0));
         Assert.assertEquals(input.size(), out.size());
         Assert.assertFalse(out.get(0).getContent().contains("[memory"));
         Assert.assertEquals(SessionContextCompactionServiceImpl.STRATEGY_ABORT_UNCHANGED, audited.get().getStrategy());
-        Assert.assertEquals(WorkingMemoryCompactionEvent.STATUS_FAILED, audited.get().getStatus().intValue());
+        Assert.assertEquals(ContextCompactionEvent.STATUS_FAILED, audited.get().getStatus());
     }
 
     @Test
     public void applyIfNeededUsesDropOldestWhenCompactStillOverThreshold() {
-        AtomicReference<WorkingMemoryCompactionEvent> audited = new AtomicReference<>();
+        AtomicReference<ContextCompactionEvent> audited = new AtomicReference<>();
         List<Message> stillHuge = oversizedMessages();
         RecordingService service = new RecordingService(audited, stillHuge, null);
-        List<Message> out = service.applyIfNeeded("s1", "main", "req-4", oversizedMessages());
+        List<Message> out = service.applyIfNeeded("s1", "req-4", oversizedMessages());
         Assert.assertTrue(out.size() < stillHuge.size());
         Assert.assertEquals("full-llm+drop-oldest", audited.get().getStrategy());
     }
 
     @Test
     public void dropOldestAfterFullLlmKeepsHandoff() {
-        AtomicReference<WorkingMemoryCompactionEvent> audited = new AtomicReference<>();
+        AtomicReference<ContextCompactionEvent> audited = new AtomicReference<>();
         String handoff = CompactionPrompt.wrapSummaryForReinject("## Goal\nkeep-me\n## Active State\nok", true);
         List<Message> stillHuge = new ArrayList<>();
         stillHuge.add(Message.userMessage(handoff, null));
         stillHuge.addAll(oversizedMessages());
         RecordingService service = new RecordingService(audited, stillHuge, null);
-        List<Message> out = service.applyIfNeeded("s1", "main", "req-5", oversizedMessages());
+        List<Message> out = service.applyIfNeeded("s1", "req-5", oversizedMessages());
         Assert.assertTrue(out.stream().anyMatch(m -> m.getContent() != null
                 && m.getContent().contains(CompactionPrompt.CONTEXT_COMPACTION_PREFIX)));
         Assert.assertEquals("full-llm+drop-oldest", audited.get().getStrategy());
@@ -323,19 +321,19 @@ public class SessionContextCompactionOutcomeTest {
 
     @Test
     public void applyIfNeededUsesLocalFallbackWhenCircuitOpen() {
-        AtomicReference<WorkingMemoryCompactionEvent> audited = new AtomicReference<>();
+        AtomicReference<ContextCompactionEvent> audited = new AtomicReference<>();
         RecordingService service = new RecordingService(audited, null, new IllegalStateException("network blip"));
         String handoff = CompactionPrompt.wrapSummaryForReinject("## Goal\ncircuit", true);
         service.fallbackResult = List.of(Message.userMessage(handoff, null), Message.userMessage("latest", null));
         List<Message> input = oversizedMessages();
-        service.applyIfNeeded("s-circuit", "main", "r1", input);
-        service.applyIfNeeded("s-circuit", "main", "r2", input);
-        service.applyIfNeeded("s-circuit", "main", "r3", input);
+        service.applyIfNeeded("s-circuit", "r1", input);
+        service.applyIfNeeded("s-circuit", "r2", input);
+        service.applyIfNeeded("s-circuit", "r3", input);
         audited.set(null);
         service.failWith = null;
         service.compactResult = null;
         service.forceCircuit = true;
-        List<Message> out = service.applyIfNeeded("s-circuit", "main", "r4", input);
+        List<Message> out = service.applyIfNeeded("s-circuit", "r4", input);
         Assert.assertTrue(out.stream().anyMatch(m -> m.getContent() != null
                 && m.getContent().contains(CompactionPrompt.CONTEXT_COMPACTION_PREFIX)));
         Assert.assertEquals(SessionContextCompactionServiceImpl.STRATEGY_LOCAL_FALLBACK, audited.get().getStrategy());
@@ -343,7 +341,7 @@ public class SessionContextCompactionOutcomeTest {
 
     @Test
     public void firstStepCompactsWhenSystemPromptIsHugeAndHistoryIsSmall() {
-        AtomicReference<WorkingMemoryCompactionEvent> audited = new AtomicReference<>();
+        AtomicReference<ContextCompactionEvent> audited = new AtomicReference<>();
         String handoff = CompactionPrompt.wrapSummaryForReinject("## Goal\nhuge-system\n## Active State\nok", true);
         List<Message> compactResult = List.of(
                 Message.userMessage(handoff, null),
@@ -356,7 +354,7 @@ public class SessionContextCompactionOutcomeTest {
                 smallHistory,
                 null);
         List<Message> out = service.applyIfNeededMidRun(
-                "s-huge-sys", "main", "req-sys", smallHistory, null, shape, null);
+                "s-huge-sys", "req-sys", smallHistory, null, shape, null);
         Assert.assertTrue(out.stream().anyMatch(m -> m.getContent() != null
                 && m.getContent().contains(CompactionPrompt.CONTEXT_COMPACTION_PREFIX)));
         Assert.assertEquals(SessionContextCompactionServiceImpl.STRATEGY_FULL_LLM, audited.get().getStrategy());
@@ -364,7 +362,7 @@ public class SessionContextCompactionOutcomeTest {
 
     @Test
     public void midRunUsesProviderUsageSnapshotInsteadOfReestimatingHistory() {
-        AtomicReference<WorkingMemoryCompactionEvent> audited = new AtomicReference<>();
+        AtomicReference<ContextCompactionEvent> audited = new AtomicReference<>();
         RecordingService service = new RecordingService(audited, oversizedMessages(), null);
         List<Message> huge = oversizedMessages();
         TokenCounter counter = new TokenCounter();
@@ -376,204 +374,194 @@ public class SessionContextCompactionOutcomeTest {
                 .promptShapeFingerprint(counter.fingerprint(shape))
                 .build();
         List<Message> out = service.applyIfNeededMidRun(
-                "s-usage", "main", "req-usage", huge, null, shape, snapshot);
+                "s-usage", "req-usage", huge, null, shape, snapshot);
         Assert.assertEquals(huge.size(), out.size());
         Assert.assertNull(audited.get());
     }
 
     @Test
-    public void midRunTokenDecisionDoesNotQueryWorkingMemory() {
-        SessionWorkingMemoryService workingMemory = mock(SessionWorkingMemoryService.class);
-        AtomicInteger daoWrites = new AtomicInteger();
-        IWorkingMemoryCompactionDao dao = event -> {
-            daoWrites.incrementAndGet();
-            return 1;
-        };
+    public void midRunTokenDecisionDoesNotQueryContextChain() {
+        SessionContextChainService contextChain = mock(SessionContextChainService.class);
         SessionContextCompactionServiceImpl service = new SessionContextCompactionServiceImpl(
                 RecordingService.nullProvider(),
-                workingMemory,
-                dao,
+                contextChain,
                 CompactionBudget.defaults().toBuilder()
                         .microEnabled(false)
                         .keepMinTokens(20)
                         .keepMinTextMessages(1)
                         .keepMaxTokens(200)
-                        .auditStoreMessages(false)
                         .build(),
                 null);
         List<Message> small = List.of(Message.userMessage("hi", null));
         PromptShape shape = PromptShape.text(null, small);
-        service.applyIfNeededMidRun("s-mem", "main", "req-mem", small, null, shape, null);
-        verify(workingMemory, never()).loadReadyMessages(anyString(), anyString(), anyString());
-        verify(workingMemory, never()).replaceReadyProjection(anyString(), anyString(), anyString(), any());
-        Assert.assertEquals(0, daoWrites.get());
+        service.applyIfNeededMidRun("s-mem", "req-mem", small, null, shape, null);
+        verify(contextChain, never()).loadReadyMessages(anyString(), anyString());
+        verify(contextChain, never()).applyCompaction(anyString(), anyString(), anyString(), any(), any(), anyString(), org.mockito.ArgumentMatchers.anyInt(), org.mockito.ArgumentMatchers.anyInt(), org.mockito.ArgumentMatchers.anyInt(), any(), any());
     }
 
     @Test
     public void unchangedMessagesAreNotPersistedWhenRequestTokensIncludeLargeSystemPrompt() {
-        SessionWorkingMemoryService workingMemory = mock(SessionWorkingMemoryService.class);
-        AtomicReference<WorkingMemoryCompactionEvent> audited = new AtomicReference<>();
+        SessionContextChainService contextChain = mock(SessionContextChainService.class);
+        AtomicReference<ContextCompactionEvent> audited = new AtomicReference<>();
         List<Message> messages = List.of(Message.userMessage("short request", null));
         RecordingService service = new RecordingService(
-                audited, messages, null, workingMemory, true, false, 5);
+                audited, messages, null, contextChain, true, false, 5);
         PromptShape shape = PromptShape.functionCall(
                 Message.systemMessage("S".repeat(8_000), null), messages, null);
         int requestTokens = ContextTokenTracker.estimateCurrent(null, shape, new TokenCounter())
                 .getEstimatedTokens();
-        Assert.assertTrue(requestTokens > new WorkingMemoryCompactor().estimateTokens(messages));
+        Assert.assertTrue(requestTokens > new ContextCompactor().estimateTokens(messages));
 
-        service.applyIfNeededMidRun("s-unchanged", "main", "req-unchanged", messages,
+        service.applyIfNeededMidRun("s-unchanged", "req-unchanged", messages,
                 null, shape, null);
 
-        verify(workingMemory, never()).replaceReadyProjection(anyString(), anyString(), anyString(), any());
+        verify(contextChain, never()).applyCompaction(anyString(), anyString(), anyString(), any(), any(), anyString(), org.mockito.ArgumentMatchers.anyInt(), org.mockito.ArgumentMatchers.anyInt(), org.mockito.ArgumentMatchers.anyInt(), any(), any());
     }
 
     @Test
     public void microcompactPersistsWhenItClearsToolContentWithoutReducingMessageCount() {
-        SessionWorkingMemoryService workingMemory = mock(SessionWorkingMemoryService.class);
-        AtomicReference<WorkingMemoryCompactionEvent> audited = new AtomicReference<>();
+        SessionContextChainService contextChain = mock(SessionContextChainService.class);
+        AtomicReference<ContextCompactionEvent> audited = new AtomicReference<>();
         List<Message> messages = List.of(
                 Message.toolMessage("legacy-output ".repeat(900), "call-old", null),
                 Message.toolMessage("recent result", "call-recent", null));
         RecordingService service = new RecordingService(
-                audited, null, null, workingMemory, true, true, 1);
+                audited, null, null, contextChain, true, true, 1);
         List<Message> expected = List.of(
                 Message.toolMessage(CompactionBudget.CLEARED_TOOL_RESULT, "call-old", null),
                 messages.get(1));
-        WorkingMemoryCompactor compactor = new WorkingMemoryCompactor();
+        ContextCompactor compactor = new ContextCompactor();
         Assert.assertTrue(compactor.estimateTokens(expected) < compactor.estimateTokens(messages));
 
-        List<Message> out = service.applyIfNeeded("s-micro-persist", "main", "req-micro", messages);
+        List<Message> out = service.applyIfNeeded("s-micro-persist", "req-micro", messages);
 
         Assert.assertEquals(messages.size(), out.size());
-        verify(workingMemory, times(1)).replaceReadyProjection(
-                eq("s-micro-persist"), eq("main"), anyString(), eq(expected));
+        verify(contextChain, times(1)).applyCompaction(
+                eq("s-micro-persist"), eq("req-micro"), anyString(), eq(messages), eq(expected),
+                eq("micro-only"), org.mockito.ArgumentMatchers.anyInt(),
+                org.mockito.ArgumentMatchers.anyInt(), org.mockito.ArgumentMatchers.anyInt(),
+                any(), any());
     }
 
     @Test
     public void fullCompactionPersistsWhenItShortensTheMessageList() {
-        SessionWorkingMemoryService workingMemory = mock(SessionWorkingMemoryService.class);
-        AtomicReference<WorkingMemoryCompactionEvent> audited = new AtomicReference<>();
+        SessionContextChainService contextChain = mock(SessionContextChainService.class);
+        AtomicReference<ContextCompactionEvent> audited = new AtomicReference<>();
         List<Message> compactResult = List.of(
                 Message.userMessage("compacted checkpoint", null),
                 Message.assistantMessage("latest reply", null));
         RecordingService service = new RecordingService(
-                audited, compactResult, null, workingMemory, true, false, 5);
+                audited, compactResult, null, contextChain, true, false, 5);
 
-        service.applyIfNeeded("s-full-persist", "main", "req-full", oversizedMessages());
+        service.applyIfNeeded("s-full-persist", "req-full", oversizedMessages());
 
-        verify(workingMemory, times(1)).replaceReadyProjection(
-                eq("s-full-persist"), eq("main"), anyString(), eq(compactResult));
+        verify(contextChain, times(1)).applyCompaction(
+                eq("s-full-persist"), eq("req-full"), anyString(), any(), eq(compactResult),
+                anyString(), org.mockito.ArgumentMatchers.anyInt(),
+                org.mockito.ArgumentMatchers.anyInt(), org.mockito.ArgumentMatchers.anyInt(),
+                any(), any());
     }
 
     @Test
-    public void oversizedAuditPayloadRemainsValidJson() {
-        AtomicReference<WorkingMemoryCompactionEvent> audited = new AtomicReference<>();
+    public void checkpointStoresSummaryWithoutBodyCopy() {
+        AtomicReference<ContextCompactionEvent> audited = new AtomicReference<>();
         String handoff = CompactionPrompt.wrapSummaryForReinject(
-                """
-                        ## Goal
-                        keep the audit valid
-                        ## Constraints & Preferences
-                        do not store a broken JSON prefix
-                        ## Active State
-                        verify the persisted event
-                        """,
+                "## Goal
+keep the checkpoint
+## Active State
+verify the persisted event",
                 false);
         RecordingService service = new RecordingService(
                 audited,
                 List.of(Message.userMessage(handoff, null)),
                 null,
                 null,
+                true,
                 false,
-                false,
-                5,
-                true);
+                5);
 
-        service.applyIfNeeded("s-audit", "main", "req-audit", hugeAuditMessages());
+        service.applyIfNeeded("s-audit", "req-audit", hugeAuditMessages());
 
-        WorkingMemoryCompactionEvent event = audited.get();
+        ContextCompactionEvent event = audited.get();
         Assert.assertNotNull(event);
-        Assert.assertNotNull(event.getBeforeMessagesJson());
-        Assert.assertTrue(
-                event.getBeforeMessagesJson().length()
-                        <= WorkingMemoryCompactionEvent.MAX_PAYLOAD_CHARS);
-        com.alibaba.fastjson.JSONObject marker =
-                JSON.parseObject(event.getBeforeMessagesJson());
-        Assert.assertTrue(marker.getBooleanValue("truncated"));
-        Assert.assertEquals("audit_payload_limit", marker.getString("reason"));
-        Assert.assertTrue(marker.getString("sha256").startsWith("sha256:"));
+        Assert.assertEquals(handoff, event.getSummaryText());
+        Assert.assertEquals("req-audit", event.getTriggerRequestId());
+        Assert.assertTrue(event.getTokensBefore() > event.getTokensAfter());
     }
 
     @Test
     public void compactNowForcesBelowThreshold() {
-        AtomicReference<WorkingMemoryCompactionEvent> audited = new AtomicReference<>();
-        SessionWorkingMemoryService workingMemory = mock(SessionWorkingMemoryService.class);
+        AtomicReference<ContextCompactionEvent> audited = new AtomicReference<>();
+        SessionContextChainService contextChain = mock(SessionContextChainService.class);
         List<Message> input = new ArrayList<>();
         for (int i = 0; i < 6; i++) {
             input.add(Message.userMessage("u" + i + " " + "x".repeat(120), null));
             input.add(Message.assistantMessage("a" + i + " " + "y".repeat(120), null));
         }
         // 阈值 1000（window 2000 * 50%），本链远低于阈值，自动路径不会压
-        Assert.assertTrue(new WorkingMemoryCompactor().estimateTokens(input) < 1000);
+        Assert.assertTrue(new ContextCompactor().estimateTokens(input) < 1000);
         List<Message> compactResult = List.of(
                 Message.userMessage(CompactionPrompt.wrapSummaryForReinject(
                         "## Goal\nmanual\n## Active State\nok", true), null),
                 Message.userMessage("latest", null));
         RecordingService service = new RecordingService(
-                audited, compactResult, null, workingMemory, true, false, 5);
-        org.mockito.Mockito.when(workingMemory.loadReadyMessages(
-                eq("s-manual"), eq("main"), eq("manual-req"))).thenReturn(input);
+                audited, compactResult, null, contextChain, true, false, 5);
+        org.mockito.Mockito.when(contextChain.loadReadyMessages(
+                eq("s-manual"), eq("manual-req"))).thenReturn(input);
 
-        var outcome = service.compactNow("s-manual", "main", "manual-req");
+        var outcome = service.compactNow("s-manual", "manual-req");
 
         Assert.assertTrue(outcome.compacted());
         Assert.assertEquals(SessionContextCompactionServiceImpl.STRATEGY_FULL_LLM, outcome.strategy());
         Assert.assertTrue(outcome.beforeTokens() > outcome.afterTokens());
         Assert.assertEquals("manual", outcome.reason());
-        verify(workingMemory, times(1)).replaceReadyProjection(
-                eq("s-manual"), eq("main"), anyString(), eq(compactResult));
+        verify(contextChain, times(1)).applyCompaction(
+                eq("s-manual"), eq("manual-req"), anyString(), any(), eq(compactResult),
+                anyString(), org.mockito.ArgumentMatchers.anyInt(),
+                org.mockito.ArgumentMatchers.anyInt(), org.mockito.ArgumentMatchers.anyInt(),
+                any(), any());
         Assert.assertEquals("manual-req", audited.get().getTriggerRequestId());
     }
 
     @Test
     public void compactNowAbortsUnchangedOnPermanentFailure() {
-        AtomicReference<WorkingMemoryCompactionEvent> audited = new AtomicReference<>();
-        SessionWorkingMemoryService workingMemory = mock(SessionWorkingMemoryService.class);
-        org.mockito.Mockito.when(workingMemory.loadReadyMessages(anyString(), anyString(), anyString()))
+        AtomicReference<ContextCompactionEvent> audited = new AtomicReference<>();
+        SessionContextChainService contextChain = mock(SessionContextChainService.class);
+        org.mockito.Mockito.when(contextChain.loadReadyMessages(anyString(), anyString()))
                 .thenReturn(oversizedMessages());
         RecordingService service = new RecordingService(
                 audited, null, new IllegalStateException("401 insufficient_quota"),
-                workingMemory, true, false, 5);
+                contextChain, true, false, 5);
 
-        var outcome = service.compactNow("s-manual-abort", "main", "manual-req");
+        var outcome = service.compactNow("s-manual-abort", "manual-req");
 
         Assert.assertFalse(outcome.compacted());
         Assert.assertEquals(SessionContextCompactionServiceImpl.STRATEGY_ABORT_UNCHANGED, outcome.strategy());
         Assert.assertEquals(outcome.beforeTokens(), outcome.afterTokens());
         Assert.assertTrue(outcome.reason().contains("insufficient_quota"));
-        verify(workingMemory, never()).replaceReadyProjection(anyString(), anyString(), anyString(), any());
+        verify(contextChain, never()).applyCompaction(anyString(), anyString(), anyString(), any(), any(), anyString(), org.mockito.ArgumentMatchers.anyInt(), org.mockito.ArgumentMatchers.anyInt(), org.mockito.ArgumentMatchers.anyInt(), any(), any());
     }
 
     @Test
     public void compactNowUsesLocalFallbackWhenCircuitOpen() {
-        AtomicReference<WorkingMemoryCompactionEvent> audited = new AtomicReference<>();
-        SessionWorkingMemoryService workingMemory = mock(SessionWorkingMemoryService.class);
+        AtomicReference<ContextCompactionEvent> audited = new AtomicReference<>();
+        SessionContextChainService contextChain = mock(SessionContextChainService.class);
         List<Message> input = oversizedMessages();
-        org.mockito.Mockito.when(workingMemory.loadReadyMessages(anyString(), anyString(), anyString()))
+        org.mockito.Mockito.when(contextChain.loadReadyMessages(anyString(), anyString()))
                 .thenReturn(input);
         RecordingService service = new RecordingService(
                 audited, null, new IllegalStateException("network blip"),
-                workingMemory, true, false, 5);
+                contextChain, true, false, 5);
         service.fallbackResult = List.of(
                 Message.userMessage(CompactionPrompt.wrapSummaryForReinject(
                         "## Goal\ncircuit\n## Active State\nok", true), null),
                 Message.userMessage("latest", null));
-        service.applyIfNeeded("s-manual-circuit", "main", "r1", input);
-        service.applyIfNeeded("s-manual-circuit", "main", "r2", input);
-        service.applyIfNeeded("s-manual-circuit", "main", "r3", input);
+        service.applyIfNeeded("s-manual-circuit", "r1", input);
+        service.applyIfNeeded("s-manual-circuit", "r2", input);
+        service.applyIfNeeded("s-manual-circuit", "r3", input);
         service.forceCircuit = true;
 
-        var outcome = service.compactNow("s-manual-circuit", "main", "manual-req");
+        var outcome = service.compactNow("s-manual-circuit", "manual-req");
 
         Assert.assertTrue(outcome.compacted());
         Assert.assertEquals(SessionContextCompactionServiceImpl.STRATEGY_LOCAL_FALLBACK, outcome.strategy());
@@ -581,23 +569,23 @@ public class SessionContextCompactionOutcomeTest {
 
     @Test
     public void compactNowNoOpsWhenNothingToSummarize() {
-        AtomicReference<WorkingMemoryCompactionEvent> audited = new AtomicReference<>();
-        SessionWorkingMemoryService workingMemory = mock(SessionWorkingMemoryService.class);
-        org.mockito.Mockito.when(workingMemory.loadReadyMessages(anyString(), anyString(), anyString()))
+        AtomicReference<ContextCompactionEvent> audited = new AtomicReference<>();
+        SessionContextChainService contextChain = mock(SessionContextChainService.class);
+        org.mockito.Mockito.when(contextChain.loadReadyMessages(anyString(), anyString()))
                 .thenReturn(List.of(
                         Message.userMessage("hi", null),
                         Message.assistantMessage("hello", null)));
         // fullCompact 若被调用会抛永久失败；无操作必须在调模型前收口
         RecordingService service = new RecordingService(
                 audited, null, new IllegalStateException("401 insufficient_quota"),
-                workingMemory, true, false, 5);
+                contextChain, true, false, 5);
 
-        var outcome = service.compactNow("s-manual-empty", "main", "manual-req");
+        var outcome = service.compactNow("s-manual-empty", "manual-req");
 
         Assert.assertFalse(outcome.compacted());
         Assert.assertEquals("nothing-to-compact", outcome.reason());
         Assert.assertNull(audited.get());
-        verify(workingMemory, never()).replaceReadyProjection(anyString(), anyString(), anyString(), any());
+        verify(contextChain, never()).applyCompaction(anyString(), anyString(), anyString(), any(), any(), anyString(), org.mockito.ArgumentMatchers.anyInt(), org.mockito.ArgumentMatchers.anyInt(), org.mockito.ArgumentMatchers.anyInt(), any(), any());
     }
 
     private static List<Message> oversizedMessages() {
@@ -621,48 +609,28 @@ public class SessionContextCompactionOutcomeTest {
     }
 
     private static final class RecordingService extends SessionContextCompactionServiceImpl {
-        private final AtomicReference<WorkingMemoryCompactionEvent> audited;
+        private final AtomicReference<ContextCompactionEvent> audited;
         private List<Message> compactResult;
         private List<Message> fallbackResult;
         private Exception failWith;
         private boolean forceCircuit;
         private final boolean microEnabled;
         private final int microKeepRecentToolResults;
-        private final boolean auditStoreMessages;
 
-        private RecordingService(AtomicReference<WorkingMemoryCompactionEvent> audited,
+        private RecordingService(AtomicReference<ContextCompactionEvent> audited,
                                  List<Message> compactResult,
                                  Exception failWith) {
-            this(audited, compactResult, failWith, null, false, false, 5);
+            this(audited, compactResult, failWith, null, true, false, 5);
         }
 
-        private RecordingService(AtomicReference<WorkingMemoryCompactionEvent> audited,
+        private RecordingService(AtomicReference<ContextCompactionEvent> audited,
                                  List<Message> compactResult,
                                  Exception failWith,
-                                 SessionWorkingMemoryService workingMemory,
+                                 SessionContextChainService contextChain,
                                  boolean persistProjection,
                                  boolean microEnabled,
                                  int microKeepRecentToolResults) {
-            this(
-                    audited,
-                    compactResult,
-                    failWith,
-                    workingMemory,
-                    persistProjection,
-                    microEnabled,
-                    microKeepRecentToolResults,
-                    false);
-        }
-
-        private RecordingService(AtomicReference<WorkingMemoryCompactionEvent> audited,
-                                 List<Message> compactResult,
-                                 Exception failWith,
-                                 SessionWorkingMemoryService workingMemory,
-                                 boolean persistProjection,
-                                 boolean microEnabled,
-                                 int microKeepRecentToolResults,
-                                 boolean auditStoreMessages) {
-            super(nullProvider(), workingMemory, recordingDao(audited),
+            super(nullProvider(), recordingChain(contextChain, audited),
                     CompactionBudget.defaults().toBuilder()
                             .microEnabled(microEnabled)
                             .keepMinTokens(20)
@@ -670,7 +638,6 @@ public class SessionContextCompactionOutcomeTest {
                             .keepMaxTokens(200)
                             .microKeepRecentToolResults(microKeepRecentToolResults)
                             .persistProjection(persistProjection)
-                            .auditStoreMessages(auditStoreMessages)
                             .build(),
                     null);
             this.audited = audited;
@@ -678,7 +645,6 @@ public class SessionContextCompactionOutcomeTest {
             this.failWith = failWith;
             this.microEnabled = microEnabled;
             this.microKeepRecentToolResults = microKeepRecentToolResults;
-            this.auditStoreMessages = auditStoreMessages;
         }
 
         @Override
@@ -753,12 +719,74 @@ public class SessionContextCompactionOutcomeTest {
             };
         }
 
-        private static IWorkingMemoryCompactionDao recordingDao(AtomicReference<WorkingMemoryCompactionEvent> audited) {
-            return new IWorkingMemoryCompactionDao() {
+        private static SessionContextChainService recordingChain(
+                SessionContextChainService delegate,
+                AtomicReference<ContextCompactionEvent> audited) {
+            return new SessionContextChainService() {
                 @Override
-                public int insertEvent(WorkingMemoryCompactionEvent event) {
-                    audited.set(event);
-                    return 1;
+                public List<Message> loadReadyMessages(String sessionId, String currentRequestId) {
+                    return delegate == null ? List.of()
+                            : delegate.loadReadyMessages(sessionId, currentRequestId);
+                }
+
+                @Override
+                public boolean appendTurnMessages(String sessionId, String requestId, Long runId,
+                                                  String entryAgent, List<Message> messages) {
+                    return delegate == null || delegate.appendTurnMessages(
+                            sessionId, requestId, runId, entryAgent, messages);
+                }
+
+                @Override
+                public String applyCompaction(String sessionId, String triggerRequestId,
+                                              String compactRequestId, List<Message> original,
+                                              List<Message> result, String strategy,
+                                              int tokensBefore, int tokensAfter, int thresholdTokens,
+                                              String modelName, String errorMessage) {
+                    String summary = null;
+                    for (Message message : result) {
+                        if (message != null && message.getContent() != null
+                                && message.getContent().contains(
+                                        CompactionPrompt.CONTEXT_COMPACTION_PREFIX)) {
+                            summary = message.getContent();
+                            break;
+                        }
+                    }
+                    audited.set(ContextCompactionEvent.builder()
+                            .sessionId(sessionId)
+                            .triggerRequestId(triggerRequestId)
+                            .compactRequestId(compactRequestId)
+                            .strategy(strategy)
+                            .status(ContextCompactionEvent.STATUS_COMPLETED)
+                            .summaryText(summary)
+                            .tokensBefore(tokensBefore)
+                            .tokensAfter(tokensAfter)
+                            .thresholdTokens(thresholdTokens)
+                            .errorMessage(errorMessage)
+                            .build());
+                    return delegate == null ? compactRequestId
+                            : delegate.applyCompaction(sessionId, triggerRequestId, compactRequestId,
+                                    original, result, strategy, tokensBefore, tokensAfter,
+                                    thresholdTokens, modelName, errorMessage);
+                }
+
+                @Override
+                public void recordCompactionFailure(String sessionId, String triggerRequestId,
+                                                    String strategy, int tokensBefore,
+                                                    int thresholdTokens, String errorMessage) {
+                    audited.set(ContextCompactionEvent.builder()
+                            .sessionId(sessionId)
+                            .triggerRequestId(triggerRequestId)
+                            .strategy(strategy)
+                            .status(ContextCompactionEvent.STATUS_FAILED)
+                            .tokensBefore(tokensBefore)
+                            .tokensAfter(tokensBefore)
+                            .thresholdTokens(thresholdTokens)
+                            .errorMessage(errorMessage)
+                            .build());
+                    if (delegate != null) {
+                        delegate.recordCompactionFailure(sessionId, triggerRequestId, strategy,
+                                tokensBefore, thresholdTokens, errorMessage);
+                    }
                 }
             };
         }

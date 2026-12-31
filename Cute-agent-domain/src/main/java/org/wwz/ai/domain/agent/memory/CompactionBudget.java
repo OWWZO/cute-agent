@@ -51,17 +51,13 @@ public class CompactionBudget {
     @Builder.Default
     boolean midRunEnabled = true;
 
-    /** 压缩结果是否回写 working memory 投影；false 只产出审计事件。 */
+    /** 压缩结果是否回写 context chain 投影；false 只产出审计事件。 */
     @Builder.Default
     boolean persistProjection = true;
 
-    /** 是否写 ai_agent_working_memory_compaction 审计表。 */
+    /** 是否写 agent_compactions 检查点（失败审计行）。 */
     @Builder.Default
     boolean auditEnabled = true;
-
-    /** 审计事件是否携带压缩前后的完整消息 JSON。 */
-    @Builder.Default
-    boolean auditStoreMessages = true;
 
     public int threshold() {
         int window = Math.max(contextWindow, 0);
@@ -101,7 +97,6 @@ public class CompactionBudget {
                 .midRunEnabled(true)
                 .persistProjection(true)
                 .auditEnabled(true)
-                .auditStoreMessages(true)
                 .build();
     }
 }

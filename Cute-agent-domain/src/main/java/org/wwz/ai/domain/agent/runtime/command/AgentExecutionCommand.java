@@ -53,7 +53,7 @@ public class AgentExecutionCommand {
      * 隔离评测任务的工作区根目录。为空时沿用会话解析出的默认工作区。
      */
     private String workspaceRoot;
-    private List<org.wwz.ai.domain.agent.runtime.dto.Message> workingMemoryMessages;
+    private List<org.wwz.ai.domain.agent.runtime.dto.Message> contextMessages;
     /**
      * 是否流式输出。{@code null} 与 {@code false} 等价（消费方一律用 {@code Boolean.TRUE.equals} 判定），
      * 这里不设默认值以免与上游「未传」语义混淆。

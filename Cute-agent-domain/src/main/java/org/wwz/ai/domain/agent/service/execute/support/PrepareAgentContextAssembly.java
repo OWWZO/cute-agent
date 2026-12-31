@@ -151,7 +151,7 @@ public class PrepareAgentContextAssembly {
                 .cwd(resolveSessionCwd(request.getSessionId()))
                 .supportsImage(resolveSupportsImage(request.getModel()))
                 .basePrompt(request.getBasePrompt())
-                .workingMemoryMessages(request.getWorkingMemoryMessages())
+                .contextMessages(request.getContextMessages())
                 .agentType(request.getAgentType())
                 .isStream(Objects.nonNull(request.getIsStream()) ? request.getIsStream() : false)
                 .executionRecorder(agentExecutionRecorder)
@@ -165,7 +165,7 @@ public class PrepareAgentContextAssembly {
         boolean resumedApprovedPlan = restoreResumePlanMode(agentContext, request);
         LtmRuntimeBootstrap.bootstrap(agentContext, request);
 
-        // 运行账本记录本轮执行事实；working memory 只在本轮结束后作为下一轮 prompt 投影，
+        // 运行账本记录本轮执行事实；context chain 只在本轮结束后作为下一轮 prompt 投影，
         // 因此这里初始化 run 但不把历史消息重新写入旧 message/transcript 主账本。
         // 先初始化 run，再装配工具，保证后续工具调用从一开始就能关联到同一个 ledger run。
         ExecutionLedgerRunSupport.initializeRun(

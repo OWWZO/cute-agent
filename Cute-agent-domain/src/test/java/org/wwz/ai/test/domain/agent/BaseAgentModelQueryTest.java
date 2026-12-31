@@ -35,12 +35,12 @@ public class BaseAgentModelQueryTest {
     }
 
     @Test
-    public void keepsExpandedWorkingMemoryOrderWithoutLegacyFileContextMessage() {
+    public void keepsExpandedContextChainOrderWithoutLegacyFileContextMessage() {
         Message previous = Message.userMessage("上一轮问题", null);
         AgentContext context = AgentContext.builder()
                 .requestId("req-model-query-history")
                 .sessionId("session-model-query-history")
-                .workingMemoryMessages(List.of(previous))
+                .contextMessages(List.of(previous))
                 .query("继续看 [File #2]")
                 .modelQuery("继续看 [asset:2 kind=file name=\"a.pdf\""
                         + " path=\"attachments/b/a.pdf\" mime=\"application/pdf\" size=10]")

@@ -33,4 +33,17 @@ public class ConversationSessionBootstrapRespVO {
     /** 会话当前 Todo 快照；与实时 session_tasks 使用同一结构。 */
     private SessionTasksRespVO sessionTasks;
 
+    /** 上下文恢复投影（spec 034 第 2 批）：装配 seq 与生效压缩检查点。 */
+    private ContextResumeRespVO contextResume;
+
+    @Data
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class ContextResumeRespVO {
+        private Long currentContextSeq;
+        private String activeCompactionId;
+        private Long lastEventSeq;
+    }
+
 }

@@ -6,7 +6,7 @@ import org.wwz.ai.domain.agent.ledger.entity.DialogueRun;
 import org.wwz.ai.domain.agent.ledger.entity.LlmInvocation;
 import org.wwz.ai.domain.agent.ledger.entity.LlmUsageSummary;
 import org.wwz.ai.domain.agent.ledger.entity.ToolInvocation;
-import org.wwz.ai.domain.agent.memory.WorkingMemoryCompactionEvent;
+import org.wwz.ai.domain.agent.memory.ContextCompactionEvent;
 import org.wwz.ai.domain.agent.memory.ltm.LtmForkExecutionEvent;
 import org.wwz.ai.domain.agent.ledger.model.ConversationSessionCursor;
 import org.wwz.ai.domain.agent.ledger.model.DialogueRunView;
@@ -14,7 +14,7 @@ import org.wwz.ai.domain.agent.ledger.model.DialogueSessionView;
 import org.wwz.ai.domain.agent.ledger.model.RunCursor;
 import org.wwz.ai.domain.agent.ledger.model.ToolInvocationView;
 import org.wwz.ai.domain.agent.ledger.model.SubagentDispatchView;
-import org.wwz.ai.domain.agent.ledger.model.WorkingMemoryConversationRow;
+import org.wwz.ai.domain.agent.ledger.model.ContextConversationRow;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -227,7 +227,7 @@ public interface IExecutionLedgerReadRepository {
      * <p>契约：{@code triggerRequestIds} 为 {@code null} 或空时返回空列表，绝不返回
      * {@code null}；调用方一次最多传入 {@link #MAX_BATCH_RUN_IDS} 个 id。</p>
      */
-    List<WorkingMemoryCompactionEvent> queryCompactionEventsByTriggerRequestIds(
+    List<ContextCompactionEvent> queryCompactionEventsByTriggerRequestIds(
             List<String> triggerRequestIds);
 
     /**
@@ -238,16 +238,16 @@ public interface IExecutionLedgerReadRepository {
             List<String> triggerRequestIds);
 
     /**
-     * 读取一个会话的可见工作记忆消息。
+     * 读取一个会话的可见上下文链消息。
      * <p>按 turn_seq、seq_no、消息 id 升序返回；不读取 base64 图片。</p>
      */
-    List<WorkingMemoryConversationRow> queryConversationBySessionId(String sessionId);
+    List<ContextConversationRow> queryConversationBySessionId(String sessionId);
 
     /**
-     * 批量读取多个会话的可见工作记忆消息。
+     * 批量读取多个会话的可见上下文链消息。
      * <p>契约同 {@link #queryLlmInvocationsByRunIds(List)}。</p>
      */
-    List<WorkingMemoryConversationRow> queryConversationBySessionIds(
+    List<ContextConversationRow> queryConversationBySessionIds(
             List<String> sessionIds);
 
     /**

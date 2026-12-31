@@ -8,7 +8,7 @@ import org.wwz.ai.domain.agent.ledger.model.ContextEventView;
 import org.wwz.ai.domain.agent.ledger.model.DialogueRunFinishRecord;
 import org.wwz.ai.domain.agent.ledger.model.ExecutionLedgerConstants;
 import org.wwz.ai.domain.agent.ledger.model.ExecutionRunDetail;
-import org.wwz.ai.domain.agent.memory.WorkingMemoryCompactionEvent;
+import org.wwz.ai.domain.agent.memory.ContextCompactionEvent;
 import org.wwz.ai.domain.agent.runtime.agent.AgentContext;
 
 import java.time.LocalDateTime;
@@ -38,41 +38,33 @@ public class ContextEventTraceTest {
                 .build());
 
         LocalDateTime successfulAt = LocalDateTime.of(2026, 11, 8, 10, 0);
-        WorkingMemoryCompactionEvent successful = WorkingMemoryCompactionEvent.builder()
-                .id(1L)
+        ContextCompactionEvent successful = ContextCompactionEvent.builder()
+                .compactionId("1")
                 .sessionId(sessionId)
                 .triggerRequestId(requestId)
                 .compactRequestId("compact-1")
                 .strategy("full-llm")
-                .status(WorkingMemoryCompactionEvent.STATUS_SUCCESS)
-                .beforeTokens(1200)
-                .afterTokens(300)
-                .beforeMessageCount(12)
-                .afterMessageCount(3)
+                .status(ContextCompactionEvent.STATUS_COMPLETED)
+                .tokensBefore(1200)
+                .tokensAfter(300)
                 .thresholdTokens(1000)
                 .summaryText("secret summary that must not enter trace")
-                .beforeMessagesJson("[{\"content\":\"secret history\"}]")
-                .afterMessagesJson("[{\"content\":\"secret summary\"}]")
                 .createTime(successfulAt)
-                .deleted(0)
                 .build();
-        WorkingMemoryCompactionEvent failed = WorkingMemoryCompactionEvent.builder()
-                .id(2L)
+        ContextCompactionEvent failed = ContextCompactionEvent.builder()
+                .compactionId("2")
                 .sessionId(sessionId)
                 .triggerRequestId(requestId)
                 .strategy("abort-unchanged")
-                .status(WorkingMemoryCompactionEvent.STATUS_FAILED)
-                .beforeTokens(900)
-                .afterTokens(900)
-                .beforeMessageCount(9)
-                .afterMessageCount(9)
+                .status(ContextCompactionEvent.STATUS_FAILED)
+                .tokensBefore(900)
+                .tokensAfter(900)
                 .thresholdTokens(800)
                 .errorMessage("provider timeout with secret details")
                 .createTime(successfulAt.plusSeconds(1))
-                .deleted(0)
                 .build();
-        ctx.store.compactionEvents.put(successful.getId(), successful);
-        ctx.store.compactionEvents.put(failed.getId(), failed);
+        ctx.store.compactionEvents.put(successful.getCompactionId(), successful);
+        ctx.store.compactionEvents.put(failed.getCompactionId(), failed);
 
         ExecutionRunDetail detail = ctx.queryService.queryRunDetail(requestId);
         List<ContextEventView> events = detail.getContextEvents();
@@ -85,8 +77,8 @@ public class ContextEventTraceTest {
         Assert.assertEquals("full-llm", success.getStrategy());
         Assert.assertEquals(Integer.valueOf(1200), success.getBeforeTokens());
         Assert.assertEquals(Integer.valueOf(300), success.getAfterTokens());
-        Assert.assertEquals(Integer.valueOf(12), success.getBeforeMessageCount());
-        Assert.assertEquals(Integer.valueOf(3), success.getAfterMessageCount());
+        Assert.assertNull(success.getBeforeMessageCount());
+        Assert.assertNull(success.getAfterMessageCount());
         Assert.assertEquals(Integer.valueOf(1000), success.getThresholdTokens());
         Assert.assertNull(success.getErrorCode());
         Assert.assertNull(success.getStartedAt());

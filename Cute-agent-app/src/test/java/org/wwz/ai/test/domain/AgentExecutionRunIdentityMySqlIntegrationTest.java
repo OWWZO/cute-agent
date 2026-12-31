@@ -31,9 +31,9 @@ import org.wwz.ai.infrastructure.dao.cute.IDialogueRunLedgerDao;
 import org.wwz.ai.infrastructure.dao.cute.IDialogueSessionLedgerDao;
 import org.wwz.ai.infrastructure.dao.cute.ILlmInvocationLedgerDao;
 import org.wwz.ai.infrastructure.dao.cute.IToolInvocationLedgerDao;
-import org.wwz.ai.infrastructure.dao.cute.IWorkingMemoryCompactionReadDao;
+import org.wwz.ai.infrastructure.dao.cute.IContextCompactionReadDao;
 import org.wwz.ai.infrastructure.dao.cute.ILtmForkExecutionReadDao;
-import org.wwz.ai.infrastructure.dao.cute.IWorkingMemoryConversationReadDao;
+import org.wwz.ai.infrastructure.dao.cute.IContextConversationReadDao;
 
 import javax.sql.DataSource;
 import java.sql.Connection;
@@ -95,9 +95,9 @@ public class AgentExecutionRunIdentityMySqlIntegrationTest {
                         new ExecutionLedgerWriteRepository(runDao, sessionDao, llmDao, toolDao, artifactDao);
                 IExecutionLedgerReadRepository readRepository = new ExecutionLedgerReadRepository(
                         runDao, sessionDao, llmDao, toolDao, artifactDao,
-                        Mockito.mock(IWorkingMemoryCompactionReadDao.class),
+                        Mockito.mock(IContextCompactionReadDao.class),
                         Mockito.mock(ILtmForkExecutionReadDao.class),
-                        Mockito.mock(IWorkingMemoryConversationReadDao.class));
+                        Mockito.mock(IContextConversationReadDao.class));
                 AgentExecutionRecorderImpl recorder = new AgentExecutionRecorderImpl(
                         readRepository, writeRepository, Mockito.mock(ToolOutputWriter.class));
 

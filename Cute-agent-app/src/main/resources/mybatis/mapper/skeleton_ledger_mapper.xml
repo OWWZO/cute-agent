@@ -61,15 +61,9 @@
         ON DUPLICATE KEY UPDATE agent_id = agent_id
     </insert>
 
-    <select id="lockCurrentContextSeq" resultType="java.lang.Long">
-        SELECT current_context_seq FROM agent_runtime_state WHERE agent_id = #{agentId} FOR UPDATE
-    </select>
-
-    <update id="advanceRuntimeState">
+    <update id="advanceEventWatermark">
         UPDATE agent_runtime_state SET
-            current_context_seq = GREATEST(current_context_seq, #{currentContextSeq}),
             last_event_seq = GREATEST(last_event_seq, #{lastEventSeq}),
-            latest_user_message_id = COALESCE(#{latestUserMessageId}, latest_user_message_id),
             updated_at = NOW(3)
         WHERE agent_id = #{agentId}
     </update>
@@ -78,17 +72,6 @@
         INSERT INTO runtime_requests (request_id, owner_user_id, root_request_id, session_id, agent_id, request_origin, created_at)
         VALUES (#{requestId}, #{ownerUserId}, #{requestId}, #{sessionId}, #{agentId}, #{requestOrigin}, NOW(3))
         ON DUPLICATE KEY UPDATE request_id = request_id
-    </insert>
-
-    <insert id="insertMessage">
-        INSERT INTO runtime_messages (
-            message_id, owner_user_id, session_id, agent_id, request_id, run_id,
-            role, message_kind, body_text, is_final, visibility, created_at
-        ) VALUES (
-            #{messageId}, #{ownerUserId}, #{sessionId}, #{agentId}, #{requestId}, #{runId},
-            #{role}, #{messageKind}, #{bodyText}, #{isFinal}, 'visible', NOW(3)
-        )
-        ON DUPLICATE KEY UPDATE message_id = message_id
     </insert>
 
     <insert id="insertEvent">
@@ -105,18 +88,6 @@
     <select id="queryLastInsertId" resultType="long">
         SELECT LAST_INSERT_ID()
     </select>
-
-    <insert id="insertContextItem">
-        INSERT INTO agent_context_items (
-            context_item_id, owner_user_id, session_id, agent_id, seq, item_kind,
-            request_id, run_id, event_seq, message_id, tool_call_id, role, tool_name, success,
-            visibility, token_estimate, created_at
-        ) VALUES (
-            #{contextItemId}, #{ownerUserId}, #{sessionId}, #{agentId}, #{seq}, #{itemKind},
-            #{requestId}, #{runId}, #{eventSeq}, #{messageId}, #{toolCallId}, #{role}, #{toolName}, #{success},
-            'visible', 0, NOW(3)
-        )
-    </insert>
 
     <insert id="insertOutbox">
         INSERT INTO runtime_outbox (outbox_id, owner_user_id, event_seq, projection_kind, state, attempt_count, created_at)

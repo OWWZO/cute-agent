@@ -55,17 +55,17 @@ public class Message {
      */
     private RoleType role;
 
-    /** 工作记忆历史的来源锚点，不参与模型语义。 */
+    /** 上下文链历史的来源锚点，不参与模型语义。 */
     private String originMessageKey;
 
     /**
-     * 仅模型可见：随工作记忆持久化、参与下一轮 hydrate，但不进入用户可见 transcript，
+     * 仅模型可见：随上下文链持久化、参与下一轮 hydrate，但不进入用户可见 transcript，
      * 也不被 LTM / session_search 采集。后台任务完成通知、附件清单等使用。
      */
     private Boolean modelOnly;
 
     /**
-     * 仅模型可见消息的分类；为空时按后台任务通知处理，兼容历史 working_memory 行。
+     * 仅模型可见消息的分类；为空时按后台任务通知处理，兼容历史 context_chain 行。
      */
     private String modelOnlyKind;
 

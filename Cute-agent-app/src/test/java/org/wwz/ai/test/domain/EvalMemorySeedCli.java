@@ -9,18 +9,13 @@ import org.springframework.context.ConfigurableApplicationContext;
 import org.wwz.ai.Application;
 import org.wwz.ai.domain.agent.ledger.model.DialogueSessionUpsertRecord;
 import org.wwz.ai.domain.agent.ledger.model.ExecutionLedgerConstants;
-import org.wwz.ai.domain.agent.memory.WorkingMemoryMessage;
-import org.wwz.ai.domain.agent.memory.WorkingMemoryProjector;
-import org.wwz.ai.domain.agent.memory.WorkingMemoryScopes;
-import org.wwz.ai.domain.agent.memory.WorkingMemoryTurn;
+import org.wwz.ai.domain.agent.memory.SessionContextChainService;
 import org.wwz.ai.domain.agent.memory.ltm.CuratedMemoryScope;
 import org.wwz.ai.domain.agent.memory.ltm.CuratedMemoryStore;
 import org.wwz.ai.domain.agent.memory.ltm.LtmOwner;
 import org.wwz.ai.domain.agent.runtime.dto.Message;
 import org.wwz.ai.domain.agent.runtime.enums.RoleType;
 import org.wwz.ai.infrastructure.dao.cute.IDialogueSessionLedgerDao;
-import org.wwz.ai.infrastructure.dao.cute.IWorkingMemoryMessageDao;
-import org.wwz.ai.infrastructure.dao.cute.IWorkingMemoryTurnDao;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -37,10 +32,10 @@ import java.util.Locale;
 import java.util.Set;
 
 /**
- * Eval-only seed entry point for cross-session working memory.
+ * Eval-only seed entry point for cross-session context chain.
  *
  * <p>The CLI stays in the test source tree and only writes the evaluation database.
- * It uses the same session, turn, message and curated-memory tables as production,
+ * It uses the same session, context-chain and curated-memory tables as production,
  * but accepts an explicit historical timestamp so LongMemEval sessions retain
  * their official dates.</p>
  */
@@ -52,7 +47,6 @@ public final class EvalMemorySeedCli {
             DateTimeFormatter.ofPattern("yyyy/MM/dd HH:mm");
     private static final DateTimeFormatter SPACE_DATE =
             DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
-    private static final WorkingMemoryProjector PROJECTOR = new WorkingMemoryProjector();
 
     private EvalMemorySeedCli() {
     }
@@ -83,10 +77,8 @@ public final class EvalMemorySeedCli {
         String namespace = request.getString("namespace");
         IDialogueSessionLedgerDao sessionDao =
                 context.getBean(IDialogueSessionLedgerDao.class);
-        IWorkingMemoryTurnDao turnDao =
-                context.getBean(IWorkingMemoryTurnDao.class);
-        IWorkingMemoryMessageDao messageDao =
-                context.getBean(IWorkingMemoryMessageDao.class);
+        SessionContextChainService contextChain =
+                context.getBean(SessionContextChainService.class);
 
         JSONArray sessions = request.getJSONArray("sessions");
         JSONObject result = new JSONObject();
@@ -120,46 +112,14 @@ public final class EvalMemorySeedCli {
                     .collaborationMode("normal")
                     .build());
 
-            if (turnDao.selectByRequestId(requestId) != null) {
+            if (!contextChain.loadReadyMessages(sessionId, requestId).isEmpty()) {
                 skippedSessions.add(sessionId);
                 continue;
             }
-            List<WorkingMemoryMessage> rows = PROJECTOR.project(
-                    messages,
-                    sessionId,
-                    WorkingMemoryScopes.MAIN,
-                    requestId,
-                    null);
-            int tokenEstimate = rows.stream()
-                    .mapToInt(row -> estimateTokens(row.getContent()))
-                    .sum();
-            WorkingMemoryTurn turn = WorkingMemoryTurn.builder()
-                    .sessionId(sessionId)
-                    .memoryScope(WorkingMemoryScopes.MAIN)
-                    .requestId(requestId)
-                    .turnSeq(1)
-                    .entryAgent("eval-seed")
-                    .status(WorkingMemoryTurn.STATUS_READY)
-                    .schemaVersion(1)
-                    .messageCount(rows.size())
-                    .tokenEstimate(tokenEstimate)
-                    .startedAt(timestamp)
-                    .finishedAt(timestamp)
-                    .deleted(0)
-                    .build();
-            turnDao.insertTurn(turn);
-            if (turn.getId() == null) {
-                throw new IllegalStateException("seed turn id was not generated: " + sessionId);
+            if (!contextChain.appendTurnMessages(sessionId, requestId, null, "eval-seed", messages)) {
+                throw new IllegalStateException("seed append failed: " + sessionId);
             }
-            for (WorkingMemoryMessage row : rows) {
-                row.setTurnId(turn.getId());
-                row.setMemoryScope(WorkingMemoryScopes.MAIN);
-                row.setTokenEstimate(estimateTokens(row.getContent()));
-            }
-            if (!rows.isEmpty()) {
-                messageDao.batchInsertMessages(rows);
-                messageCount += rows.size();
-            }
+            messageCount += messages.size();
             seededSessions.add(sessionId);
         }
 
@@ -304,12 +264,6 @@ public final class EvalMemorySeedCli {
         return inserted;
     }
 
-    private static int estimateTokens(String content) {
-        if (content == null || content.isBlank()) {
-            return 0;
-        }
-        return Math.max(1, (content.length() + 3) / 4);
-    }
 
     private static String required(JSONObject row, String key) {
         String value = row == null ? null : row.getString(key);

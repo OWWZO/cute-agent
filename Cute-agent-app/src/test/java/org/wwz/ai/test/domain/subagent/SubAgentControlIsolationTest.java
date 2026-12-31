@@ -215,7 +215,6 @@ public class SubAgentControlIsolationTest {
                 .disabledMcpIds(java.util.Set.of("mcp-1"))
                 .skipMemory(Boolean.TRUE)
                 .ltmSideEffectsDisabled(Boolean.TRUE)
-                .memoryScope("sub:agent-1")
                 .build();
 
         AgentContext fork = parent.forkForParallelTask("并发子任务");
@@ -226,7 +225,6 @@ public class SubAgentControlIsolationTest {
         Assert.assertEquals("skipMemory 必须继承", parent.getSkipMemory(), fork.getSkipMemory());
         Assert.assertEquals("LTM 副作用开关必须继承",
                 parent.getLtmSideEffectsDisabled(), fork.getLtmSideEffectsDisabled());
-        Assert.assertEquals("记忆作用域必须继承", parent.getMemoryScope(), fork.getMemoryScope());
     }
 
     @Test

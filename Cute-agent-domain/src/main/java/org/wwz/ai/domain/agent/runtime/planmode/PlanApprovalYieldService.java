@@ -9,7 +9,7 @@ import org.wwz.ai.domain.agent.ledger.ExecutionLedgerRunSupport;
 import org.wwz.ai.domain.agent.ledger.model.ExecutionLedgerConstants;
 import org.wwz.ai.domain.agent.ledger.model.ToolInvocationFinishRecord;
 import org.wwz.ai.domain.agent.runtime.llm.content.ModelContent;
-import org.wwz.ai.domain.agent.memory.SessionWorkingMemoryService;
+import org.wwz.ai.domain.agent.memory.SessionContextChainService;
 import org.wwz.ai.domain.agent.runtime.yield.PendingYieldToolCalls;
 import org.wwz.ai.domain.agent.runtime.command.AgentExecutionCommand;
 import org.wwz.ai.domain.agent.runtime.agent.AgentContext;
@@ -21,7 +21,7 @@ import java.time.LocalDateTime;
 import java.util.UUID;
 
 /**
- * ExitPlanMode 让步收口：事务内写 approval + working_memory + WAITING_INPUT，提交后再发卡片。
+ * ExitPlanMode 让步收口：事务内写 approval + context_chain + WAITING_INPUT，提交后再发卡片。
  */
 @Slf4j
 @Service
@@ -31,7 +31,7 @@ public class PlanApprovalYieldService {
     private static final long DEFAULT_TIMEOUT_MINUTES = 30L;
 
     private final IPlanApprovalRepository planApprovalRepository;
-    private final SessionWorkingMemoryService sessionWorkingMemoryService;
+    private final SessionContextChainService sessionContextChainService;
     private final AfterCommitCardSender afterCommitCardSender;
 
     @Transactional(rollbackFor = Exception.class)
@@ -79,12 +79,12 @@ public class PlanApprovalYieldService {
 
         planApprovalRepository.insert(record);
         if (executor != null) {
-            sessionWorkingMemoryService.persistTurn(
+            sessionContextChainService.persistTurn(
                     agentContext.getSessionId(),
                     agentContext.getRequestId(),
                     runId,
                     entryAgent,
-                    executor.exportWorkingMemoryDelta()
+                    executor.exportContextDelta()
             );
         }
         if (toolInvocationId != null && agentContext.getExecutionRecorder() != null) {

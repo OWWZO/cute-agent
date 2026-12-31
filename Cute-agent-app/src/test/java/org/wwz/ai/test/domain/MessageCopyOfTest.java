@@ -3,7 +3,7 @@ package org.wwz.ai.test.domain;
 import org.junit.Assert;
 import org.junit.Test;
 import org.wwz.ai.domain.agent.memory.CompactionPrompt;
-import org.wwz.ai.domain.agent.memory.WorkingMemoryCompactor;
+import org.wwz.ai.domain.agent.memory.ContextCompactor;
 import org.wwz.ai.domain.agent.runtime.dto.Message;
 import org.wwz.ai.domain.agent.runtime.dto.tool.ToolCall;
 import org.wwz.ai.domain.agent.runtime.enums.RoleType;
@@ -15,7 +15,7 @@ import java.util.List;
 
 public class MessageCopyOfTest {
 
-    private final WorkingMemoryCompactor compactor = new WorkingMemoryCompactor();
+    private final ContextCompactor compactor = new ContextCompactor();
 
     @Test
     public void copyOfPreservesEveryMessageField() {

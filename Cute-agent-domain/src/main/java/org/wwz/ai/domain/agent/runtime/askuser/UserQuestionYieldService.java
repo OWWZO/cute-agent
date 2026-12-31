@@ -9,7 +9,7 @@ import org.wwz.ai.domain.agent.ledger.ExecutionLedgerRunSupport;
 import org.wwz.ai.domain.agent.ledger.model.ExecutionLedgerConstants;
 import org.wwz.ai.domain.agent.ledger.model.ToolInvocationFinishRecord;
 import org.wwz.ai.domain.agent.runtime.llm.content.ModelContent;
-import org.wwz.ai.domain.agent.memory.SessionWorkingMemoryService;
+import org.wwz.ai.domain.agent.memory.SessionContextChainService;
 import org.wwz.ai.domain.agent.runtime.yield.PendingYieldToolCalls;
 import org.wwz.ai.domain.agent.runtime.command.AgentExecutionCommand;
 import org.wwz.ai.domain.agent.runtime.agent.AgentContext;
@@ -20,7 +20,7 @@ import java.time.LocalDateTime;
 import java.util.UUID;
 
 /**
- * AskUserQuestion 让步收口：事务内写 question + working_memory + WAITING_INPUT，提交后再发卡片。
+ * AskUserQuestion 让步收口：事务内写 question + context_chain + WAITING_INPUT，提交后再发卡片。
  * <p>注意：{@link ExecutionLedgerRunSupport#finishRun} 会先打内存终态（{@code markTurnClosed}）
  * 再写账本，而本方法处于 {@code @Transactional} 内；若后续发生回滚，内存上下文已关闭而库内 run
  * 仍是开放态。当前依赖「本方法内不再抛出异常」这一前提，新增可失败的写入时须先评估该不一致。</p>
@@ -33,7 +33,7 @@ public class UserQuestionYieldService {
     private static final long DEFAULT_TIMEOUT_MINUTES = 30L;
 
     private final IUserQuestionRepository userQuestionRepository;
-    private final SessionWorkingMemoryService sessionWorkingMemoryService;
+    private final SessionContextChainService sessionContextChainService;
     private final org.wwz.ai.domain.agent.runtime.yieldcard.AfterCommitCardSender afterCommitCardSender;
 
     @Transactional(rollbackFor = Exception.class)
@@ -89,13 +89,13 @@ public class UserQuestionYieldService {
             // 并发提交同一 session 时，另一条问询已占用待回答位；此时不能发卡片，直接终止本轮。
             throw new IllegalStateException("会话已有待回答的问题: " + agentContext.getSessionId());
         }
-        if (sessionWorkingMemoryService != null && executor != null) {
-            sessionWorkingMemoryService.persistTurn(
+        if (sessionContextChainService != null && executor != null) {
+            sessionContextChainService.persistTurn(
                     agentContext.getSessionId(),
                     agentContext.getRequestId(),
                     runId,
                     entryAgent,
-                    executor.exportWorkingMemoryDelta()
+                    executor.exportContextDelta()
             );
         }
         if (toolInvocationId != null && agentContext.getExecutionRecorder() != null) {

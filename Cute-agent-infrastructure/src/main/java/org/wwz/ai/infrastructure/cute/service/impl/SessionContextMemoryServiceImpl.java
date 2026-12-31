@@ -51,7 +51,7 @@ public class SessionContextMemoryServiceImpl implements SessionContextMemoryServ
     }
 
     @Override
-    public List<Message> hydrateWorkingMessages(String sessionId, String currentRequestId) {
+    public List<Message> hydrateContextMessages(String sessionId, String currentRequestId) {
         if (StringUtils.isBlank(sessionId)) {
             return List.of();
         }

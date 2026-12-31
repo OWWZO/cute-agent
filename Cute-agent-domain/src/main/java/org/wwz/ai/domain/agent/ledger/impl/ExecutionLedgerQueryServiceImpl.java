@@ -33,7 +33,7 @@ import org.wwz.ai.domain.agent.ledger.model.SessionTitleSource;
 import org.wwz.ai.domain.agent.ledger.model.ToolInvocationView;
 import org.wwz.ai.domain.agent.ledger.model.SubagentDirectoryCursor;
 import org.wwz.ai.domain.agent.ledger.model.SubagentDispatchView;
-import org.wwz.ai.domain.agent.ledger.model.WorkingMemoryConversationRow;
+import org.wwz.ai.domain.agent.ledger.model.ContextConversationRow;
 import org.wwz.ai.domain.agent.ledger.model.tooloutput.ToolOutputNames;
 import org.wwz.ai.domain.agent.ledger.model.tooloutput.ToolStructuredOutput;
 import org.wwz.ai.domain.agent.ledger.ExecutionLedgerQueryService;
@@ -42,7 +42,7 @@ import org.wwz.ai.domain.agent.ledger.tooloutput.ToolOutputReader;
 import org.wwz.ai.domain.agent.runtime.llm.ContextUsagePayload;
 import org.wwz.ai.domain.agent.runtime.llm.LLMSettings;
 import org.wwz.ai.domain.agent.runtime.llm.LlmModelCatalog;
-import org.wwz.ai.domain.agent.memory.WorkingMemoryCompactionEvent;
+import org.wwz.ai.domain.agent.memory.ContextCompactionEvent;
 import org.wwz.ai.domain.agent.memory.ltm.LtmForkExecutionEvent;
 
 import java.nio.charset.StandardCharsets;
@@ -107,7 +107,7 @@ public class ExecutionLedgerQueryServiceImpl implements ExecutionLedgerQueryServ
         List<LlmInvocation> llmInvocations = executionLedgerReadRepository.queryLlmInvocationsByRunId(run.getId());
         List<ToolInvocation> toolInvocations = executionLedgerReadRepository.queryToolInvocationsByRunId(run.getId());
         List<ArtifactRecord> artifacts = executionLedgerReadRepository.queryArtifactsByRunIdWithSubagentFold(run.getId());
-        List<WorkingMemoryCompactionEvent> compactionEvents =
+        List<ContextCompactionEvent> compactionEvents =
                 executionLedgerReadRepository.queryCompactionEventsByTriggerRequestIds(
                         StringUtils.isBlank(run.getRequestId())
                                 ? List.of()
@@ -1242,12 +1242,12 @@ public class ExecutionLedgerQueryServiceImpl implements ExecutionLedgerQueryServ
     }
 
     private List<ContextEventView> toContextEventViews(
-            List<WorkingMemoryCompactionEvent> events) {
+            List<ContextCompactionEvent> events) {
         if (events == null) {
             return List.of();
         }
         List<ContextEventView> views = new ArrayList<>(events.size());
-        for (WorkingMemoryCompactionEvent event : events) {
+        for (ContextCompactionEvent event : events) {
             if (event != null) {
                 views.add(toContextEventView(event));
             }
@@ -1255,22 +1255,22 @@ public class ExecutionLedgerQueryServiceImpl implements ExecutionLedgerQueryServ
         return views;
     }
 
-    private ContextEventView toContextEventView(WorkingMemoryCompactionEvent event) {
+    private ContextEventView toContextEventView(ContextCompactionEvent event) {
         String status = compactionStatus(event.getStatus());
         return ContextEventView.builder()
-                .eventId(event.getId() == null
+                .eventId(event.getCompactionId() == null
                         ? "compaction:unknown"
-                        : "compaction:" + event.getId())
+                        : "compaction:" + event.getCompactionId())
                 .type("compaction")
                 .sessionId(event.getSessionId())
                 .triggerRequestId(event.getTriggerRequestId())
                 .compactRequestId(event.getCompactRequestId())
                 .status(status)
                 .strategy(event.getStrategy())
-                .beforeTokens(event.getBeforeTokens())
-                .afterTokens(event.getAfterTokens())
-                .beforeMessageCount(event.getBeforeMessageCount())
-                .afterMessageCount(event.getAfterMessageCount())
+                .beforeTokens(event.getTokensBefore())
+                .afterTokens(event.getTokensAfter())
+                .beforeMessageCount(null)
+                .afterMessageCount(null)
                 .thresholdTokens(event.getThresholdTokens())
                 .summaryHash(hashText(event.getSummaryText()))
                 .errorCode("failed".equals(status)
@@ -1282,13 +1282,13 @@ public class ExecutionLedgerQueryServiceImpl implements ExecutionLedgerQueryServ
                 .build();
     }
 
-    private String compactionStatus(Integer status) {
+    private String compactionStatus(String status) {
         if (status == null) {
             return "unknown";
         }
         return switch (status) {
-            case WorkingMemoryCompactionEvent.STATUS_SUCCESS -> "success";
-            case WorkingMemoryCompactionEvent.STATUS_FAILED -> "failed";
+            case ContextCompactionEvent.STATUS_COMPLETED -> "success";
+            case ContextCompactionEvent.STATUS_FAILED -> "failed";
             default -> "unknown";
         };
     }
@@ -1455,13 +1455,13 @@ public class ExecutionLedgerQueryServiceImpl implements ExecutionLedgerQueryServ
             return ConversationData.unavailable();
         }
         try {
-            List<WorkingMemoryConversationRow> rows =
+            List<ContextConversationRow> rows =
                     executionLedgerReadRepository.queryConversationBySessionId(sessionId);
             return rows == null
                     ? ConversationData.unavailable()
-                    : new ConversationData("working_memory", toConversationViews(rows));
+                    : new ConversationData("context_chain", toConversationViews(rows));
         } catch (RuntimeException e) {
-            log.warn("load working-memory conversation failed sessionId={}: {}",
+            log.warn("load context-chain conversation failed sessionId={}: {}",
                     sessionId, e.toString());
             return ConversationData.unavailable();
         }
@@ -1472,30 +1472,30 @@ public class ExecutionLedgerQueryServiceImpl implements ExecutionLedgerQueryServ
             return Map.of();
         }
         try {
-            List<WorkingMemoryConversationRow> rows =
+            List<ContextConversationRow> rows =
                     executionLedgerReadRepository.queryConversationBySessionIds(sessionIds);
             if (rows == null) {
                 return unavailableConversations(sessionIds);
             }
-            Map<String, List<WorkingMemoryConversationRow>> rowsBySessionId =
+            Map<String, List<ContextConversationRow>> rowsBySessionId =
                     rows.stream()
                             .filter(row -> row != null && row.getSessionId() != null)
                             .collect(Collectors.groupingBy(
-                                    WorkingMemoryConversationRow::getSessionId,
+                                    ContextConversationRow::getSessionId,
                                     LinkedHashMap::new,
                                     Collectors.toCollection(ArrayList::new)
                             ));
             Map<String, ConversationData> conversations = new LinkedHashMap<>();
             for (String sessionId : sessionIds) {
                 conversations.put(sessionId, new ConversationData(
-                        "working_memory",
+                        "context_chain",
                         toConversationViews(rowsBySessionId.getOrDefault(
                                 sessionId, List.of()))
                 ));
             }
             return conversations;
         } catch (RuntimeException e) {
-            log.warn("load working-memory conversations failed sessionCount={}: {}",
+            log.warn("load context-chain conversations failed sessionCount={}: {}",
                     sessionIds.size(), e.toString());
             return unavailableConversations(sessionIds);
         }
@@ -1509,28 +1509,38 @@ public class ExecutionLedgerQueryServiceImpl implements ExecutionLedgerQueryServ
         return conversations;
     }
 
+    private static Long parseLongOrNull(String value) {
+        if (value == null) {
+            return null;
+        }
+        try {
+            return Long.valueOf(value);
+        } catch (NumberFormatException e) {
+            return null;
+        }
+    }
+
     private List<ConversationMessageView> toConversationViews(
-            List<WorkingMemoryConversationRow> rows) {
+            List<ContextConversationRow> rows) {
         if (rows == null) {
             return List.of();
         }
         List<ConversationMessageView> views = new ArrayList<>(rows.size());
-        for (WorkingMemoryConversationRow row : rows) {
+        for (ContextConversationRow row : rows) {
             if (row == null) {
                 continue;
             }
+            applyVariant(row);
             views.add(ConversationMessageView.builder()
                     .messageId(row.getMessageId() == null
                             ? "unknown"
                             : String.valueOf(row.getMessageId()))
                     .conversationId(row.getSessionId())
-                    .turnId(row.getTurnId() == null
-                            ? null
-                            : String.valueOf(row.getTurnId()))
-                    .turnIndex(row.getTurnSeq())
+                    .turnId(null)
+                    .turnIndex(null)
                     .requestId(row.getRequestId())
-                    .runId(row.getRunId())
-                    .seqNo(row.getSeqNo())
+                    .runId(parseLongOrNull(row.getRunId()))
+                    .seqNo(row.getSeq() == null ? null : row.getSeq().intValue())
                     .role(row.getRole())
                     .actor(row.getRole())
                     .content(StringUtils.defaultString(row.getContent()))
@@ -1543,6 +1553,37 @@ public class ExecutionLedgerQueryServiceImpl implements ExecutionLedgerQueryServ
                     .build());
         }
         return views;
+    }
+
+    /** variant_json 里的原始 kind/visibility/tool 字段覆盖 runtime 口径。 */
+    private static void applyVariant(ContextConversationRow row) {
+        if (row.getVariantJson() == null || row.getVariantJson().isBlank()) {
+            return;
+        }
+        try {
+            com.alibaba.fastjson.JSONObject variant =
+                    com.alibaba.fastjson.JSON.parseObject(row.getVariantJson());
+            if (variant == null) {
+                return;
+            }
+            if (variant.getString("toolCallId") != null) {
+                row.setToolCallId(variant.getString("toolCallId"));
+            }
+            if (variant.getString("toolCallsJson") != null) {
+                row.setToolCallsJson(variant.getString("toolCallsJson"));
+            }
+            if (variant.getString("messageKind") != null) {
+                row.setMessageKind(variant.getString("messageKind"));
+            }
+            if (variant.getString("visibility") != null) {
+                row.setVisibility(variant.getString("visibility"));
+            }
+            if (variant.containsKey("microContent")) {
+                row.setContent(variant.getString("microContent"));
+            }
+        } catch (Exception ignored) {
+            // variant 解析失败时保留 runtime 口径，不阻断回放。
+        }
     }
 
     private record ConversationData(String source, List<ConversationMessageView> messages) {

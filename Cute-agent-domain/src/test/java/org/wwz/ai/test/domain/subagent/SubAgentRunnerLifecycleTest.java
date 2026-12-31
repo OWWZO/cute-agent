@@ -10,7 +10,7 @@ import org.wwz.ai.domain.agent.cute.config.CuteConfig;
 import org.wwz.ai.domain.agent.ledger.AgentExecutionRecorder;
 import org.wwz.ai.domain.agent.ledger.model.DialogueRunFinishRecord;
 import org.wwz.ai.domain.agent.ledger.model.ExecutionLedgerConstants;
-import org.wwz.ai.domain.agent.memory.SessionWorkingMemoryService;
+import org.wwz.ai.domain.agent.memory.SessionContextChainService;
 import org.wwz.ai.domain.agent.runtime.CuteLlmDependencies;
 import org.wwz.ai.domain.agent.runtime.CuteRuntimeDependencies;
 import org.wwz.ai.domain.agent.runtime.agent.AgentContext;
@@ -49,7 +49,7 @@ public class SubAgentRunnerLifecycleTest {
         when(recorder.createRun(any())).thenReturn(7L);
         AgentContext parent = parentContext(recorder, null);
         SubAgentRunner runner = new SubAgentRunner(new SubAgentRegistry());
-        runner.setSessionWorkingMemoryService(mock(SessionWorkingMemoryService.class));
+        runner.setSessionContextChainService(mock(SessionContextChainService.class));
         SessionAgentMailboxHub.markActive(PARENT_SESSION, AGENT_ID, true);
         try {
             SubAgentResult result = runner.run(parent, "desc", "prompt",
@@ -115,7 +115,7 @@ public class SubAgentRunnerLifecycleTest {
                 new RecordingStreamPort(childPrinter)
         );
         SubAgentRunner runner = new SubAgentRunner(new SubAgentRegistry());
-        runner.setSessionWorkingMemoryService(mock(SessionWorkingMemoryService.class));
+        runner.setSessionContextChainService(mock(SessionContextChainService.class));
 
         SubAgentResult result = runner.run(
                 parent,

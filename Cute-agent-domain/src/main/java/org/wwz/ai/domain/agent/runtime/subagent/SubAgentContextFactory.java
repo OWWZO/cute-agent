@@ -138,15 +138,15 @@ public final class SubAgentContextFactory {
                 // 同上：skill 已加载标记也按 Agent 隔离，不能继承主 Agent。
                 .loadedSkillViewKeys(new ConcurrentHashMap<>())
                 // 日期每次现算，不继承父的陈旧值：子会话可能隔天才被用户从会话树点进来续聊，
-                // 沿用 spawn 那天的日期会写进 working memory 并一直错下去。
+                // 沿用 spawn 那天的日期会写进 context chain 并一直错下去。
                 .dateInfo(DateUtil.CurrentDateInfo())
                 // 子 Agent 统一走流式 LLM（askTool stream=true），兼容仅支持 stream 的网关；
                 // 过程文仍由 SubAgentPrinter 折叠，不刷主时间线。
                 .isStream(Boolean.TRUE)
                 .streamMessageType(null)
                 .basePrompt(null)
-                .workingMemoryMessages(null)
-                // 子代理不参与长期记忆；仅保留独立 working_memory 投影用于 resume。
+                .contextMessages(null)
+                // 子代理不参与长期记忆；仅保留独立 context_chain 投影用于 resume。
                 .skipMemory(Boolean.TRUE)
                 .ltmOwner(null)
                 .ltmMemoryContext(null)

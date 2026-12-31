@@ -16,17 +16,17 @@ import org.wwz.ai.domain.agent.ledger.model.DialogueSessionView;
 import org.wwz.ai.domain.agent.ledger.model.RunCursor;
 import org.wwz.ai.domain.agent.ledger.model.ToolInvocationView;
 import org.wwz.ai.domain.agent.ledger.model.SubagentDispatchView;
-import org.wwz.ai.domain.agent.ledger.model.WorkingMemoryConversationRow;
-import org.wwz.ai.domain.agent.memory.WorkingMemoryCompactionEvent;
+import org.wwz.ai.domain.agent.ledger.model.ContextConversationRow;
+import org.wwz.ai.domain.agent.memory.ContextCompactionEvent;
 import org.wwz.ai.domain.agent.memory.ltm.LtmForkExecutionEvent;
 import org.wwz.ai.infrastructure.dao.cute.IArtifactLedgerDao;
 import org.wwz.ai.infrastructure.dao.cute.IDialogueRunLedgerDao;
 import org.wwz.ai.infrastructure.dao.cute.IDialogueSessionLedgerDao;
 import org.wwz.ai.infrastructure.dao.cute.ILlmInvocationLedgerDao;
 import org.wwz.ai.infrastructure.dao.cute.IToolInvocationLedgerDao;
-import org.wwz.ai.infrastructure.dao.cute.IWorkingMemoryCompactionReadDao;
+import org.wwz.ai.infrastructure.dao.cute.IContextCompactionReadDao;
 import org.wwz.ai.infrastructure.dao.cute.ILtmForkExecutionReadDao;
-import org.wwz.ai.infrastructure.dao.cute.IWorkingMemoryConversationReadDao;
+import org.wwz.ai.infrastructure.dao.cute.IContextConversationReadDao;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -49,9 +49,9 @@ public class ExecutionLedgerReadRepository implements IExecutionLedgerReadReposi
     private final ILlmInvocationLedgerDao llmInvocationLedgerDao;
     private final IToolInvocationLedgerDao toolInvocationLedgerDao;
     private final IArtifactLedgerDao artifactLedgerDao;
-    private final IWorkingMemoryCompactionReadDao workingMemoryCompactionReadDao;
+    private final IContextCompactionReadDao contextCompactionReadDao;
     private final ILtmForkExecutionReadDao ltmForkExecutionReadDao;
-    private final IWorkingMemoryConversationReadDao workingMemoryConversationReadDao;
+    private final IContextConversationReadDao contextConversationReadDao;
 
     @Override
     public DialogueRun queryRunByRequestId(String requestId) {
@@ -384,7 +384,7 @@ public class ExecutionLedgerReadRepository implements IExecutionLedgerReadReposi
     }
 
     @Override
-    public List<WorkingMemoryCompactionEvent> queryCompactionEventsByTriggerRequestIds(
+    public List<ContextCompactionEvent> queryCompactionEventsByTriggerRequestIds(
             List<String> triggerRequestIds) {
         if (triggerRequestIds == null || triggerRequestIds.isEmpty()) {
             return List.of();
@@ -396,7 +396,7 @@ public class ExecutionLedgerReadRepository implements IExecutionLedgerReadReposi
                 .toList();
         return ids.isEmpty()
                 ? List.of()
-                : workingMemoryCompactionReadDao.queryByTriggerRequestIds(ids);
+                : contextCompactionReadDao.queryByTriggerRequestIds(ids);
     }
 
     @Override
@@ -416,7 +416,7 @@ public class ExecutionLedgerReadRepository implements IExecutionLedgerReadReposi
     }
 
     @Override
-    public List<WorkingMemoryConversationRow> queryConversationBySessionId(String sessionId) {
+    public List<ContextConversationRow> queryConversationBySessionId(String sessionId) {
         if (sessionId == null || sessionId.isBlank()) {
             return List.of();
         }
@@ -424,7 +424,7 @@ public class ExecutionLedgerReadRepository implements IExecutionLedgerReadReposi
     }
 
     @Override
-    public List<WorkingMemoryConversationRow> queryConversationBySessionIds(
+    public List<ContextConversationRow> queryConversationBySessionIds(
             List<String> sessionIds) {
         if (sessionIds == null || sessionIds.isEmpty()) {
             return List.of();
@@ -436,7 +436,7 @@ public class ExecutionLedgerReadRepository implements IExecutionLedgerReadReposi
                 .toList();
         return ids.isEmpty()
                 ? List.of()
-                : workingMemoryConversationReadDao.queryBySessionIds(ids);
+                : contextConversationReadDao.queryBySessionIds(ids);
     }
 
     @Override

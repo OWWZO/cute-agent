@@ -10,11 +10,9 @@ import org.springframework.ai.chat.messages.part.ToolCallPart;
 import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.ai.chat.model.Generation;
 import org.wwz.ai.domain.agent.cute.config.CuteConfig;
-import org.wwz.ai.domain.agent.memory.SessionWorkingMemoryService;
-import org.wwz.ai.domain.agent.memory.WorkingMemoryMessage;
-import org.wwz.ai.domain.agent.memory.WorkingMemoryProjector;
-import org.wwz.ai.domain.agent.memory.WorkingMemoryScopes;
-import org.wwz.ai.domain.agent.memory.WorkingMemoryTurn;
+import org.wwz.ai.domain.agent.memory.SessionContextChainService;
+import org.wwz.ai.domain.agent.memory.ContextChainMessage;
+import org.wwz.ai.domain.agent.memory.ContextMessageProjector;
 import org.wwz.ai.domain.agent.runtime.dto.Message;
 import org.wwz.ai.domain.agent.runtime.dto.tool.ToolCall;
 import org.wwz.ai.domain.agent.runtime.enums.RoleType;
@@ -23,10 +21,10 @@ import org.wwz.ai.domain.agent.runtime.llm.LLMSettings;
 import org.wwz.ai.domain.agent.runtime.llm.LlmMessage;
 import org.wwz.ai.domain.agent.runtime.llm.LlmToolCall;
 import org.wwz.ai.domain.agent.ledger.entity.LlmInvocation;
-import org.wwz.ai.infrastructure.cute.service.impl.SessionWorkingMemoryServiceImpl;
+import org.wwz.ai.infrastructure.cute.service.impl.SessionContextChainServiceImpl;
 import org.wwz.ai.infrastructure.dao.cute.ILlmInvocationLedgerDao;
-import org.wwz.ai.infrastructure.dao.cute.IWorkingMemoryMessageDao;
-import org.wwz.ai.infrastructure.dao.cute.IWorkingMemoryTurnDao;
+import org.wwz.ai.infrastructure.dao.cute.IContextChainDao;
+import org.wwz.ai.infrastructure.dao.cute.IContextCompactionDao;
 import org.wwz.ai.infrastructure.llm.springai.ResponsesContinuationCodec;
 import org.wwz.ai.infrastructure.llm.springai.SpringAiMessageMapper;
 
@@ -38,7 +36,7 @@ import java.util.Map;
 
 /**
  * Responses HITL resume 的跨层契约：
- * provider opaque state 从响应捕获、经过 working memory 持久化/恢复，再被下一轮请求原样还原。
+ * provider opaque state 从响应捕获、经过 context chain 持久化/恢复，再被下一轮请求原样还原。
  */
 public class ResponsesHitlResumeIntegrationTest {
 
@@ -59,8 +57,8 @@ public class ResponsesHitlResumeIntegrationTest {
                                 .build())
                         .build()), "llm:17");
 
-        WorkingMemoryProjector projector = new WorkingMemoryProjector();
-        List<WorkingMemoryMessage> persisted = projector.project(
+        ContextMessageProjector projector = new ContextMessageProjector();
+        List<ContextChainMessage> persisted = projector.project(
                 List.of(
                         assistant,
                         Message.toolMessage("用户回答：继续", "call-hitl", null)),
@@ -68,15 +66,14 @@ public class ResponsesHitlResumeIntegrationTest {
         Assert.assertEquals("llm:17", persisted.get(0).getOriginMessageKey());
 
         InMemoryMemory memory = new InMemoryMemory();
-        SessionWorkingMemoryService service = new SessionWorkingMemoryServiceImpl(
-                memory.turnDao, memory.messageDao, memory.llmDao);
-        Assert.assertTrue(service.persistTurn("session-hitl", WorkingMemoryScopes.MAIN,
-                "request-resume", 1L, "react", List.of(assistant,
+        SessionContextChainService service = new SessionContextChainServiceImpl(
+                memory.chainDao, memory.compactionDao, memory.llmDao);
+        Assert.assertTrue(service.persistTurn("session-hitl", "request-resume", 1L, "react", List.of(assistant,
                         Message.toolMessage("用户回答：继续", "call-hitl", null))));
         memory.llmDao.states.put(17L, providerState);
 
         List<Message> hydrated = service.loadReadyMessages("session-hitl",
-                WorkingMemoryScopes.MAIN, "request-next");
+                "request-next");
         Assert.assertEquals(2, hydrated.size());
         Assert.assertEquals(providerState, hydrated.get(0).getProviderStateJson());
         Assert.assertEquals("call-hitl", hydrated.get(1).getToolCallId());
@@ -158,193 +155,88 @@ public class ResponsesHitlResumeIntegrationTest {
         return new ChatResponse(List.of(new Generation(output)));
     }
 
+    /** 捕获 append 的双写并按装配口径回放，验证 HITL resume 按 seq 范围装配。 */
     private static final class InMemoryMemory {
-        private final List<WorkingMemoryTurn> turns = new ArrayList<>();
-        private final Map<Long, List<WorkingMemoryMessage>> rows = new LinkedHashMap<>();
-        private final IWorkingMemoryTurnDao turnDao = new IWorkingMemoryTurnDao() {
-            @Override
-            public int insertTurn(WorkingMemoryTurn turn) {
-                turn.setId((long) turns.size() + 1);
-                turns.add(turn);
-                return 1;
-            }
-
-            @Override
-            public Integer selectMaxTurnSeq(String sessionId, String memoryScope) {
-                return turns.stream()
-                        .filter(turn -> sessionId.equals(turn.getSessionId())
-                                && memoryScope.equals(turn.getMemoryScope()))
-                        .map(WorkingMemoryTurn::getTurnSeq)
-                        .max(Integer::compareTo)
-                        .orElse(null);
-            }
-
-            @Override
-            public WorkingMemoryTurn selectByRequestId(String requestId) {
-                return turns.stream()
-                        .filter(turn -> requestId.equals(turn.getRequestId()))
-                        .findFirst()
-                        .orElse(null);
-            }
-
-            @Override
-            public WorkingMemoryTurn selectLatestReadyTurn(String sessionId, String memoryScope) {
-                return turns.stream()
-                        .filter(turn -> sessionId.equals(turn.getSessionId())
-                                && memoryScope.equals(turn.getMemoryScope())
-                                && turn.getStatus() == WorkingMemoryTurn.STATUS_READY)
-                        .max(java.util.Comparator.comparing(WorkingMemoryTurn::getTurnSeq))
-                        .orElse(null);
-            }
-
-            @Override
-            public int updateTurnStats(Long id, int messageCount, int tokenEstimate,
-                                       java.time.LocalDateTime finishedAt) {
-                for (WorkingMemoryTurn turn : turns) {
-                    if (id.equals(turn.getId())) {
-                        turn.setMessageCount(messageCount);
-                        turn.setTokenEstimate(tokenEstimate);
-                        turn.setFinishedAt(finishedAt);
-                        return 1;
-                    }
-                }
-                return 0;
-            }
-
-            @Override
-            public List<WorkingMemoryTurn> selectReadyBySessionIdAndScope(String sessionId, String memoryScope) {
-                return turns.stream()
-                        .filter(turn -> sessionId.equals(turn.getSessionId())
-                                && memoryScope.equals(turn.getMemoryScope())
-                                && turn.getStatus() == WorkingMemoryTurn.STATUS_READY)
-                        .toList();
-            }
-
-            @Override
-            public int markReadyInvalidBySessionIdAndScope(String sessionId, String memoryScope) {
-                int updated = 0;
-                for (WorkingMemoryTurn turn : turns) {
-                    if (sessionId.equals(turn.getSessionId())
-                            && memoryScope.equals(turn.getMemoryScope())
-                            && turn.getStatus() == WorkingMemoryTurn.STATUS_READY) {
-                        turn.setStatus(WorkingMemoryTurn.STATUS_INVALID);
-                        updated++;
-                    }
-                }
-                return updated;
-            }
-        };
-        private final IWorkingMemoryMessageDao messageDao = new IWorkingMemoryMessageDao() {
-            @Override
-            public Integer selectMaxSeqNo(Long turnId) {
-                return rows.getOrDefault(turnId, List.of()).stream()
-                        .map(WorkingMemoryMessage::getSeqNo)
-                        .max(Integer::compareTo)
-                        .orElse(null);
-            }
-
-            @Override
-            public int countByRunId(Long runId) {
-                return (int) rows.values().stream()
-                        .flatMap(List::stream)
-                        .filter(row -> runId.equals(row.getRunId()))
-                        .count();
-            }
-
-            @Override
-            public int batchInsertMessages(List<WorkingMemoryMessage> records) {
-                for (WorkingMemoryMessage row : records) {
-                    rows.computeIfAbsent(row.getTurnId(), ignored -> new ArrayList<>()).add(row);
-                }
-                return records.size();
-            }
-
-            @Override
-            public List<WorkingMemoryMessage> selectBySessionIdOrdered(String sessionId) {
-                return List.of();
-            }
-
-            @Override
-            public List<WorkingMemoryMessage> selectByTurnIds(List<Long> turnIds) {
-                List<WorkingMemoryMessage> result = new ArrayList<>();
-                for (Long turnId : turnIds) {
-                    result.addAll(rows.getOrDefault(turnId, List.of()));
-                }
-                return result;
-            }
-
-            @Override
-            public List<org.wwz.ai.domain.agent.memory.WorkingMemorySearchMessage> searchFullTextBySession(
-                    String sessionId, String query, int limit, List<String> roles) {
-                return List.of();
-            }
-
-            @Override
-            public List<org.wwz.ai.domain.agent.memory.WorkingMemorySearchMessage> searchFullTextByUserId(
-                    String userId, String query, int limit, List<String> roles) {
-                return List.of();
-            }
-
-            @Override
-            public List<org.wwz.ai.domain.agent.memory.WorkingMemorySearchMessage> scanBySession(
-                    String sessionId, String query, int limit, List<String> roles) {
-                return List.of();
-            }
-
-            @Override
-            public List<org.wwz.ai.domain.agent.memory.WorkingMemorySearchMessage> scanByUserId(
-                    String userId, String query, int limit, List<String> roles) {
-                return List.of();
-            }
-
-            @Override
-            public List<org.wwz.ai.infrastructure.dao.cute.WorkingMemoryTermScanHit> scanTerms(
-                    String userId, String sessionId,
-                    List<org.wwz.ai.infrastructure.dao.cute.WorkingMemoryTermScanTerm> terms,
-                    List<String> roles) {
-                return List.of();
-            }
-
-            @Override
-            public org.wwz.ai.domain.agent.memory.WorkingMemorySearchMessage selectScrollAnchor(
-                    String sessionId, long messageId) {
-                return null;
-            }
-
-            @Override
-            public List<org.wwz.ai.domain.agent.memory.WorkingMemorySearchMessage> selectScrollBefore(
-                    String sessionId, long messageId, int limit, List<String> roles) {
-                return List.of();
-            }
-
-            @Override
-            public List<org.wwz.ai.domain.agent.memory.WorkingMemorySearchMessage> selectScrollAfter(
-                    String sessionId, long messageId, int limit, List<String> roles) {
-                return List.of();
-            }
-
-            @Override
-            public List<org.wwz.ai.domain.agent.memory.WorkingMemorySearchMessage> selectHistoryBySession(
-                    String sessionId) {
-                return List.of();
-            }
-
-            @Override
-            public List<Map<String, Object>> selectRecentSessions(String userId, int limit) {
-                return List.of();
-            }
-
-            @Override
-            public List<Map<String, Object>> selectSessionSummaries(List<String> sessionIds) {
-                return List.of();
-            }
-
-            @Override
-            public Map<String, Object> selectSessionSummary(String sessionId) {
-                return Map.of();
-            }
-        };
+        private final List<ContextChainMessage> rows = new ArrayList<>();
+        private final Map<String, Object[]> bodies = new LinkedHashMap<>();
+        private final IContextCompactionDao compactionDao =
+                org.mockito.Mockito.mock(IContextCompactionDao.class);
+        private final IContextChainDao chainDao = buildChainDao();
         private final InMemoryLlmDao llmDao = new InMemoryLlmDao();
+
+        private IContextChainDao buildChainDao() {
+            IContextChainDao dao = org.mockito.Mockito.mock(IContextChainDao.class);
+            org.mockito.Mockito.when(dao.queryAgentIdentity(org.mockito.ArgumentMatchers.anyString()))
+                    .thenReturn(Map.of("agentId", "agent-hitl", "ownerUserId", "root"));
+            org.mockito.Mockito.when(dao.lockCurrentContextSeq(org.mockito.ArgumentMatchers.anyString()))
+                    .thenAnswer(invocation -> (long) rows.size());
+            org.mockito.Mockito.when(dao.insertRuntimeMessage(
+                            org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.anyString(),
+                            org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.anyString(),
+                            org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.any(),
+                            org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.anyString(),
+                            org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(),
+                            org.mockito.ArgumentMatchers.anyInt(), org.mockito.ArgumentMatchers.anyString()))
+                    .thenAnswer(invocation -> {
+                        bodies.put(invocation.getArgument(0), invocation.getArguments());
+                        return 1;
+                    });
+            org.mockito.Mockito.when(dao.insertContextItem(
+                            org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.anyString(),
+                            org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.anyString(),
+                            org.mockito.ArgumentMatchers.anyLong(), org.mockito.ArgumentMatchers.anyString(),
+                            org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.any(),
+                            org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.anyString(),
+                            org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.anyString(),
+                            org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.anyInt()))
+                    .thenAnswer(invocation -> {
+                        Object[] body = bodies.get(invocation.getArgument(8));
+                        com.alibaba.fastjson.JSONObject variant =
+                                ContextMessageProjector.parseVariant(invocation.getArgument(12));
+                        rows.add(ContextChainMessage.builder()
+                                .contextItemId(invocation.getArgument(0))
+                                .ownerUserId(invocation.getArgument(1))
+                                .sessionId(invocation.getArgument(2))
+                                .agentId(invocation.getArgument(3))
+                                .seq(invocation.getArgument(4))
+                                .itemKind(invocation.getArgument(5))
+                                .requestId(invocation.getArgument(6))
+                                .runId(invocation.getArgument(7))
+                                .role(String.valueOf(invocation.getArgument(9)).toUpperCase(
+                                        java.util.Locale.ROOT))
+                                .content(body == null ? null : (String) body[8])
+                                .contentBlocksJson(body == null ? null : (String) body[9])
+                                .messageKind(variant == null ? null
+                                        : variant.getString("messageKind"))
+                                .visibility(variant == null ? null
+                                        : variant.getString("visibility"))
+                                .originMessageKey(variant == null ? null
+                                        : variant.getString("originMessageKey"))
+                                .reasoningContent(variant == null ? null
+                                        : variant.getString("reasoningContent"))
+                                .toolCallId(variant == null ? null
+                                        : variant.getString("toolCallId"))
+                                .toolCallsJson(variant == null ? null
+                                        : variant.getString("toolCallsJson"))
+                                .variantJson(invocation.getArgument(12))
+                                .tokenEstimate(invocation.getArgument(13))
+                                .build());
+                        return 1;
+                    });
+            org.mockito.Mockito.when(dao.selectAssemblyRows(
+                            org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.anyString(),
+                            org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(),
+                            org.mockito.ArgumentMatchers.any()))
+                    .thenAnswer(invocation -> {
+                        String currentRequestId = invocation.getArgument(4);
+                        return rows.stream()
+                                .filter(row -> currentRequestId == null
+                                        || !currentRequestId.equals(row.getRequestId()))
+                                .sorted(java.util.Comparator.comparing(ContextChainMessage::getSeq))
+                                .toList();
+                    });
+            return dao;
+        }
     }
 
     private static final class InMemoryLlmDao implements ILlmInvocationLedgerDao {

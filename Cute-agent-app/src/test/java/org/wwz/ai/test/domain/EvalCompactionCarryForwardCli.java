@@ -12,7 +12,7 @@ import org.wwz.ai.application.agent.stream.AgentSessionStream;
 import org.wwz.ai.domain.agent.ledger.ExecutionLedgerQueryService;
 import org.wwz.ai.domain.agent.ledger.model.ExecutionLedgerConstants;
 import org.wwz.ai.domain.agent.ledger.model.ExecutionRunDetail;
-import org.wwz.ai.domain.agent.memory.SessionWorkingMemoryService;
+import org.wwz.ai.domain.agent.memory.SessionContextChainService;
 import org.wwz.ai.domain.agent.runtime.command.AgentExecutionCommand;
 import org.wwz.ai.domain.agent.runtime.dto.Message;
 import org.wwz.ai.domain.agent.runtime.enums.AgentType;
@@ -83,8 +83,8 @@ public final class EvalCompactionCarryForwardCli {
         try (ConfigurableApplicationContext context = application.run()) {
             AgentDispatchService dispatch = context.getBean(AgentDispatchService.class);
             ExecutionLedgerQueryService query = context.getBean(ExecutionLedgerQueryService.class);
-            SessionWorkingMemoryService workingMemory =
-                    context.getBean(SessionWorkingMemoryService.class);
+            SessionContextChainService contextChain =
+                    context.getBean(SessionContextChainService.class);
             JSONArray results = new JSONArray();
             for (int i = 0; i < cases.size(); i++) {
                 results.add(runCase(
@@ -92,7 +92,7 @@ public final class EvalCompactionCarryForwardCli {
                         outDir,
                         dispatch,
                         query,
-                        workingMemory,
+                        contextChain,
                         context,
                         environment));
             }
@@ -111,7 +111,7 @@ public final class EvalCompactionCarryForwardCli {
                                       Path outDir,
                                       AgentDispatchService dispatch,
                                       ExecutionLedgerQueryService query,
-                                      SessionWorkingMemoryService workingMemory,
+                                      SessionContextChainService contextChain,
                                       ConfigurableApplicationContext context,
                                       JSONObject environment) throws Exception {
         String caseId = required(evalCase, "id");
@@ -157,10 +157,11 @@ public final class EvalCompactionCarryForwardCli {
         }
 
         String seedRequestId = "eval-compaction-seed-" + suffix;
-        workingMemory.replaceReadyProjection(
+        contextChain.appendTurnMessages(
                 sessionId,
-                "main",
                 seedRequestId,
+                null,
+                "eval-compaction-seed",
                 EvalCompactionCli.toMessages(contextRows));
 
         AgentExecutionCommand request = AgentExecutionCommand.builder()

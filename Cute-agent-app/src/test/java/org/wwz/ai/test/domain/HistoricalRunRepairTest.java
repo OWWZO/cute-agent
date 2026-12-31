@@ -10,8 +10,7 @@ import org.springframework.test.context.junit4.SpringRunner;
 import org.wwz.ai.domain.agent.ledger.IExecutionLedgerWriteRepository;
 import org.wwz.ai.domain.agent.ledger.entity.DialogueRun;
 import org.wwz.ai.domain.agent.ledger.model.ExecutionLedgerConstants;
-import org.wwz.ai.domain.agent.memory.WorkingMemoryReplayService;
-import org.wwz.ai.domain.agent.memory.WorkingMemoryScopes;
+import org.wwz.ai.domain.agent.memory.ContextChainReplayService;
 import org.wwz.ai.domain.agent.runtime.settlement.RunSettlementService;
 import org.wwz.ai.domain.agent.runtime.settlement.SettlementRequest;
 
@@ -20,7 +19,7 @@ import jakarta.annotation.Resource;
 /**
  * 一次性存量修复入口（Step 5）。默认不执行：
  * {@code mvn test -Dtest=HistoricalRunRepairTest -Drepair.runIds=3054,3055,3057}
- * <p>先按账本重放工作记忆，再结算为 STOPPED / TASK_STOP。</p>
+ * <p>先按账本重放上下文链，再结算为 STOPPED / TASK_STOP。</p>
  */
 @RunWith(SpringRunner.class)
 @SpringBootTest(properties = {
@@ -33,7 +32,7 @@ public class HistoricalRunRepairTest {
     private IExecutionLedgerWriteRepository writeRepository;
 
     @Resource
-    private WorkingMemoryReplayService replayService;
+    private ContextChainReplayService replayService;
 
     @Resource
     private RunSettlementService settlementService;
@@ -51,7 +50,7 @@ public class HistoricalRunRepairTest {
             if (run == null) {
                 continue;
             }
-            replayService.replayIfMissing(run.getSessionId(), WorkingMemoryScopes.MAIN,
+            replayService.replayIfMissing(run.getSessionId(),
                     run.getRequestId(), runId, run.getEntryAgent());
             settlementService.settleNow(SettlementRequest.builder()
                     .runId(runId)
@@ -60,7 +59,7 @@ public class HistoricalRunRepairTest {
                     .status(ExecutionLedgerConstants.STATUS_STOPPED)
                     .errorCode("TASK_STOP")
                     .errorMsg("被父 Agent 通过 TaskStop 停止（存量清理）")
-                    .replayWorkingMemory(true)
+                    .replayContextChain(true)
                     .build());
         }
     }

@@ -7,7 +7,7 @@ import org.junit.Test;
 import org.wwz.ai.domain.agent.ledger.model.DialogueRunFinishRecord;
 import org.wwz.ai.domain.agent.ledger.model.ExecutionLedgerConstants;
 import org.wwz.ai.domain.agent.ledger.model.ExecutionRunDetail;
-import org.wwz.ai.domain.agent.ledger.model.WorkingMemoryConversationRow;
+import org.wwz.ai.domain.agent.ledger.model.ContextConversationRow;
 import org.wwz.ai.domain.agent.runtime.agent.AgentContext;
 
 import java.time.LocalDateTime;
@@ -44,7 +44,7 @@ public class ConversationTraceTest {
     }
 
     @Test
-    public void shouldProjectVisibleWorkingMemoryConversationAndSources() {
+    public void shouldProjectVisibleContextChainConversationAndSources() {
         ExecutionLedgerFixtureFactory.LedgerTestContext ctx =
                 ExecutionLedgerFixtureFactory.newLedgerTestContext();
         String requestId = "req-conversation-001";
@@ -65,14 +65,12 @@ public class ConversationTraceTest {
                 .build());
 
         LocalDateTime at = LocalDateTime.of(2026, 11, 8, 13, 0);
-        ctx.store.conversationRows.add(WorkingMemoryConversationRow.builder()
-                .turnId(10L)
-                .messageId(101L)
+        ctx.store.conversationRows.add(ContextConversationRow.builder()
+                .messageId("msg-101")
                 .sessionId(sessionId)
                 .requestId(requestId)
-                .runId(runId)
-                .turnSeq(1)
-                .seqNo(0)
+                .runId(String.valueOf(runId))
+                .seq(1L)
                 .role("user")
                 .content("contact alice@example.com")
                 .messageKind("text")
@@ -80,14 +78,12 @@ public class ConversationTraceTest {
                 .tokenEstimate(8)
                 .createTime(at)
                 .build());
-        ctx.store.conversationRows.add(WorkingMemoryConversationRow.builder()
-                .turnId(10L)
-                .messageId(102L)
+        ctx.store.conversationRows.add(ContextConversationRow.builder()
+                .messageId("msg-102")
                 .sessionId(sessionId)
                 .requestId(requestId)
-                .runId(runId)
-                .turnSeq(1)
-                .seqNo(1)
+                .runId(String.valueOf(runId))
+                .seq(2L)
                 .role("assistant")
                 .content("I will look it up")
                 .toolCallId("call-1")
@@ -97,14 +93,12 @@ public class ConversationTraceTest {
                 .tokenEstimate(12)
                 .createTime(at.plusSeconds(1))
                 .build());
-        ctx.store.conversationRows.add(WorkingMemoryConversationRow.builder()
-                .turnId(10L)
-                .messageId(103L)
+        ctx.store.conversationRows.add(ContextConversationRow.builder()
+                .messageId("msg-103")
                 .sessionId(sessionId)
                 .requestId(requestId)
-                .runId(runId)
-                .turnSeq(1)
-                .seqNo(2)
+                .runId(String.valueOf(runId))
+                .seq(3L)
                 .role("tool")
                 .content("model only")
                 .messageKind("tool_result")
@@ -114,17 +108,17 @@ public class ConversationTraceTest {
 
         ExecutionRunDetail detail = ctx.queryService.queryRunDetail(requestId);
 
-        Assert.assertEquals("working_memory", detail.getConversationSource());
+        Assert.assertEquals("context_chain", detail.getConversationSource());
         Assert.assertEquals(2, detail.getConversation().size());
         Assert.assertEquals("user", detail.getConversation().get(0).getRole());
         Assert.assertEquals(requestId, detail.getConversation().get(0).getRequestId());
         Assert.assertEquals(Long.valueOf(runId), detail.getConversation().get(0).getRunId());
-        Assert.assertEquals(Integer.valueOf(1), detail.getConversation().get(0).getTurnIndex());
-        Assert.assertEquals(Integer.valueOf(0), detail.getConversation().get(0).getSeqNo());
+        Assert.assertNull(detail.getConversation().get(0).getTurnIndex());
+        Assert.assertEquals(Integer.valueOf(1), detail.getConversation().get(0).getSeqNo());
         Assert.assertEquals("call-1", detail.getConversation().get(1).getToolCallId());
 
         JSONObject trace = EvalFixtureRunnerCli.toTrace("conversation.source", detail);
-        Assert.assertEquals("working_memory", trace.getString("conversationSource"));
+        Assert.assertEquals("context_chain", trace.getString("conversationSource"));
         Assert.assertEquals(2, trace.getJSONArray("conversation").size());
         Assert.assertEquals(
                 "lookup",
@@ -143,7 +137,7 @@ public class ConversationTraceTest {
 
         var runView = ctx.queryService.querySessionRuns(sessionId, 0, 10).get(0);
         ExecutionRunDetail batch = ctx.queryService.queryRunDetails(List.of(runView)).get(0);
-        Assert.assertEquals("working_memory", batch.getConversationSource());
+        Assert.assertEquals("context_chain", batch.getConversationSource());
         Assert.assertEquals(2, batch.getConversation().size());
     }
 }

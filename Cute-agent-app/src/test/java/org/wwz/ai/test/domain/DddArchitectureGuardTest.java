@@ -146,7 +146,7 @@ public class DddArchitectureGuardTest {
             "Cute-agent-domain/src/main/java/org/wwz/ai/domain/agent/ledger/impl/ExecutionLedgerQueryServiceImpl.java",
             "Cute-agent-domain/src/main/java/org/wwz/ai/domain/agent/ledger/replay/ConversationHistoryReplayService.java",
             "Cute-agent-domain/src/main/java/org/wwz/ai/domain/agent/ledger/timeline/LedgerTimelineProjectionWriter.java",
-            "Cute-agent-domain/src/main/java/org/wwz/ai/domain/agent/memory/WorkingMemoryReplayService.java",
+            "Cute-agent-domain/src/main/java/org/wwz/ai/domain/agent/memory/ContextChainReplayService.java",
             "Cute-agent-domain/src/main/java/org/wwz/ai/domain/agent/rag/DataAgentQueryServiceImpl.java",
             "Cute-agent-domain/src/main/java/org/wwz/ai/domain/agent/rag/Nl2SqlQueryService.java",
             "Cute-agent-domain/src/main/java/org/wwz/ai/domain/agent/rag/TableRagService.java",

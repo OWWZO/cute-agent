@@ -49,9 +49,9 @@ public class CuteMapperNamespaceBindingTest {
         // session_search 的 read / scroll 模式依赖这条语句；声明了但 XML 没实现时运行期才报
         // "Invalid bound statement (not found)"，所以在这里锁住。
         Assert.assertTrue(configuration.hasStatement(
-                "org.wwz.ai.infrastructure.dao.cute.IWorkingMemoryMessageDao.selectHistoryBySession"));
+                "org.wwz.ai.infrastructure.dao.cute.IContextChainDao.selectHistoryBySession"));
         Assert.assertTrue(configuration.hasStatement(
-                "org.wwz.ai.infrastructure.dao.cute.IWorkingMemoryMessageDao.selectSessionSummaries"));
+                "org.wwz.ai.infrastructure.dao.cute.IContextChainDao.selectSessionSummaries"));
     }
 
     private DataSource testDataSource() {

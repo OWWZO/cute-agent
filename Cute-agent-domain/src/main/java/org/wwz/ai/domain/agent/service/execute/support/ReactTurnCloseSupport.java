@@ -5,7 +5,7 @@ import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Component;
 import org.wwz.ai.domain.agent.ledger.ExecutionLedgerRunSupport;
 import org.wwz.ai.domain.agent.ledger.model.ExecutionLedgerConstants;
-import org.wwz.ai.domain.agent.memory.SessionWorkingMemoryService;
+import org.wwz.ai.domain.agent.memory.SessionContextChainService;
 import org.wwz.ai.domain.agent.memory.ltm.LtmTurnSyncSupport;
 import org.wwz.ai.domain.agent.runtime.agent.AgentContext;
 import org.wwz.ai.domain.agent.runtime.agent.ReActAgent;
@@ -28,7 +28,7 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * React / PlanSolve 共用收口：发 result、结束 ledger、投影 working memory / LTM / workspace read-state。
+ * React / PlanSolve 共用收口：发 result、结束 ledger、投影 context chain / LTM / workspace read-state。
  */
 @Slf4j
 @Component
@@ -41,7 +41,7 @@ public class ReactTurnCloseSupport {
     private static final String PARENT_STOP_MESSAGE = "父 run 已取消，连带停止";
 
     @Resource
-    private SessionWorkingMemoryService sessionWorkingMemoryService;
+    private SessionContextChainService sessionContextChainService;
 
     @Resource
     private WorkspaceReadStateStore workspaceReadStateStore;
@@ -121,7 +121,7 @@ public class ReactTurnCloseSupport {
                 budgetExceeded == null ? null : "BUDGET_EXHAUSTED",
                 budgetExceeded == null ? null : "run 预算已耗尽: " + budgetExceeded
         );
-        persistWorkingMemory(agentContext, executor, entryAgent);
+        persistContextChain(agentContext, executor, entryAgent);
         if (executor != null) {
             LtmTurnSyncSupport.syncSuccessfulTurn(agentContext, executor);
         }
@@ -129,7 +129,7 @@ public class ReactTurnCloseSupport {
 
     /**
      * 用户停止 / 父 run 取消的唯一收口：写 STOPPED、发一次停止提示、释放 claim。
-     * 不投影 working memory / LTM，也不写 workspace read-state；这些只属于成功轮。
+     * 不投影 context chain / LTM，也不写 workspace read-state；这些只属于成功轮。
      */
     public void closeStoppedTurn(AgentContext agentContext) {
         if (agentContext == null) {
@@ -202,32 +202,31 @@ public class ReactTurnCloseSupport {
                 StringUtils.defaultString(errorDetail));
     }
 
-    private void persistWorkingMemory(AgentContext agentContext, ReActAgent executor, String entryAgent) {
-        if (sessionWorkingMemoryService == null || agentContext == null || executor == null) {
+    private void persistContextChain(AgentContext agentContext, ReActAgent executor, String entryAgent) {
+        if (sessionContextChainService == null || agentContext == null || executor == null) {
             return;
         }
         Long runId = agentContext.getAgentRunState() == null ? null : agentContext.getAgentRunState().getRunId();
-        List<Message> delta = executor.exportWorkingMemoryDelta();
-        boolean persisted = sessionWorkingMemoryService.appendTurnMessages(
+        List<Message> delta = executor.exportContextDelta();
+        boolean persisted = sessionContextChainService.appendTurnMessages(
                 agentContext.getSessionId(),
-                agentContext.resolveMemoryScope(),
                 agentContext.getRequestId(),
                 runId,
                 entryAgent,
                 delta
         );
         if (!persisted) {
-            log.warn("working memory persist failed, background notifications stay unnotified requestId={}",
+            log.warn("context chain persist failed, background notifications stay unnotified requestId={}",
                     agentContext.getRequestId());
             releaseAllClaimsForRetry(
                     agentContext,
-                    "WORKING_MEMORY_PERSIST_FAILED",
-                    "工作记忆落库失败，Inbox 消息未投递");
+                    "CONTEXT_CHAIN_PERSIST_FAILED",
+                    "上下文链落库失败，Inbox 消息未投递");
             return;
         }
         // 推进已落库前缀：正常结束时通常 delta 为空（最后一步已在 step 边界写入）。
         if (executor.getMemory() != null) {
-            agentContext.setWorkingMemoryMessages(new ArrayList<>(executor.getMemory().getMessages()));
+            agentContext.setContextMessages(new ArrayList<>(executor.getMemory().getMessages()));
         }
         Set<Long> consumedInboxIds = agentContext.control().drainConsumedInboxItemIds();
         SessionInboxPort inbox = agentContext.sessionInboxPort();
@@ -248,7 +247,7 @@ public class ReactTurnCloseSupport {
                 releaseClaimedIds(inbox, agentContext, consumedInboxIds);
             }
         }
-        // 通知只有随工作记忆落库后才算「已投递」；失败时保持 0，下一轮补投。
+        // 通知只有随上下文链落库后才算「已投递」；失败时保持 0，下一轮补投。
         Set<String> consumedTaskIds = agentContext.control().drainConsumedBackgroundNotifications();
         if (!consumedTaskIds.isEmpty()) {
             agentContext.requireBackgroundTasks().markNotified(consumedTaskIds);

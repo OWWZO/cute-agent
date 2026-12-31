@@ -12,7 +12,7 @@ import org.wwz.ai.domain.agent.ledger.entity.LlmInvocation;
 import org.wwz.ai.domain.agent.ledger.entity.ToolInvocation;
 import org.wwz.ai.domain.agent.ledger.model.DialogueRunFinishRecord;
 import org.wwz.ai.domain.agent.ledger.model.ExecutionLedgerConstants;
-import org.wwz.ai.domain.agent.memory.WorkingMemoryReplayService;
+import org.wwz.ai.domain.agent.memory.ContextChainReplayService;
 import org.wwz.ai.domain.agent.runtime.inbox.SessionInboxPort;
 import org.wwz.ai.domain.agent.runtime.settlement.DefaultRunSettlementService;
 import org.wwz.ai.domain.agent.runtime.settlement.SettlementRequest;
@@ -37,7 +37,7 @@ public class DefaultRunSettlementServiceTest {
         AgentExecutionRecorder recorder = mock(AgentExecutionRecorder.class);
         IExecutionLedgerWriteRepository writeRepository = mock(IExecutionLedgerWriteRepository.class);
         IExecutionLedgerReadRepository readRepository = mock(IExecutionLedgerReadRepository.class);
-        WorkingMemoryReplayService replayService = mock(WorkingMemoryReplayService.class);
+        ContextChainReplayService replayService = mock(ContextChainReplayService.class);
         @SuppressWarnings("unchecked")
         ObjectProvider<SessionInboxPort> inboxProvider = mock(ObjectProvider.class);
         when(inboxProvider.getIfAvailable()).thenReturn(null);
@@ -56,7 +56,7 @@ public class DefaultRunSettlementServiceTest {
                 .runId(11L).requestId("req-1").sessionId("s1")
                 .status(ExecutionLedgerConstants.STATUS_STOPPED)
                 .errorCode("TASK_STOP").errorMsg("被父 Agent 停止")
-                .replayWorkingMemory(true)
+                .replayContextChain(true)
                 .build());
 
         ArgumentCaptor<DialogueRunFinishRecord> captor =
@@ -76,7 +76,7 @@ public class DefaultRunSettlementServiceTest {
         verify(readRepository).queryRunByRequestId("req-1");
         verify(readRepository).queryToolInvocationsByRunId(11L);
         verify(readRepository).queryLlmInvocationsByRunId(11L);
-        verify(replayService).replayIfMissing("s1", "main", "req-1", 11L, "react");
+        verify(replayService).replayIfMissing("s1", "req-1", 11L, "react");
     }
 
     @Test
@@ -84,7 +84,7 @@ public class DefaultRunSettlementServiceTest {
         AgentExecutionRecorder recorder = mock(AgentExecutionRecorder.class);
         IExecutionLedgerWriteRepository writeRepository = mock(IExecutionLedgerWriteRepository.class);
         IExecutionLedgerReadRepository readRepository = mock(IExecutionLedgerReadRepository.class);
-        WorkingMemoryReplayService replayService = mock(WorkingMemoryReplayService.class);
+        ContextChainReplayService replayService = mock(ContextChainReplayService.class);
         @SuppressWarnings("unchecked")
         ObjectProvider<SessionInboxPort> inboxProvider = mock(ObjectProvider.class);
         when(inboxProvider.getIfAvailable()).thenReturn(null);
@@ -100,7 +100,7 @@ public class DefaultRunSettlementServiceTest {
         SettlementRequest request = SettlementRequest.builder()
                 .runId(11L).requestId("req-1").sessionId("s1")
                 .status(ExecutionLedgerConstants.STATUS_STOPPED)
-                .errorCode("TASK_STOP").replayWorkingMemory(true).build();
+                .errorCode("TASK_STOP").replayContextChain(true).build();
         service.settleNow(request);
         service.settleNow(request);
 
@@ -110,11 +110,11 @@ public class DefaultRunSettlementServiceTest {
     }
 
     @Test
-    public void immediateStopSettlementSkipsWorkingMemoryReplay() {
+    public void immediateStopSettlementSkipsContextChainReplay() {
         AgentExecutionRecorder recorder = mock(AgentExecutionRecorder.class);
         IExecutionLedgerWriteRepository writeRepository = mock(IExecutionLedgerWriteRepository.class);
         IExecutionLedgerReadRepository readRepository = mock(IExecutionLedgerReadRepository.class);
-        WorkingMemoryReplayService replayService = mock(WorkingMemoryReplayService.class);
+        ContextChainReplayService replayService = mock(ContextChainReplayService.class);
         @SuppressWarnings("unchecked")
         ObjectProvider<SessionInboxPort> inboxProvider = mock(ObjectProvider.class);
         when(inboxProvider.getIfAvailable()).thenReturn(null);
@@ -128,10 +128,10 @@ public class DefaultRunSettlementServiceTest {
                 .runId(11L).requestId("req-1").sessionId("s1")
                 .status(ExecutionLedgerConstants.STATUS_STOPPED)
                 .errorCode("TASK_STOP")
-                .replayWorkingMemory(false)
+                .replayContextChain(false)
                 .build());
 
-        verify(replayService, never()).replayIfMissing(any(), any(), any(), anyLong(), any());
+        verify(replayService, never()).replayIfMissing(any(), any(), anyLong(), any());
     }
 
     private static DialogueRun run() {

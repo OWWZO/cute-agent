@@ -124,7 +124,7 @@ public class DefaultRunCanceller implements RunCanceller {
                 .taskId(request.taskId())
                 .rootSessionId(context == null ? null : context.getRootSessionId())
                 .dependencies(context == null ? null : context.getRuntimeDependencies())
-                .replayWorkingMemory(false)
+                .replayContextChain(false)
                 .build());
     }
 }

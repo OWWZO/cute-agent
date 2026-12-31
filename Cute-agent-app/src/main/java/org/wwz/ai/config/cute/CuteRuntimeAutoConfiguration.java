@@ -27,7 +27,7 @@ import org.wwz.ai.domain.agent.cute.config.CuteConfig;
 import org.wwz.ai.domain.agent.runtime.CuteLlmDependencies;
 import org.wwz.ai.domain.agent.memory.CompactionBudget;
 import org.wwz.ai.domain.agent.memory.SessionContextCompactionService;
-import org.wwz.ai.domain.agent.memory.SessionWorkingMemoryService;
+import org.wwz.ai.domain.agent.memory.SessionContextChainService;
 import org.wwz.ai.domain.agent.runtime.cancel.RunCanceller;
 import org.wwz.ai.domain.agent.memory.ltm.BackgroundReviewService;
 import org.wwz.ai.domain.agent.memory.ltm.CuratedMemoryStore;
@@ -84,7 +84,7 @@ import java.util.concurrent.Executor;
 public class CuteRuntimeAutoConfiguration {
 
     /**
-     * 工作记忆压缩预算（domain 值对象）。
+     * 上下文链压缩预算（domain 值对象）。
      * <p>压缩配置的唯一运行时来源：{@link CompactionProperties} 绑定
      * {@code autobots.autoagent.compaction.*}，此处构建不可变 {@code CompactionBudget}
      * 注入 {@code SessionContextCompactionServiceImpl}，取代原构造器上的 25 个 {@code @Value}。</p>
@@ -117,7 +117,6 @@ public class CuteRuntimeAutoConfiguration {
                 .midRunEnabled(properties.isMidRunEnabled())
                 .persistProjection(properties.isPersistProjection())
                 .auditEnabled(properties.isAuditEnabled())
-                .auditStoreMessages(properties.isAuditStoreMessages())
                 .build();
     }
 
@@ -246,10 +245,10 @@ public class CuteRuntimeAutoConfiguration {
                                                                   @Qualifier(AgentExecutorNames.TOOL_EXECUTOR) Executor toolExecutor,
                                                                   @Qualifier(AgentExecutorNames.HEARTBEAT_SCHEDULER) TaskScheduler heartbeatScheduler,
                                                                    @Lazy SessionContextCompactionService sessionContextCompactionService,
-                                                                   ObjectProvider<SessionWorkingMemoryService> sessionWorkingMemoryServiceProvider,
+                                                                   ObjectProvider<SessionContextChainService> sessionContextChainServiceProvider,
                                                                    ObjectProvider<RunCanceller> runCancellerProvider,
-                                                                   @Value("${autobots.agent.working-memory.incremental-enabled:true}")
-                                                                   boolean incrementalWorkingMemoryEnabled,
+                                                                   @Value("${autobots.agent.context-chain.incremental-enabled:true}")
+                                                                   boolean incrementalContextChainEnabled,
                                                                    ObjectProvider<LtmManager> ltmManagerProvider,
                                                                    ObjectProvider<CuratedMemoryStore> curatedMemoryStoreProvider,
                                                                    ObjectProvider<SessionSearchService> sessionSearchServiceProvider,
@@ -305,8 +304,8 @@ public class CuteRuntimeAutoConfiguration {
                 .heartbeatScheduler(heartbeatScheduler)
                 .toolBatchTimeoutSeconds(agentExecutorProperties.getToolBatchTimeoutSeconds())
                 .sessionContextCompactionService(sessionContextCompactionService)
-                .sessionWorkingMemoryService(sessionWorkingMemoryServiceProvider.getIfAvailable())
-                .incrementalWorkingMemoryEnabled(incrementalWorkingMemoryEnabled)
+                .sessionContextChainService(sessionContextChainServiceProvider.getIfAvailable())
+                .incrementalContextChainEnabled(incrementalContextChainEnabled)
                 .runCanceller(runCancellerProvider.getIfAvailable())
                 .ltmManager(ltmManagerProvider.getIfAvailable())
                 .curatedMemoryStore(curatedMemoryStoreProvider.getIfAvailable())
