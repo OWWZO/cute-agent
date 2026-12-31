@@ -36,6 +36,15 @@ public class ExecutionLedgerWriteRepository implements IExecutionLedgerWriteRepo
     private final SkeletonLedgerService skeletonLedgerService;
     private final Batch3LedgerService batch3LedgerService;
 
+    /** spec 034 第 4 批：run 结算瘦索引（setter 注入避免改构造器签名）。 */
+    private org.wwz.ai.domain.agent.memory.file.MemoryIndexPort memoryIndexPort;
+
+    @Autowired(required = false)
+    public void setMemoryIndexPort(
+            org.wwz.ai.domain.agent.memory.file.MemoryIndexPort memoryIndexPort) {
+        this.memoryIndexPort = memoryIndexPort;
+    }
+
     @Autowired
     public ExecutionLedgerWriteRepository(IDialogueRunLedgerDao dialogueRunLedgerDao,
                                           IDialogueSessionLedgerDao dialogueSessionLedgerDao,
@@ -118,6 +127,24 @@ public class ExecutionLedgerWriteRepository implements IExecutionLedgerWriteRepo
             }
             skeletonLedgerService.onRunFinish(run);
             batch3LedgerService.onRunFinish(run);
+            // spec 034 第 4 批：原文瘦索引只写用户输入与最终回复
+            if (memoryIndexPort != null && run.getUserId() != null) {
+                try {
+                    DialogueRun full = run;
+                    if ((full.getQueryText() == null || full.getFinalSummaryText() == null)
+                            && full.getId() != null) {
+                        DialogueRun existing = dialogueRunLedgerDao.queryById(full.getId());
+                        if (existing != null) {
+                            full = existing;
+                        }
+                    }
+                    memoryIndexPort.indexRunMessages(run.getUserId(), run.getSessionId(),
+                            run.getRequestId() == null ? run.getRunUid() : run.getRequestId(),
+                            full.getQueryText(), full.getFinalSummaryText());
+                } catch (RuntimeException e) {
+                    // 瘦索引失败不阻断 run 结算，对账/蒸馏兜底
+                }
+            }
         }
         return affected;
     }

@@ -9,19 +9,18 @@ import org.wwz.ai.domain.agent.runtime.dto.Message;
 import org.wwz.ai.domain.agent.runtime.enums.RoleType;
 import org.wwz.ai.domain.agent.runtime.tool.BaseTool;
 import org.wwz.ai.domain.agent.runtime.tool.ToolCollection;
-import org.wwz.ai.domain.agent.runtime.tool.common.MemoryTool;
-import org.wwz.ai.domain.agent.runtime.tool.contract.ToolNameAliases;
 
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+/** spec 034 第 4 批：fork 工具池改 workspace 文件工具，不再有专用 memory 工具。 */
 public class LtmForkParityTest {
 
     @Test
-    public void flushParityIsMemoryOnly() {
+    public void flushParityIsWorkspaceFileToolsOnly() {
         ToolCollection tools = new ToolCollection();
-        tools.addTool(new MemoryTool());
+        tools.addTool(new StubTool("memory_search"));
         tools.addTool(new StubTool("exec_command"));
         tools.addTool(new StubTool("workspace_write"));
         LtmForkParity parity = LtmForkParity.forFlush(
@@ -29,21 +28,24 @@ public class LtmForkParityTest {
                 tools,
                 List.of(Message.builder().role(RoleType.USER).content("hi").build()));
         Assert.assertEquals("frozen-system", parity.getFrozenSystemPrompt());
-        Assert.assertEquals(Set.of("memory"), parity.getDispatchWhitelist());
+        Assert.assertEquals(
+                Set.of("workspace_read", "workspace_write", "workspace_edit"),
+                parity.getDispatchWhitelist());
     }
 
     @Test
     public void reviewWhitelistIntersectsParentTools() {
         ToolCollection tools = new ToolCollection();
-        tools.addTool(new MemoryTool());
+        tools.addTool(new StubTool("memory_search"));
         tools.addTool(new StubTool("exec_command"));
         tools.addTool(new StubTool("workspace_write"));
         tools.addTool(new StubTool("WebSearch"));
         tools.addTool(new StubTool("skill_view"));
         Set<String> wl = LtmForkParity.resolveCuratorWhitelist(tools);
-        Assert.assertTrue(wl.contains("memory"));
+        Assert.assertTrue(wl.contains("memory_search"));
         Assert.assertTrue(wl.contains("exec_command"));
         Assert.assertTrue(wl.contains("workspace_write"));
+        Assert.assertTrue(wl.contains("workspace_read"));
         Assert.assertTrue(wl.contains("skill_view"));
         Assert.assertFalse(wl.contains("WebSearch"));
 
@@ -52,15 +54,16 @@ public class LtmForkParityTest {
     }
 
     @Test
-    public void reviewWhitelistKeepsMemoryWhenParentHasNoTools() {
+    public void reviewWhitelistKeepsWorkspaceFileToolsWhenParentHasNoTools() {
         Set<String> wl = LtmForkParity.resolveCuratorWhitelist(null);
-        Assert.assertEquals(Set.of("memory"), wl);
+        Assert.assertEquals(
+                Set.of("workspace_read", "workspace_write", "workspace_edit"), wl);
     }
 
     @Test
     public void toolWhitelistDeniesNonCuratorAtRuntime() {
         ToolCollection tools = new ToolCollection();
-        tools.addTool(new MemoryTool());
+        tools.addTool(new StubTool("workspace_write"));
         tools.addTool(new StubTool("WebSearch"));
         tools.addTool(new StubTool("exec_command"));
         AgentContext ctx = AgentContext.builder()
@@ -76,23 +79,24 @@ public class LtmForkParityTest {
         Object bashOk = tools.execute("exec_command", Map.of("command", "echo hi"), ctx);
         Assert.assertFalse(String.valueOf(bashOk).contains("denied non-whitelisted tool"));
 
-        Object memoryResult = tools.execute(ToolNameAliases.MEMORY, Map.of(
-                "action", "add",
-                "target", "user",
-                "content", "prefers concise"), ctx);
-        Assert.assertFalse(String.valueOf(memoryResult).contains("denied non-whitelisted tool"));
+        Object writeResult = tools.execute("workspace_write", Map.of(
+                "path", "MEMORY.md",
+                "content", "- prefers concise"), ctx);
+        Assert.assertFalse(String.valueOf(writeResult).contains("denied non-whitelisted tool"));
     }
 
     @Test
-    public void copyParentToolsPreservesNamesAndEnsuresMemory() {
+    public void copyParentToolsPreservesNames() {
         ToolCollection parent = new ToolCollection();
         parent.addTool(new StubTool("workspace_read"));
+        parent.addTool(new StubTool("workspace_write"));
         parent.addTool(new StubTool("WebSearch"));
         AgentContext child = AgentContext.builder().requestId("fork-1").build();
         ToolCollection copy = LtmAgentForkSupport.copyParentToolsForFork(parent, child);
         Assert.assertNotNull(copy.getTool("workspace_read"));
+        Assert.assertNotNull(copy.getTool("workspace_write"));
         Assert.assertNotNull(copy.getTool("WebSearch"));
-        Assert.assertNotNull(copy.getTool(ToolNameAliases.MEMORY));
+        Assert.assertNull(copy.getTool("memory"));
     }
 
     private static final class StubTool implements BaseTool {

@@ -5,9 +5,7 @@ import org.junit.Test;
 import org.wwz.ai.domain.agent.runtime.agent.AgentContext;
 import org.wwz.ai.domain.agent.runtime.tool.ToolCollection;
 import org.wwz.ai.domain.agent.runtime.tool.ToolResultPayload;
-import org.wwz.ai.domain.agent.runtime.tool.common.MemoryTool;
 import org.wwz.ai.domain.agent.runtime.tool.mcp.model.McpToolInfo;
-import org.wwz.ai.domain.agent.runtime.tool.contract.ToolNameAliases;
 
 import java.util.Map;
 
@@ -18,19 +16,18 @@ public class LtmForkParityWhitelistTest {
 
     @Test
     public void memoryWriteGuardUsesCanonicalToolName() {
-        Assert.assertTrue(LtmMemoryGuard.MEMORY_WRITE_TOOLS.contains(ToolNameAliases.MEMORY));
+        Assert.assertTrue(LtmMemoryGuard.MEMORY_WRITE_TOOLS.contains("forget_confirm"));
+        Assert.assertFalse(LtmMemoryGuard.MEMORY_WRITE_TOOLS.contains("memory"));
     }
 
     @Test
-    public void skipMemoryStillRejectsMemoryToolWrites() {
+    public void skipMemoryStillRejectsMemoryFileWrites() {
         AgentContext context = AgentContext.builder().skipMemory(true).build();
-
-        ToolResultPayload result = (ToolResultPayload) new MemoryTool().execute(null, context);
-
-        Assert.assertFalse(result.getFailed());
-        Map<?, ?> detail = (Map<?, ?>) result.getLlmData();
-        Assert.assertEquals(Boolean.FALSE, detail.get("ok"));
-        Assert.assertTrue(String.valueOf(detail.get("message")).contains("skip_memory"));
+        Assert.assertTrue(LtmMemoryGuard.isSkipMemory(context));
+        Assert.assertTrue(LtmMemoryGuard.isMemoryWriteDenied(context, "MEMORY.md"));
+        Assert.assertTrue(LtmMemoryGuard.isMemoryWriteDenied(context, "memory/topics/x.md"));
+        Assert.assertFalse(LtmMemoryGuard.isMemoryWriteDenied(context, "workspace/notes.md"));
+        Assert.assertTrue(LtmMemoryGuard.deniedMessage().contains("skip_memory"));
     }
 
     @Test

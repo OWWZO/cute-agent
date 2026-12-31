@@ -2,9 +2,12 @@
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="org.wwz.ai.infrastructure.dao.cute.ILtmForkExecutionReadDao">
 
+    <!-- spec 034 第 4 批：fork 执行记录数据源改 runtime_work_items
+         （work_class='memory_capture'），旧表已删除。phase=fork_kind，
+         state 映射 status（completed=1 / cancelled=3 / 其余=2），
+         明细字段在 diagnostic_json（新记录与迁移导入同构）。 -->
     <resultMap id="LtmForkExecutionReadMap"
                type="org.wwz.ai.domain.agent.memory.ltm.LtmForkExecutionEvent">
-        <id column="id" property="id"/>
         <result column="session_id" property="sessionId"/>
         <result column="trigger_request_id" property="triggerRequestId"/>
         <result column="fork_request_id" property="forkRequestId"/>
@@ -22,22 +25,41 @@
         <result column="entries_after" property="entriesAfter"/>
         <result column="applied_count" property="appliedCount"/>
         <result column="error_message" property="errorMessage"/>
+        <result column="detail_json" property="detailJson"/>
         <result column="create_time" property="createTime"/>
     </resultMap>
 
     <select id="queryByTriggerRequestIds" resultMap="LtmForkExecutionReadMap">
-        SELECT id, session_id, trigger_request_id, fork_request_id, fork_kind, status,
-               skip_reason, owner_type, owner_id, user_turns, snapshot_message_count,
-               max_steps, timeout_seconds, duration_ms, entries_before, entries_after,
-               applied_count, error_message, create_time
-        FROM ai_agent_ltm_fork_execution
+        SELECT session_id,
+               request_id AS trigger_request_id,
+               JSON_UNQUOTE(JSON_EXTRACT(diagnostic_json, '$.fork_request_id')) AS fork_request_id,
+               phase AS fork_kind,
+               CASE state WHEN 'completed' THEN 1 WHEN 'cancelled' THEN 3 ELSE 2 END AS status,
+               COALESCE(terminal_reason,
+                        JSON_UNQUOTE(JSON_EXTRACT(diagnostic_json, '$.skip_reason'))) AS skip_reason,
+               JSON_UNQUOTE(JSON_EXTRACT(diagnostic_json, '$.owner_type')) AS owner_type,
+               owner_user_id AS owner_id,
+               CAST(JSON_EXTRACT(diagnostic_json, '$.user_turns') AS SIGNED) AS user_turns,
+               CAST(JSON_EXTRACT(diagnostic_json, '$.snapshot_message_count') AS SIGNED) AS snapshot_message_count,
+               CAST(JSON_EXTRACT(diagnostic_json, '$.max_steps') AS SIGNED) AS max_steps,
+               CAST(JSON_EXTRACT(diagnostic_json, '$.timeout_seconds') AS SIGNED) AS timeout_seconds,
+               CAST(JSON_EXTRACT(diagnostic_json, '$.duration_ms') AS SIGNED) AS duration_ms,
+               CAST(JSON_EXTRACT(diagnostic_json, '$.entries_before') AS SIGNED) AS entries_before,
+               CAST(JSON_EXTRACT(diagnostic_json, '$.entries_after') AS SIGNED) AS entries_after,
+               CAST(JSON_EXTRACT(diagnostic_json, '$.applied_count') AS SIGNED) AS applied_count,
+               COALESCE(terminal_detail,
+                        JSON_UNQUOTE(JSON_EXTRACT(diagnostic_json, '$.error_message'))) AS error_message,
+               CAST(diagnostic_json AS CHAR) AS detail_json,
+               created_at AS create_time
+        FROM runtime_work_items
         WHERE deleted = 0
-          AND trigger_request_id IN
+          AND work_class = 'memory_capture'
+          AND request_id IN
         <foreach collection="triggerRequestIds" item="triggerRequestId"
                  open="(" separator="," close=")">
             #{triggerRequestId}
         </foreach>
-        ORDER BY trigger_request_id ASC, create_time ASC, id ASC
+        ORDER BY request_id ASC, created_at ASC, work_id ASC
     </select>
 
 </mapper>

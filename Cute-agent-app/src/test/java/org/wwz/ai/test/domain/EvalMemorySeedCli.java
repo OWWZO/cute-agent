@@ -10,9 +10,8 @@ import org.wwz.ai.Application;
 import org.wwz.ai.domain.agent.ledger.model.DialogueSessionUpsertRecord;
 import org.wwz.ai.domain.agent.ledger.model.ExecutionLedgerConstants;
 import org.wwz.ai.domain.agent.memory.SessionContextChainService;
-import org.wwz.ai.domain.agent.memory.ltm.CuratedMemoryScope;
-import org.wwz.ai.domain.agent.memory.ltm.CuratedMemoryStore;
-import org.wwz.ai.domain.agent.memory.ltm.LtmOwner;
+import org.wwz.ai.domain.agent.memory.file.MemoryIndexPort;
+import org.wwz.ai.domain.agent.memory.file.MemoryPaths;
 import org.wwz.ai.domain.agent.runtime.dto.Message;
 import org.wwz.ai.domain.agent.runtime.enums.RoleType;
 import org.wwz.ai.infrastructure.dao.cute.IDialogueSessionLedgerDao;
@@ -35,7 +34,7 @@ import java.util.Set;
  * Eval-only seed entry point for cross-session context chain.
  *
  * <p>The CLI stays in the test source tree and only writes the evaluation database.
- * It uses the same session, context-chain and curated-memory tables as production,
+ * It uses the same session, context-chain and memory files (MEMORY.md / memory/topics) as production,
  * but accepts an explicit historical timestamp so LongMemEval sessions retain
  * their official dates.</p>
  */
@@ -239,27 +238,36 @@ public final class EvalMemorySeedCli {
         if (entries == null || entries.isEmpty()) {
             return 0;
         }
-        CuratedMemoryStore store = context.getBeanProvider(CuratedMemoryStore.class)
+        MemoryIndexPort port = context.getBeanProvider(MemoryIndexPort.class)
                 .getIfAvailable();
-        if (store == null) {
+        if (port == null) {
             throw new IllegalStateException(
-                    "curated memory was requested but memory.ltm is disabled");
+                    "curated memory was requested but memory index is unavailable");
         }
+        // spec 034 第 4 批：策展条目落记忆文件（user→MEMORY.md，curated→topics），
+        // 写文件触发投影进 claims/search，检索口径与生产一致。
+        java.util.Map<String, StringBuilder> byPath = new java.util.LinkedHashMap<>();
         int inserted = 0;
         for (int i = 0; i < entries.size(); i++) {
             JSONObject entry = entries.getJSONObject(i);
-            CuratedMemoryScope scope = CuratedMemoryScope.fromCode(
-                    required(entry, "scope"));
-            var write = store.add(
-                    LtmOwner.user(userId),
-                    scope,
-                    required(entry, "content"),
-                    null,
-                    "eval-memory-seed",
-                    "system");
-            if (write.isSuccess()) {
-                inserted++;
-            }
+            String scope = required(entry, "scope").trim().toLowerCase(Locale.ROOT);
+            String path = switch (scope) {
+                case "user" -> MemoryPaths.CORE_PATH;
+                case "curated", "memory" -> "memory/topics/eval-seed.md";
+                default -> throw new IllegalArgumentException(
+                        "unknown curated entry scope: " + scope);
+            };
+            byPath.computeIfAbsent(path, ignored -> new StringBuilder())
+                    .append("- ").append(required(entry, "content").trim()).append('\n');
+            inserted++;
+        }
+        for (var item : byPath.entrySet()) {
+            String existing = String.valueOf(
+                    port.get(userId, item.getKey(), 1, 2000).getOrDefault("content", ""));
+            String merged = existing.isBlank()
+                    ? item.getValue().toString()
+                    : existing.stripTrailing() + "\n" + item.getValue();
+            port.writeFile(userId, item.getKey(), merged);
         }
         return inserted;
     }

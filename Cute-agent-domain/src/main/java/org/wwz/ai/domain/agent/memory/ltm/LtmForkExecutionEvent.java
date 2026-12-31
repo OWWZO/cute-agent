@@ -8,7 +8,8 @@ import lombok.NoArgsConstructor;
 import java.time.LocalDateTime;
 
 /**
- * LTM fork 执行观测事件（表 ai_agent_ltm_fork_execution）。
+ * LTM fork 执行观测 DTO（spec 034 第 4 批起数据源为 runtime_work_items
+ * work_class=memory_capture，旧表 ai_agent_ltm_fork_execution 已删除）。
  * 覆盖：上下文压缩前 flush、background review。
  */
 @Data

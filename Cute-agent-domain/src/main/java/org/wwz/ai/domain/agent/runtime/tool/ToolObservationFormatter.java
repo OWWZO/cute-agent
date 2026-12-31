@@ -6,7 +6,6 @@ import org.apache.commons.lang3.StringUtils;
 import org.wwz.ai.domain.agent.runtime.llm.content.ModelContent;
 import org.wwz.ai.domain.agent.runtime.tool.common.AgentDispatchTool;
 import org.wwz.ai.domain.agent.runtime.tool.common.AgentOutputFormatter;
-import org.wwz.ai.domain.agent.runtime.tool.common.SessionSearchTool;
 import org.wwz.ai.domain.agent.runtime.tool.common.WebFetchTool;
 import org.wwz.ai.domain.agent.runtime.tool.common.WebSearchTool;
 import org.wwz.ai.domain.agent.runtime.tool.common.mcp.McpToolNames;
@@ -50,7 +49,7 @@ public final class ToolObservationFormatter {
             Map.entry("workspace_write", ToolObservationFormatter::projectWrite),
             Map.entry("workspace_cd", ToolObservationFormatter::projectCd),
             Map.entry(DataQueryToolNames.RUN_SQL, ToolObservationFormatter::projectRunSql),
-            Map.entry(SessionSearchTool.TOOL_NAME, ToolObservationFormatter::projectSessionSearch),
+            Map.entry("memory_search", ToolObservationFormatter::projectMemorySearch),
             Map.entry("host_cli", ToolObservationFormatter::projectCli),
             Map.entry("browser", ToolObservationFormatter::projectBrowser),
             Map.entry("agent_browser", ToolObservationFormatter::projectBrowser),
@@ -73,7 +72,6 @@ public final class ToolObservationFormatter {
             Map.entry(McpToolNames.TOOL_SEARCH, ToolObservationFormatter::projectToolSearch),
             Map.entry(McpToolNames.TOOL_DESCRIBE, ToolObservationFormatter::projectToolDescribe),
             Map.entry(McpToolNames.TOOL_CALL, ToolObservationFormatter::projectToolCall),
-            Map.entry(ToolNameAliases.MEMORY, ToolObservationFormatter::projectMemory),
             Map.entry("code_execution", ToolObservationFormatter::projectCodeExecution),
             Map.entry("bash", ToolObservationFormatter::projectBash),
             Map.entry("exec_command", ToolObservationFormatter::projectShellSession),
@@ -108,7 +106,7 @@ public final class ToolObservationFormatter {
             McpToolNames.LIST_MCP_RESOURCES, McpToolNames.LIST_MCP_RESOURCE_TEMPLATES, McpToolNames.READ_MCP_RESOURCE,
             AgentDispatchTool.NAME, TaskToolNames.SEND_MESSAGE, TaskToolNames.TASK_STOP,
             McpToolNames.TOOL_CALL,
-            ToolNameAliases.MEMORY);
+            "memory_search", "forget_plan", "forget_confirm");
 
     private static final String[] BINARY_JSON_KEYS = {
             "\"imageBase64\"", "\"image_base64\""
@@ -764,222 +762,6 @@ public final class ToolObservationFormatter {
         return String.join(", ", rendered);
     }
 
-    // ---- session_search ----
-
-    private static String projectSessionSearch(Map<?, ?> data) {
-        Map<?, ?> payload = data;
-        Object nestedResult = data.get("result");
-        if (nestedResult instanceof Map<?, ?> resultMap) {
-            payload = resultMap;
-        } else if (nestedResult instanceof String raw) {
-            try {
-                Object parsed = JSON.parse(raw);
-                if (parsed instanceof Map<?, ?> resultMap) {
-                    payload = resultMap;
-                }
-            } catch (Exception ignored) {
-                return null;
-            }
-        }
-
-        String mode = text(payload.get("mode"));
-        if ("read".equals(mode) || "scroll".equals(mode)) {
-            return projectSessionMessages(payload);
-        }
-        if ("discover".equals(mode)) {
-            return projectSessionDiscover(payload);
-        }
-        if ("browse".equals(mode)) {
-            return projectSessionBrowse(payload);
-        }
-        return null;
-    }
-
-    private static final int SESSION_SEARCH_MAX_CHARS = 9_000;
-    private static final int SESSION_DISCOVER_FULL_RESULT_LIMIT = 2;
-    private static final int SESSION_DISCOVER_FULL_CONTENT_MAX_CHARS = 1_800;
-    private static final int SESSION_DISCOVER_EVIDENCE_MAX_CHARS = 1_200;
-
-    private static String projectSessionMessages(Map<?, ?> data) {
-        List<?> messages = list(data.get("messages"));
-        StringBuilder header = new StringBuilder();
-        header.append(text(data.get("mode")))
-                .append(" session_id=").append(StringUtils.defaultString(text(data.get("session_id"))))
-                .append(" message_count=").append(intOf(data.get("message_count"), messages.size()));
-        if (data.get("truncated") != null) {
-            header.append(" truncated=").append(data.get("truncated"));
-        }
-        if (data.get("messages_before") != null) {
-            header.append(" messages_before=").append(data.get("messages_before"));
-        }
-        if (data.get("messages_after") != null) {
-            header.append(" messages_after=").append(data.get("messages_after"));
-        }
-        String prefix = header.toString();
-        int totalMessages = intOf(data.get("message_count"), messages.size());
-        int maxPerMessage = totalMessages <= 8 ? 1_400 : 100;
-        int perMessage = messages.isEmpty()
-                ? 0
-                : Math.max(120, Math.min(maxPerMessage,
-                (SESSION_SEARCH_MAX_CHARS - prefix.length() - 200) / messages.size()));
-        String rendered = renderSessionMessages(prefix, messages, perMessage);
-        for (int attempt = 0; attempt < 3 && rendered.length() > SESSION_SEARCH_MAX_CHARS; attempt++) {
-            perMessage = Math.max(80, perMessage * 3 / 4);
-            rendered = renderSessionMessages(prefix, messages, perMessage);
-        }
-        return rendered.length() <= SESSION_SEARCH_MAX_CHARS
-                ? rendered
-                : ToolObservationSerializer.truncateForLlm(rendered, SESSION_SEARCH_MAX_CHARS);
-    }
-
-    private static String renderSessionMessages(String prefix, List<?> messages, int perMessage) {
-        StringBuilder out = new StringBuilder(prefix);
-        for (Object item : messages) {
-            if (!(item instanceof Map<?, ?> row)) {
-                continue;
-            }
-            String role = StringUtils.defaultString(text(row.get("role")));
-            String content = StringUtils.defaultString(text(row.get("content")));
-            int cap = "USER".equalsIgnoreCase(role)
-                    ? Math.max(perMessage, Math.min(1_200, perMessage * 2))
-                    : perMessage;
-            out.append("\n[id=").append(StringUtils.defaultString(text(row.get("id"))))
-                    .append(" seq=").append(StringUtils.defaultString(text(row.get("seq_no"))))
-                    .append(" role=").append(role).append("] ")
-                    .append(truncate(content.strip(), cap));
-        }
-        return out.toString();
-    }
-
-    private static String projectSessionDiscover(Map<?, ?> data) {
-        List<?> results = list(data.get("results"));
-        StringBuilder out = new StringBuilder("discover count=")
-                .append(intOf(data.get("count"), results.size()));
-        String backend = text(data.get("search_backend"));
-        if (StringUtils.isNotBlank(backend)) {
-            out.append(" backend=").append(backend);
-        }
-        if (Boolean.TRUE.equals(data.get("fallback"))) {
-            out.append(" fallback=true");
-            List<?> fallbackTerms = list(data.get("fallback_terms"));
-            if (!fallbackTerms.isEmpty()) {
-                out.append(" fallback_terms=").append(StringUtils.join(fallbackTerms, ","));
-            }
-        }
-        if (!results.isEmpty()) {
-            out.append("\nconflict_policy=Prefer the newest last_active_at as current truth "
-                    + "unless the question explicitly asks about an earlier or historical state.");
-        }
-        List<?> labelEvidence = list(data.get("label_evidence"));
-        if (!labelEvidence.isEmpty()) {
-            out.append("\nlabel_evidence=ranked matches from the complete retrieved context:");
-            for (Object evidenceItem : labelEvidence) {
-                if (!(evidenceItem instanceof Map<?, ?> evidenceRow)) {
-                    continue;
-                }
-                out.append("\n  label=").append(text(evidenceRow.get("label")))
-                        .append(" score=").append(text(evidenceRow.get("score")))
-                        .append(" sample=")
-                        .append(truncate(text(evidenceRow.get("sample")), 360));
-                if (out.length() >= SESSION_SEARCH_MAX_CHARS) {
-                    break;
-                }
-            }
-        }
-        for (int index = 0; index < results.size(); index++) {
-            Object item = results.get(index);
-            if (!(item instanceof Map<?, ?> row)) {
-                continue;
-            }
-            out.append("\n- session=").append(StringUtils.defaultString(text(row.get("session_id"))))
-                    .append(" match=").append(StringUtils.defaultString(text(row.get("match_message_id"))))
-                    .append(" role=").append(StringUtils.defaultString(text(row.get("matched_role"))));
-            String title = text(row.get("title"));
-            if (StringUtils.isNotBlank(title)) {
-                out.append(" title=").append(truncate(title, 120));
-            }
-            String lastActiveAt = text(row.get("last_active_at"));
-            if (StringUtils.isNotBlank(lastActiveAt)) {
-                out.append(" last_active_at=").append(truncate(lastActiveAt, 80));
-            }
-            Object searchScore = row.get("search_score");
-            if (searchScore != null) {
-                out.append(" search_score=").append(searchScore);
-            }
-            if (Boolean.TRUE.equals(row.get("content_truncated"))) {
-                out.append(" content_truncated=true");
-            }
-
-            String content = text(row.get("content"));
-            String snippet = text(row.get("snippet"));
-            List<?> evidenceWindows = list(row.get("evidence_windows"));
-            boolean useFullContent = index < SESSION_DISCOVER_FULL_RESULT_LIMIT
-                    && StringUtils.isNotBlank(content)
-                    && content.length() <= SESSION_DISCOVER_FULL_CONTENT_MAX_CHARS;
-            if (useFullContent) {
-                int remaining = SESSION_SEARCH_MAX_CHARS - out.length() - 32;
-                int cap = Math.max(0, Math.min(SESSION_DISCOVER_FULL_CONTENT_MAX_CHARS, remaining));
-                if (cap > 0) {
-                    String normalized = content.strip();
-                    out.append("\n  content: ").append(truncate(normalized, cap));
-                    if (normalized.length() > cap) {
-                        out.append(" content_truncated_at_observation_budget=true");
-                    }
-                }
-            } else if (!evidenceWindows.isEmpty()) {
-                for (int windowIndex = 0; windowIndex < evidenceWindows.size(); windowIndex++) {
-                    String evidenceWindow = text(evidenceWindows.get(windowIndex));
-                    if (StringUtils.isBlank(evidenceWindow)) {
-                        continue;
-                    }
-                    out.append("\n  evidence_window[").append(windowIndex + 1).append("]: ")
-                            .append(truncate(
-                                    evidenceWindow.strip(),
-                                    SESSION_DISCOVER_EVIDENCE_MAX_CHARS));
-                    if (out.length() >= SESSION_SEARCH_MAX_CHARS) {
-                        break;
-                    }
-                }
-                if (StringUtils.isNotBlank(content)) {
-                    out.append(" content_omitted_large=true");
-                }
-            } else if (StringUtils.isNotBlank(snippet)) {
-                out.append("\n  evidence: ")
-                        .append(truncate(snippet.strip(), SESSION_DISCOVER_EVIDENCE_MAX_CHARS));
-                if (StringUtils.isNotBlank(content)) {
-                    out.append(" content_omitted_large=true");
-                }
-            }
-            if (out.length() >= SESSION_SEARCH_MAX_CHARS) {
-                break;
-            }
-        }
-        return out.length() <= SESSION_SEARCH_MAX_CHARS
-                ? out.toString()
-                : ToolObservationSerializer.truncateForLlm(out.toString(), SESSION_SEARCH_MAX_CHARS);
-    }
-
-    private static String projectSessionBrowse(Map<?, ?> data) {
-        List<?> results = list(data.get("results"));
-        StringBuilder out = new StringBuilder("browse count=")
-                .append(intOf(data.get("count"), results.size()));
-        for (Object item : results) {
-            if (!(item instanceof Map<?, ?> row)) {
-                continue;
-            }
-            out.append("\n- session=").append(StringUtils.defaultString(text(row.get("session_id"))));
-            String title = text(row.get("title"));
-            if (StringUtils.isNotBlank(title)) {
-                out.append(" title=").append(truncate(title, 120));
-            }
-            String preview = text(row.get("preview"));
-            if (StringUtils.isNotBlank(preview)) {
-                out.append("\n  ").append(truncate(preview.strip(), 240));
-            }
-        }
-        return out.toString();
-    }
-
     // ---- WebSearch ----
 
     /** 单条命中摘要的截断长度：200 会把一句话结论截断，300 能保住大多数摘要的主干。 */
@@ -1457,7 +1239,7 @@ public final class ToolObservationFormatter {
         return out.length() == 0 ? null : out.toString();
     }
 
-    // ---- ToolSearch / ToolDescribe / memory ----
+    // ---- ToolSearch / ToolDescribe / memory_search ----
 
     private static String projectToolSearch(Map<?, ?> data) {
         List<?> matches = list(data.get("matches"));
@@ -1534,55 +1316,50 @@ public final class ToolObservationFormatter {
         return text.stripTrailing();
     }
 
-    private static String projectMemory(Map<?, ?> data) {
+    /**
+     * memory_search 投影：提炼结论在前、原文瘦索引在后，每条只留
+     * 路径/行号与文本，丢弃内部 ID 与分数明细之外的传输元数据。
+     */
+    private static String projectMemorySearch(Map<?, ?> data) {
         String message = text(data.get("message"));
-        StringBuilder out = new StringBuilder(StringUtils.defaultString(message));
-        Object results = data.get("results");
-        if (results instanceof List<?> items && !items.isEmpty()) {
-            if (out.length() > 0) {
-                out.append("\n\n");
+        StringBuilder out = new StringBuilder();
+        if (StringUtils.isNotBlank(message)) {
+            out.append(message.strip());
+        }
+        appendMemoryHits(out, "refined", list(data.get("refined")));
+        appendMemoryHits(out, "raw", list(data.get("raw")));
+        if (out.length() == 0) {
+            return "memory_search: no hits";
+        }
+        return out.toString();
+    }
+
+    private static void appendMemoryHits(StringBuilder out, String layer, List<?> hits) {
+        if (hits.isEmpty()) {
+            return;
+        }
+        if (out.length() > 0) {
+            out.append("\n\n");
+        }
+        out.append(layer).append(" (").append(hits.size()).append("):");
+        for (Object item : hits) {
+            if (!(item instanceof Map<?, ?> row)) {
+                continue;
             }
-            for (int index = 0; index < items.size(); index++) {
-                if (!(items.get(index) instanceof Map<?, ?> row)) {
-                    continue;
+            String body = StringUtils.firstNonBlank(
+                    text(row.get("text")), text(row.get("snippet")), text(row.get("body")));
+            String path = text(row.get("path"));
+            Object line = row.get("line") != null ? row.get("line") : row.get("line_start");
+            out.append("\n- ");
+            if (StringUtils.isNotBlank(path)) {
+                out.append(path);
+                if (line != null) {
+                    out.append("#L").append(line);
                 }
-                if (index > 0) {
-                    out.append('\n');
-                }
-                out.append("- op ").append(index + 1).append(": ")
-                        .append(Boolean.TRUE.equals(row.get("success")) ? "success" : "failed");
-                String itemMessage = text(row.get("message"));
-                if (StringUtils.isNotBlank(itemMessage)) {
-                    out.append("; ").append(itemMessage.strip());
-                }
-                if (Boolean.TRUE.equals(row.get("staged"))) {
-                    out.append(" [staged]");
-                }
-                if (Boolean.TRUE.equals(row.get("no_change"))) {
-                    out.append(" [no change]");
-                }
+                out.append(": ");
             }
+            out.append(truncate(StringUtils.defaultString(body).strip(), 600));
         }
-        if (Boolean.TRUE.equals(data.get("staged"))) {
-            out.append("\n[staged]");
-        }
-        if (Boolean.TRUE.equals(data.get("no_change"))) {
-            out.append("\n[no change]");
-        }
-        int used = intOf(data.get("used_chars"), 0);
-        int limit = intOf(data.get("limit_chars"), 0);
-        if (results instanceof List<?> items) {
-            for (Object item : items) {
-                if (item instanceof Map<?, ?> row) {
-                    used = Math.max(used, intOf(row.get("used_chars"), 0));
-                    limit = Math.max(limit, intOf(row.get("limit_chars"), 0));
-                }
-            }
-        }
-        if (limit > 0 && (used * 10 >= limit * 8 || !Boolean.TRUE.equals(data.get("success")))) {
-            out.append("\nusage: ").append(used).append('/').append(limit);
-        }
-        return out.length() == 0 ? null : out.toString();
     }
 
     // ---- code_execution / bash ----

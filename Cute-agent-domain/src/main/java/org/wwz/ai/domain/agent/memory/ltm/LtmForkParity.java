@@ -13,14 +13,17 @@ import java.util.Set;
  */
 public final class LtmForkParity {
 
-    public static final Set<String> MEMORY_ONLY_WHITELIST = Set.of("memory");
+    /** flush fork：仅 workspace 文件工具写记忆目录（spec 034 第 4 批）。 */
+    public static final Set<String> MEMORY_ONLY_WHITELIST = Set.of(
+            "workspace_read", "workspace_write", "workspace_edit");
 
     /**
      * Background review 策展候选工具（再与父会话实际 tools 取交集）。
      * skill 创作路径：workspace_* / skill_view / skills_search / exec_command / write_stdin（Skill Creator）。
      */
     public static final Set<String> CURATOR_CANDIDATE_TOOLS = Set.of(
-            "memory",
+            "memory_search",
+            "memory_get",
             "workspace_read",
             "workspace_write",
             "workspace_edit",
@@ -60,7 +63,7 @@ public final class LtmForkParity {
         return forFlush(frozenSystemPrompt, parentTools, conversationSnapshot);
     }
 
-    /** 压缩前 flush：仅 memory。 */
+    /** 压缩前 flush：仅 workspace 文件工具。 */
     public static LtmForkParity forFlush(String frozenSystemPrompt,
                                          ToolCollection parentTools,
                                          List<Message> conversationSnapshot) {
@@ -83,11 +86,10 @@ public final class LtmForkParity {
     }
 
     /**
-     * 固定策展候选 ∩ 父会话实际工具名；保证至少含 memory（fork 侧会确保 memory 可执行）。
+     * 固定策展候选 ∩ 父会话实际工具名；保证至少含 workspace 文件工具。
      */
     public static Set<String> resolveCuratorWhitelist(ToolCollection parentTools) {
-        Set<String> out = new LinkedHashSet<>();
-        out.add("memory");
+        Set<String> out = new LinkedHashSet<>(MEMORY_ONLY_WHITELIST);
         if (parentTools == null) {
             return Set.copyOf(out);
         }

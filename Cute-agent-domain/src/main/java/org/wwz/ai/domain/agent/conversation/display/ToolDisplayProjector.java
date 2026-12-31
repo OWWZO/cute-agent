@@ -112,11 +112,13 @@ public final class ToolDisplayProjector {
     private static final Set<String> READ_MCP_RESOURCE_TOOLS = Set.of(
             "read_mcp_resource"
     );
-    private static final Set<String> MEMORY_TOOLS = Set.of("memory");
-    private static final Set<String> SESSION_SEARCH_TOOLS = Set.of(
-            "session_search", "sessionsearch"
+    private static final Set<String> MEMORY_TOOLS = Set.of(
+            "memory_get", "memory_explain", "forget_plan", "forget_confirm"
     );
-    private static final Set<String> RUN_SQL_TOOLS = Set.of("run_sql", "runsql");
+    private static final Set<String> MEMORY_SEARCH_TOOLS = Set.of(
+            "memory_search", "chat_read_messages"
+    );
+    private static final Set<String> RUN_SQL_TOOLS = Set.of("run_sql", "runsql", "ledger_sql");
     private static final Set<String> UI_COMPONENTS_TOOLS = Set.of(
             "get_ui_components", "getuicomponents"
     );
@@ -190,8 +192,8 @@ public final class ToolDisplayProjector {
             display = readMcpResource(inputMap, resultMap);
         } else if (MEMORY_TOOLS.contains(normalized)) {
             display = memory(inputMap, resultMap, text);
-        } else if (SESSION_SEARCH_TOOLS.contains(normalized)) {
-            display = sessionSearch(inputMap, resultMap, text);
+        } else if (MEMORY_SEARCH_TOOLS.contains(normalized)) {
+            display = memorySearch(inputMap, resultMap, text);
         } else if (RUN_SQL_TOOLS.contains(normalized)) {
             display = runSql(inputMap, resultMap, text, artifacts, failed);
         } else if (UI_COMPONENTS_TOOLS.contains(normalized)) {
@@ -701,7 +703,6 @@ public final class ToolDisplayProjector {
         }
         return switch (target.toLowerCase(Locale.ROOT)) {
             case "user" -> "用户画像";
-            case "curated" -> "Agent 笔记";
             default -> target;
         };
     }
@@ -738,23 +739,20 @@ public final class ToolDisplayProjector {
         return values.isEmpty() ? null : String.join(" · ", values);
     }
 
-    private static ToolDisplay sessionSearch(Map<String, Object> input,
-                                             Map<String, Object> result,
-                                             String text) {
-        String query = firstText(result.get("query"), input.get("query"));
+    private static ToolDisplay memorySearch(Map<String, Object> input,
+                                            Map<String, Object> result,
+                                            String text) {
         List<Map<String, Object>> messages = listOfMaps(result.get("messages"));
         if (!messages.isEmpty()) {
             List<ToolDisplay.ListItem> items = new ArrayList<>();
             for (int i = 0; i < Math.min(messages.size(), MAX_LIST_ITEMS); i++) {
                 Map<String, Object> message = messages.get(i);
                 String role = sessionRole(firstText(message.get("role")));
-                String id = firstText(message.get("id"));
-                boolean anchor = bool(message.get("anchor"));
                 items.add(new ToolDisplay.ListItem(
                         role == null ? "消息" : role,
-                        id == null ? null : "#" + id + (anchor ? " · 定位点" : ""),
-                        capText(firstText(message.get("content")), MAX_SNIPPET),
-                        anchor ? "in_progress" : null,
+                        firstText(message.get("created_at")),
+                        capText(firstText(message.get("body"), message.get("content")), MAX_SNIPPET),
+                        null,
                         null
                 ));
             }
@@ -766,52 +764,36 @@ public final class ToolDisplayProjector {
                     messages.size() > MAX_LIST_ITEMS ? Boolean.TRUE : null
             );
         }
-        List<Map<String, Object>> results = listOfMaps(result.get("results"));
-        if (!results.isEmpty()) {
-            String mode = firstText(result.get("mode"));
+        List<Map<String, Object>> hits = new ArrayList<>();
+        hits.addAll(listOfMaps(result.get("refined")));
+        hits.addAll(listOfMaps(result.get("raw")));
+        if (!hits.isEmpty()) {
             List<ToolDisplay.ListItem> items = new ArrayList<>();
-            for (int i = 0; i < Math.min(results.size(), MAX_LIST_ITEMS); i++) {
-                Map<String, Object> hit = results.get(i);
-                String title = firstText(hit.get("title"), hit.get("session_id"), "会话");
-                String sessionId = firstText(hit.get("session_id"));
-                String snippet = firstText(
-                        hit.get("snippet"),
-                        hit.get("preview"),
-                        hit.get("content")
-                );
-                String meta = firstText(
-                        hit.get("last_active_at"),
-                        hit.get("search_score") == null ? null : "相关度 " + hit.get("search_score")
-                );
+            for (int i = 0; i < Math.min(hits.size(), MAX_LIST_ITEMS); i++) {
+                Map<String, Object> hit = hits.get(i);
+                String path = firstText(hit.get("path"), hit.get("title"), hit.get("session_id"), "记忆");
+                Object line = hit.get("line") != null ? hit.get("line") : hit.get("line_start");
+                String snippet = firstText(hit.get("text"), hit.get("snippet"), hit.get("body"));
                 items.add(new ToolDisplay.ListItem(
-                        title,
-                        sessionId != null && !sessionId.equals(title) ? sessionId : null,
+                        line == null ? path : path + "#L" + line,
+                        "raw".equals(firstText(hit.get("layer"))) ? "对话原文" : "提炼结论",
                         capText(snippet, MAX_SNIPPET),
                         null,
-                        meta
+                        hit.get("score") == null ? null : "相关度 " + hit.get("score")
                 ));
             }
-            boolean browse = "browse".equalsIgnoreCase(mode);
-            String summary;
-            if (browse) {
-                summary = "最近会话 · " + items.size() + " 个";
-            } else {
-                summary = "搜索会话"
-                        + (query == null ? "" : " · " + capText(query, 80))
-                        + " · " + items.size() + " 条";
-            }
             return new ToolDisplay.ListView(
-                    summary,
-                    browse ? "没有历史会话" : "没有找到匹配的会话记录",
-                    items.isEmpty() ? (browse ? "开始新对话后这里会出现历史记录。" : "换一个更短或更具体的关键词再试。") : null,
+                    "记忆检索 · " + items.size() + " 条",
+                    "没有找到匹配的记忆",
+                    null,
                     items,
-                    results.size() > MAX_LIST_ITEMS ? Boolean.TRUE : null
+                    hits.size() > MAX_LIST_ITEMS ? Boolean.TRUE : null
             );
         }
         String message = firstText(result.get("message"), result.get("error"));
         if (message != null) {
             return new ToolDisplay.ListView(
-                    "会话检索 · 未完成",
+                    "记忆检索 · 未完成",
                     message,
                     null,
                     List.of(),
@@ -822,8 +804,8 @@ public final class ToolDisplayProjector {
             return text(firstLine(text), text);
         }
         return new ToolDisplay.ListView(
-                query == null ? "会话检索 · 0 条" : "搜索会话 · " + capText(query, 80) + " · 0 条",
-                "没有找到匹配的会话记录",
+                "记忆检索 · 0 条",
+                "没有找到匹配的记忆",
                 "换一个更短或更具体的关键词再试。",
                 List.of(),
                 null

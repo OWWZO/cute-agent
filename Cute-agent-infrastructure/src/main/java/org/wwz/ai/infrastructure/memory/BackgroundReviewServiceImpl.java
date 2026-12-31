@@ -5,7 +5,7 @@ import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
 import org.wwz.ai.domain.agent.memory.ltm.BackgroundReviewService;
-import org.wwz.ai.domain.agent.memory.ltm.CuratedMemoryStore;
+import org.wwz.ai.domain.agent.memory.file.MemoryIndexPort;
 import org.wwz.ai.domain.agent.memory.ltm.LtmAgentForkSupport;
 import org.wwz.ai.domain.agent.memory.ltm.LtmForkExecutionEvent;
 import org.wwz.ai.domain.agent.memory.ltm.LtmForkParity;
@@ -14,7 +14,6 @@ import org.wwz.ai.domain.agent.memory.ltm.LtmOwner;
 import org.wwz.ai.domain.agent.runtime.CuteRuntimeDependencies;
 import org.wwz.ai.domain.agent.runtime.dto.Message;
 import org.wwz.ai.domain.agent.runtime.tool.ToolCollection;
-import org.wwz.ai.infrastructure.dao.cute.ILtmForkExecutionDao;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -46,8 +45,7 @@ public class BackgroundReviewServiceImpl implements BackgroundReviewService {
             new ThreadPoolExecutor.AbortPolicy());
 
     private final ObjectProvider<CuteRuntimeDependencies> runtimeDependenciesProvider;
-    private final ObjectProvider<CuratedMemoryStore> curatedMemoryStoreProvider;
-    private final ObjectProvider<ILtmForkExecutionDao> ltmForkExecutionDaoProvider;
+    private final ObjectProvider<MemoryIndexPort> memoryIndexPortProvider;
 
     private final Map<String, AtomicInteger> turnCounters = new ConcurrentHashMap<>();
     private final Map<String, Boolean> inFlight = new ConcurrentHashMap<>();
@@ -58,11 +56,9 @@ public class BackgroundReviewServiceImpl implements BackgroundReviewService {
     private volatile long timeoutSeconds = 90L;
 
     public BackgroundReviewServiceImpl(ObjectProvider<CuteRuntimeDependencies> runtimeDependenciesProvider,
-                                       ObjectProvider<CuratedMemoryStore> curatedMemoryStoreProvider,
-                                       ObjectProvider<ILtmForkExecutionDao> ltmForkExecutionDaoProvider) {
+                                       ObjectProvider<MemoryIndexPort> memoryIndexPortProvider) {
         this.runtimeDependenciesProvider = runtimeDependenciesProvider;
-        this.curatedMemoryStoreProvider = curatedMemoryStoreProvider;
-        this.ltmForkExecutionDaoProvider = ltmForkExecutionDaoProvider;
+        this.memoryIndexPortProvider = memoryIndexPortProvider;
     }
 
     public void configure(boolean enabled, int nudgeInterval, long timeoutSeconds, int maxSteps) {
@@ -154,13 +150,10 @@ public class BackgroundReviewServiceImpl implements BackgroundReviewService {
                                List<Message> snapshot,
                                String parentSystemPrompt,
                                ToolCollection parentTools) {
-        CuratedMemoryStore store = curatedMemoryStoreProvider.getIfAvailable();
         CuteRuntimeDependencies deps = runtimeDependenciesProvider.getIfAvailable();
-        if (store == null || deps == null) {
-            log.warn("background-review abort storeOrDepsNull sessionId={} store={} deps={}",
-                    sessionId, store != null, deps != null);
-            recordSkip(sessionId, requestId, owner, snapshot,
-                    store == null ? "store-null" : "deps-null");
+        if (deps == null) {
+            log.warn("background-review abort depsNull sessionId={}", sessionId);
+            recordSkip(sessionId, requestId, owner, snapshot, "deps-null");
             return;
         }
         LtmForkParity parity = LtmForkParity.forReview(parentSystemPrompt, parentTools, snapshot);
@@ -171,7 +164,6 @@ public class BackgroundReviewServiceImpl implements BackgroundReviewService {
                 parity.hasParentTools());
         LtmForkRunResult result = LtmAgentForkSupport.runParityFork(
                 deps,
-                store,
                 owner,
                 sessionId,
                 requestId,
@@ -236,15 +228,38 @@ public class BackgroundReviewServiceImpl implements BackgroundReviewService {
                 .deleted(0);
     }
 
+    /** fork 执行记录改走 runtime_work_items（work_class=memory_capture）。 */
     private void persist(LtmForkExecutionEvent event) {
         try {
-            ILtmForkExecutionDao dao = ltmForkExecutionDaoProvider.getIfAvailable();
-            if (dao == null || event == null) {
+            MemoryIndexPort port = memoryIndexPortProvider.getIfAvailable();
+            if (port == null || event == null) {
                 return;
             }
-            dao.insertEvent(event);
+            String state = switch (event.getStatus() == null ? 0 : event.getStatus()) {
+                case LtmForkExecutionEvent.STATUS_SUCCESS -> "completed";
+                case LtmForkExecutionEvent.STATUS_SKIPPED -> "cancelled";
+                default -> "failed";
+            };
+            java.util.Map<String, Object> detail = new java.util.LinkedHashMap<>();
+            detail.put("fork_kind", event.getForkKind());
+            detail.put("fork_request_id", event.getForkRequestId());
+            detail.put("skip_reason", event.getSkipReason());
+            detail.put("owner_type", event.getOwnerType());
+            detail.put("user_turns", event.getUserTurns());
+            detail.put("snapshot_message_count", event.getSnapshotMessageCount());
+            detail.put("max_steps", event.getMaxSteps());
+            detail.put("timeout_seconds", event.getTimeoutSeconds());
+            detail.put("duration_ms", event.getDurationMs());
+            detail.put("entries_before", event.getEntriesBefore());
+            detail.put("entries_after", event.getEntriesAfter());
+            detail.put("applied_count", event.getAppliedCount());
+            detail.put("error_message", event.getErrorMessage());
+            detail.put("written_entries", event.getDetailJson());
+            port.recordForkWork(event.getOwnerId(), event.getSessionId(),
+                    event.getTriggerRequestId(), event.getForkKind(), state,
+                    com.alibaba.fastjson.JSON.toJSONString(detail), event.getDurationMs());
         } catch (Exception e) {
-            log.warn("record ltm fork review event failed sessionId={}: {}",
+            log.warn("record ltm fork work item failed sessionId={}: {}",
                     event == null ? null : event.getSessionId(), e.toString());
         }
     }
