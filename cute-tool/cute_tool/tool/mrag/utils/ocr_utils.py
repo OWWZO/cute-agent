@@ -12,6 +12,15 @@ from ..generation.vlm import VLLMClient
 dotenv.load_dotenv()
 
 
+def _vlm_ocr_timeout() -> float:
+    try:
+        return max(
+            1.0, float(os.getenv("VLM_OCR_TIMEOUT_SECONDS", "60"))
+        )
+    except ValueError:
+        return 60.0
+
+
 class OCRBase(ABC):
     """OCR 抽象基类。"""
 
@@ -47,7 +56,7 @@ class VLMOCR(OCRBase):
     def ocr(self, image_path: str) -> str:
         try:
             prompt = "提取图片中的文字"
-            client = VLLMClient()
+            client = VLLMClient(timeout=_vlm_ocr_timeout())
             messages = client.convert_messages_with_image_path(prompt, image_path)
             response = client.completions(messages, max_tokens=1024, temperature=0, stream=False)
             return response
@@ -58,17 +67,26 @@ class VLMOCR(OCRBase):
 
 
 class PaddleOCRVLOCR(OCRBase):
+    """PaddleOCR-VL 云 Job；超时/失败/空结果自动降级 vlm-ocr。"""
 
     def __init__(self):
         self._client = PaddleOCRClient()
+        self.used_fallback = False
 
     def ocr(self, image_path: str) -> str:
         try:
-            return self._client.extract_text(image_path)
-        except Exception as e:
+            text = self._client.extract_text(image_path)
+            if (text or "").strip():
+                return text
+            logger.warning(
+                "PaddleOCR 返回空文本，降级 vlm-ocr"
+            )
+        except Exception:
             import traceback
             logger.error(traceback.format_exc())
-            return ""
+            logger.warning("PaddleOCR 失败/超时，降级 vlm-ocr")
+        self.used_fallback = True
+        return VLMOCR().ocr(image_path)
 
 
 def get_ocr_model() -> OCRBase:

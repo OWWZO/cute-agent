@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from cute_tool.tool.mrag.utils.ocr_utils import get_ocr_model
+from cute_tool.tool.mrag.utils.ocr_utils import VLMOCR, get_ocr_model
 
 
 class _FakeResponse:
@@ -141,10 +141,87 @@ class PaddleOCRProviderTest(unittest.TestCase):
                         json_data={"data": {"state": "failed", "errorMsg": "quota exceeded"}}
                     ),
                 ):
-                    with patch("cute_tool.tool.mrag.utils.ocr_utils.logger.error"):
+                    with patch.object(VLMOCR, "ocr", return_value=""):
                         result = get_ocr_model().ocr(image_path)
 
         self.assertEqual("", result)
+
+
+    def test_should_fall_back_to_vlm_when_paddle_job_failed(self):
+        image_path = self._create_test_image()
+
+        with patch.dict(
+            os.environ,
+            {
+                "OCR_TYPE": "paddleocr-vl",
+                "PADDLE_OCR_JOB_URL": "https://paddle.example.com/api/v2/ocr/jobs",
+                "PADDLE_OCR_TOKEN": "test-token",
+                "PADDLE_OCR_POLL_INTERVAL_SECONDS": "0",
+                "PADDLE_OCR_TIMEOUT_SECONDS": "60",
+            },
+            clear=False,
+        ):
+            with patch("requests.post", return_value=_FakeResponse(json_data={"data": {"jobId": "job-1"}})):
+                with patch(
+                    "requests.get",
+                    return_value=_FakeResponse(
+                        json_data={"data": {"state": "failed", "errorMsg": "quota exceeded"}}
+                    ),
+                ):
+                    with patch.object(
+                        VLMOCR, "ocr", return_value="vlm fallback text"
+                    ) as mock_vlm:
+                        model = get_ocr_model()
+                        result = model.ocr(image_path)
+
+        self.assertEqual("vlm fallback text", result)
+        self.assertTrue(model.used_fallback)
+        mock_vlm.assert_called_once_with(image_path)
+
+    def test_should_fall_back_to_vlm_when_paddle_pending_too_long(self):
+        image_path = self._create_test_image()
+
+        with patch.dict(
+            os.environ,
+            {
+                "OCR_TYPE": "paddleocr-vl",
+                "PADDLE_OCR_JOB_URL": "https://paddle.example.com/api/v2/ocr/jobs",
+                "PADDLE_OCR_TOKEN": "test-token",
+                "PADDLE_OCR_POLL_INTERVAL_SECONDS": "0.01",
+                "PADDLE_OCR_TIMEOUT_SECONDS": "90",
+                "PADDLE_OCR_PENDING_TIMEOUT_SECONDS": "0.05",
+            },
+            clear=False,
+        ):
+            with patch("requests.post", return_value=_FakeResponse(json_data={"data": {"jobId": "job-1"}})):
+                with patch(
+                    "requests.get",
+                    return_value=_FakeResponse(
+                        json_data={"data": {"state": "pending"}}
+                    ),
+                ):
+                    with patch.object(
+                        VLMOCR, "ocr", return_value="vlm after pending"
+                    ):
+                        result = get_ocr_model().ocr(image_path)
+
+        self.assertEqual("vlm after pending", result)
+
+    def test_paddle_default_timeout_is_90_seconds(self):
+        from cute_tool.tool.mrag.utils.paddle_ocr_client import (
+            PaddleOCRClient,
+        )
+
+        env = {
+            k: v
+            for k, v in os.environ.items()
+            if k not in ("PADDLE_OCR_TIMEOUT_SECONDS",)
+        }
+        with patch.dict(os.environ, env, clear=True):
+            client = PaddleOCRClient()
+
+        self.assertEqual(90.0, client.timeout_seconds)
+        self.assertEqual(30.0, client.pending_timeout_seconds)
 
 
 if __name__ == "__main__":

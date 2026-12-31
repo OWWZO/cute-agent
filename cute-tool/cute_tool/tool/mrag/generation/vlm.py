@@ -22,18 +22,22 @@ from cute_tool.tool.mrag.utils.retry_utils import stream_with_retry
 class VLLMClient:
     """VLM 客户端（VLM_API_KEY / VLM_MODEL_NAME / VLM_MODEL_BASE_URL）。"""
 
-    def __init__(self, base_url=None, model_name=None, api_key=None):
+    def __init__(self, base_url=None, model_name=None, api_key=None, timeout=None):
         self.api_key = api_key or os.getenv("VLM_API_KEY")
         self.model_name = model_name or os.getenv("VLM_MODEL_NAME")
         # 兼容把 base url 写成具体接口路径的场景，切换到 Java 同款供应商配置时自动归一化。
         self.model_base_url = _normalize_openai_compatible_base_url(
             base_url or os.getenv("VLM_MODEL_BASE_URL")
         )
+        client_kwargs = {}
+        if timeout is not None:
+            client_kwargs["timeout"] = timeout
         self.client = OpenAI(
             api_key=self.api_key,
             base_url=self.model_base_url,
             http_client=DefaultHttpxClient(trust_env=False),
             default_headers=_build_openai_compatible_headers(),
+            **client_kwargs,
         )
         logger.info(f"VLM Client {self.model_base_url}")
 

@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import os
 from pathlib import Path
@@ -176,7 +177,10 @@ async def run_image_ocr(request_id: str, params: dict[str, Any]) -> dict[str, An
         path = resolve_input_path(
             str(fp), request_id=request_id, owner_id=owner_id, cwd=cwd
         )
-        data = run_image_ocr_sync(
+        # OCR 是同步阻塞调用（云 Job 轮询/视觉模型），放线程里跑，
+        # 不堵事件循环；取消时线程自行收尾到超时上限。
+        data = await asyncio.to_thread(
+            run_image_ocr_sync,
             str(path),
             prompt=clean.get("prompt")
             if isinstance(clean.get("prompt"), str)
