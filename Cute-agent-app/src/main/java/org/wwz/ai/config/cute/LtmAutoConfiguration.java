@@ -7,20 +7,17 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.context.annotation.Primary;
 import jakarta.annotation.PostConstruct;
 import jakarta.annotation.PreDestroy;
 import org.wwz.ai.domain.agent.memory.ltm.BackgroundReviewService;
-import org.wwz.ai.domain.agent.memory.ltm.CuratedMemoryStore;
+import org.wwz.ai.domain.agent.adapter.port.HomeFileClient;
+import org.wwz.ai.domain.agent.memory.file.MemoryIndexPort;
 import org.wwz.ai.domain.agent.memory.ltm.LtmManager;
 import org.wwz.ai.domain.agent.memory.ltm.LtmServices;
 import org.wwz.ai.domain.agent.memory.ltm.MemoryFlushService;
-import org.wwz.ai.infrastructure.dao.cute.ILtmCuratedEntryDao;
 import org.wwz.ai.infrastructure.memory.BackgroundReviewServiceImpl;
 import org.wwz.ai.infrastructure.memory.BuiltinMemoryProvider;
-import org.wwz.ai.infrastructure.memory.InMemoryCuratedMemoryStore;
 import org.wwz.ai.infrastructure.memory.MemoryFlushServiceImpl;
-import org.wwz.ai.infrastructure.memory.MyBatisCuratedMemoryStore;
 import org.wwz.ai.infrastructure.memory.holographic.HolographicMemoryProvider;
 import org.wwz.ai.infrastructure.memory.openviking.OpenVikingMemoryProvider;
 
@@ -84,29 +81,14 @@ public class LtmAutoConfiguration {
                 flush != null ? flush.getClass().getSimpleName() : "null");
     }
 
-    @Bean
-    @Primary
-    @ConditionalOnMissingBean(CuratedMemoryStore.class)
-    public CuratedMemoryStore curatedMemoryStore(ObjectProvider<ILtmCuratedEntryDao> curatedEntryDaoProvider,
-                                                 LtmProperties properties) {
-        ILtmCuratedEntryDao dao = curatedEntryDaoProvider.getIfAvailable();
-        int curatedLimit = properties.getCurated().getCharLimit();
-        int userLimit = properties.getCurated().getUserCharLimit();
-        if (dao != null) {
-            log.info("LTM curated store = MyBatisCuratedMemoryStore (persistent table ai_agent_ltm_curated_entry)");
-            return new MyBatisCuratedMemoryStore(dao, curatedLimit, userLimit);
-        }
-        log.warn("LTM curated store = InMemoryCuratedMemoryStore (ILtmCuratedEntryDao missing; "
-                + "memory tool success will NOT write MySQL). Check @Mapper scan and table migration.");
-        return new InMemoryCuratedMemoryStore(curatedLimit, userLimit);
-    }
-
     @Bean(destroyMethod = "shutdownAll")
     @ConditionalOnMissingBean(LtmManager.class)
-    public LtmManager ltmManager(LtmProperties properties, CuratedMemoryStore curatedMemoryStore) {
-        log.info("LTM manager store impl = {}", curatedMemoryStore.getClass().getSimpleName());
+    public LtmManager ltmManager(LtmProperties properties,
+                                 ObjectProvider<MemoryIndexPort> memoryIndexPortProvider,
+                                 ObjectProvider<HomeFileClient> homeFileClientProvider) {
+        log.info("LTM manager = file-layer MEMORY.md core (spec 034 batch4)");
         LtmManager manager = new LtmManager(properties.getPrefetchTimeoutMs());
-        manager.addProvider(new BuiltinMemoryProvider(curatedMemoryStore));
+        manager.addProvider(new BuiltinMemoryProvider(memoryIndexPortProvider, homeFileClientProvider));
         String provider = properties.getProvider() == null ? "none" : properties.getProvider().trim().toLowerCase();
         if ("holographic".equals(provider)) {
             manager.addProvider(new HolographicMemoryProvider());

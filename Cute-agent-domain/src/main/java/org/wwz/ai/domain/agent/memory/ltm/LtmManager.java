@@ -84,10 +84,15 @@ public class LtmManager {
     }
 
     public String buildSystemPrompt() {
+        return buildSystemPrompt(null);
+    }
+
+    /** 按 owner 组装 system 块：内置 Provider 读该 owner 的 MEMORY.md 核心层。 */
+    public String buildSystemPrompt(LtmOwner owner) {
         List<String> blocks = new ArrayList<>();
         for (MemoryProvider provider : providers) {
             try {
-                String block = provider.systemPromptBlock();
+                String block = provider.systemPromptBlock(owner);
                 if (block != null && !block.isBlank()) {
                     blocks.add(block.trim());
                 }

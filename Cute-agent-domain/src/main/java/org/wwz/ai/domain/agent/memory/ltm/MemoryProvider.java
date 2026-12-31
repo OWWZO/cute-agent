@@ -38,6 +38,15 @@ public interface MemoryProvider {
         return "";
     }
 
+    /**
+     * 按 owner 生成 system 块（spec 034 第 4 批）：内置文件层 Provider
+     * 必须按调用方 owner 读 MEMORY.md，禁止单例缓存 owner 串用户。
+     * 外部 Provider 默认忽略 owner 走无参版。
+     */
+    default String systemPromptBlock(LtmOwner owner) {
+        return systemPromptBlock();
+    }
+
     default String prefetch(String query, String sessionId) {
         return "";
     }

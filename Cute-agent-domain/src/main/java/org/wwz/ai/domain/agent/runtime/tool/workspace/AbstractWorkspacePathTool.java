@@ -230,6 +230,39 @@ public abstract class AbstractWorkspacePathTool implements BaseTool {
         return argumentError(code, e.getMessage(), suggestion);
     }
 
+    /**
+     * spec 034 第 4 批：workspace_write/edit 命中记忆路径时发事件并投影
+     * claims/entries/search；投影失败不回滚已落盘文件（对账兜底），只记日志。
+     * skip_memory 上下文（子 Agent/cron）禁止写用户长期画像：直接拒绝投影
+     * 并在结果层由调用方感知——此处只跳过投影，文件写入本身由
+     * LtmMemoryGuard 在工具分发层拦截记忆路径。
+     */
+    /** skip_memory 上下文（子 Agent/cron）禁止写用户长期画像文件。 */
+    protected boolean memoryWriteDenied(AgentContext context, String logicalPath) {
+        return org.wwz.ai.domain.agent.memory.file.MemoryPaths
+                .normalize(logicalHomePath(logicalPath)) != null
+                && org.wwz.ai.domain.agent.memory.ltm.LtmMemoryGuard.isSkipMemory(context);
+    }
+
+    protected void notifyMemoryProjection(AgentContext context, String logicalPath) {
+        try {
+            String normalized = org.wwz.ai.domain.agent.memory.file.MemoryPaths
+                    .normalize(logicalHomePath(logicalPath));
+            if (normalized == null || context == null
+                    || context.getRuntimeDependencies() == null) {
+                return;
+            }
+            var port = context.getRuntimeDependencies().getOptionalMemoryIndexPort();
+            if (port != null && context.getUserId() != null) {
+                port.onMemoryFileWritten(context.getUserId(), normalized,
+                        context.getSessionId(), "inline");
+            }
+        } catch (RuntimeException e) {
+            log.warn("memory projection after workspace write failed path={}: {}",
+                    logicalPath, e.toString());
+        }
+    }
+
     protected ToolResultPayload okResult(Map<String, Object> fields) {
         return ToolResultPayload.okData(getName(), fields);
     }

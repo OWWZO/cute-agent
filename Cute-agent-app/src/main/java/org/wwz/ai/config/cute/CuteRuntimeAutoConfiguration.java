@@ -30,10 +30,9 @@ import org.wwz.ai.domain.agent.memory.SessionContextCompactionService;
 import org.wwz.ai.domain.agent.memory.SessionContextChainService;
 import org.wwz.ai.domain.agent.runtime.cancel.RunCanceller;
 import org.wwz.ai.domain.agent.memory.ltm.BackgroundReviewService;
-import org.wwz.ai.domain.agent.memory.ltm.CuratedMemoryStore;
+import org.wwz.ai.domain.agent.memory.file.MemoryIndexPort;
 import org.wwz.ai.domain.agent.memory.ltm.LtmManager;
 import org.wwz.ai.domain.agent.memory.ltm.MemoryFlushService;
-import org.wwz.ai.domain.agent.memory.ltm.SessionSearchService;
 import org.wwz.ai.application.agent.run.BackgroundTaskWakeAdapter;
 import org.wwz.ai.application.agent.run.BackgroundTaskUiSettlementAdapter;
 import org.wwz.ai.domain.agent.adapter.port.BackgroundTaskCompletionEvent;
@@ -250,9 +249,8 @@ public class CuteRuntimeAutoConfiguration {
                                                                    @Value("${autobots.agent.context-chain.incremental-enabled:true}")
                                                                    boolean incrementalContextChainEnabled,
                                                                    ObjectProvider<LtmManager> ltmManagerProvider,
-                                                                   ObjectProvider<CuratedMemoryStore> curatedMemoryStoreProvider,
-                                                                   ObjectProvider<SessionSearchService> sessionSearchServiceProvider,
-                                                                   ObjectProvider<DataAgentQueryService> dataAgentQueryServiceProvider,
+                                                                   ObjectProvider<MemoryIndexPort> memoryIndexPortProvider,
+                                                                                                                                      ObjectProvider<DataAgentQueryService> dataAgentQueryServiceProvider,
                                                                    ObjectProvider<IChatModelMetadataRepository> chatModelMetadataRepositoryProvider,
                                                                    ObjectProvider<IChatModelRelationRepository> chatModelRelationRepositoryProvider,
                                                                    ObjectProvider<IChatMetricRepository> chatMetricRepositoryProvider,
@@ -308,8 +306,7 @@ public class CuteRuntimeAutoConfiguration {
                 .incrementalContextChainEnabled(incrementalContextChainEnabled)
                 .runCanceller(runCancellerProvider.getIfAvailable())
                 .ltmManager(ltmManagerProvider.getIfAvailable())
-                .curatedMemoryStore(curatedMemoryStoreProvider.getIfAvailable())
-                .sessionSearchService(sessionSearchServiceProvider.getIfAvailable())
+                .memoryIndexPort(memoryIndexPortProvider.getIfAvailable())
                 .dataAgentQueryService(dataAgentQueryServiceProvider.getIfAvailable())
                 .chatModelMetadataRepository(chatModelMetadataRepositoryProvider.getIfAvailable())
                 .chatModelRelationRepository(chatModelRelationRepositoryProvider.getIfAvailable())

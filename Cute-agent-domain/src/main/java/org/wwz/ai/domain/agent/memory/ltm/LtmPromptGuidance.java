@@ -1,191 +1,128 @@
 package org.wwz.ai.domain.agent.memory.ltm;
 
 /**
- * 长期记忆写入规范的唯一文本源。
- *
- * <p>同一组规则会被主 Agent 提示词、{@code memory} 工具 schema、后台复盘 fork、
- * 压缩前 flush fork 和紧凑提醒共同复用，避免不同入口对“什么值得记忆”产生漂移。
- * 记忆快照内容本身由 {@code CuratedMemoryStore#formatSnapshot} 独立负责。</p>
+ * 长期记忆写入规范的唯一文本源（spec 034 第 4 批：Markdown 文件层为源）。
+ * 记忆写入经通用文本文件工具（workspace_read/write/edit）读写 Home 记忆目录，
+ * 不再有专用 memory 读写工具，检索走 memory_search。
  */
 public final class LtmPromptGuidance {
 
-    // -------------------------------------------------------------------------
-    // 工具、fork 和主提示词共同引用的写入判定标准
-    // -------------------------------------------------------------------------
+    public static final String LAYOUT =
+            "Memory files (your Home): MEMORY.md = core layer (identity, preferences, rules, "
+                    + "key conclusions; 40000 char cap, overflow detail sinks to topic files with a pointer); "
+                    + "memory/topics/*.md = topic detail; memory/people/*.md and memory/groups/*.md = "
+                    + "people/group pages; memory/YYYY-MM-DD.md = daily distillation notes. "
+                    + "Side chats keep isolated memory under memory/side-chats/<chatId>/.";
 
-    /** What belongs in target=user. */
-    public static final String TARGET_USER =
-            "target=user: who the user is — name, role, preferences, communication style, "
-                    + "recurring corrections, work-style expectations";
+    public static final String WHEN =
+            "Write immediately, before replying, when the user says remember/corrects/decides, "
+                    + "or a task produces a durable result. Corrections supersede, never overwrite history: "
+                    + "append the new conclusion with a trailing "
+                    + "<!-- claim kind=correction subject=<key> supersedes=<old content_hash> --> comment "
+                    + "(hash from memory_search/memory_explain). Time-boxed facts carry valid_until=YYYY-MM-DD "
+                    + "in the same comment. Quote the user's words when available.";
 
-    /** What belongs in target=curated. */
-    public static final String TARGET_CURATED =
-            "target=curated: stable environment/project facts — conventions, tool quirks, "
-                    + "durable setup lessons (not one-off tasks)";
-
-    /** Priority order when capacity is scarce. */
     public static final String PRIORITY =
             "Priority: user preferences & corrections > environment facts > procedures. "
                     + "The best memory stops the user repeating themselves / re-steering you.";
 
-    /** Hard SKIP list. */
     public static final String SKIP =
             "SKIP: trivial/obvious info; easily re-discovered facts; raw data dumps; task progress; "
                     + "session outcomes; completed-work logs; temporary TODO; PR/issue numbers; commit SHAs; "
-                    + "'fixed bug X' / 'Phase N done' / file counts; unresolved failures; full how-to procedures "
-                    + "(skills/SOP). Use session_search for past-turn details. "
+                    + "tool流水账; unresolved failures; full how-to procedures (skills/SOP). "
+                    + "Use memory_search for past-turn details. "
                     + "If a fact will be stale in 7 days, it does not belong in memory.";
 
-    /** Style of entry text. */
     public static final String STYLE =
-            "Write declarative facts, not self-instructions: "
-                    + "'User prefers concise responses' ✓ — 'Always respond concisely' ✗; "
-                    + "'Project uses pytest with xdist' ✓ — 'Run tests with pytest -n 4' ✗. "
-                    + "Imperative phrasing re-reads as a directive later and can override the current request.";
-
-    // -------------------------------------------------------------------------
-    // 主 Agent 系统提示词
-    // -------------------------------------------------------------------------
+            "Write declarative facts, not self-instructions. "
+                    + "One conclusion per bullet line under a clear heading.";
 
     public static final String MEMORY_GUIDANCE =
-            "You have persistent memory across sessions. Save durable facts using the memory "
-                    + "tool when appropriate. Memory is injected into every turn — keep entries compact "
-                    + "and high-signal.\n"
-                    + PRIORITY + "\n"
-                    + TARGET_USER + ". " + TARGET_CURATED + ".\n"
-                    + SKIP + "\n"
+            "You have persistent memory across sessions, stored as Markdown files you can read and edit. "
+                    + "Core memory (MEMORY.md) is injected every turn — keep it compact and high-signal.\n"
+                    + LAYOUT + "\n" + WHEN + "\n" + PRIORITY + "\n" + SKIP + "\n"
                     + STYLE + " Procedures and workflows belong in skills/SOP, not memory.";
 
-    public static final String SESSION_SEARCH_GUIDANCE =
+    public static final String MEMORY_SEARCH_GUIDANCE =
             "When the user references something from a past conversation or you suspect "
-                    + "relevant cross-session context exists, use session_search to recall it before "
-                    + "asking them to repeat themselves.";
+                    + "relevant cross-session context exists, use memory_search (distilled conclusions "
+                    + "first, original user/final-assistant text after) before asking them to repeat "
+                    + "themselves. Use memory_explain for provenance, chat_read_messages for original "
+                    + "message context, and ledger_sql only for execution traces. "
+                    + "To forget, call forget_plan, show the plan, and forget_confirm only after "
+                    + "the user explicitly confirms.";
 
-    // -------------------------------------------------------------------------
-    // memory 工具 schema 描述
-    // -------------------------------------------------------------------------
 
-    public static final String MEMORY_TOOL_DESCRIPTION = """
-            Save durable facts to persistent memory that survive across sessions. Memory is \
-            injected into every future turn, so keep entries compact and high-signal.
-
-            HOW: make ALL your changes in ONE call via an 'operations' array (each item: \
-            {action, content?, old_text?}). Prefer batch when consolidating. The response \
-            reports current/limit chars; one successful call finishes the update — don't repeat. \
-            Use bare action/content/old_text only for a single lone change. \
-            replace/remove match by a short unique substring in old_text.
-
-            WHEN: save proactively when the user states a preference, correction, or personal \
-            detail, or you learn a stable fact about their environment, conventions, or workflow. \
-            %s
-
-            IF FULL: an add is rejected with used/limit chars. Reissue as ONE batch that removes \
-            or shortens enough stale entries and adds the new one together — never silent drop.
-
-            TARGETS: %s. %s.
-
-            %s %s
-            """.formatted(PRIORITY, TARGET_USER, TARGET_CURATED, SKIP, STYLE);
-
-    // -------------------------------------------------------------------------
-    // 后台复盘和压缩前抢救 fork 指令
-    // -------------------------------------------------------------------------
-
-    /** Flush fork：仅 memory。 */
     public static final String FORK_RUNTIME_TOOL_NOTE_MEMORY =
-            "You can only call the memory tool. Other tools remain listed for request parity "
+            "You may only call workspace_read/workspace_write/workspace_edit on memory files "
+                    + "(MEMORY.md, memory/**.md). Other tools remain listed for request parity "
                     + "but will be denied at runtime — do not attempt them.";
 
-    /** Review fork：memory + skill 策展工具（workspace_*、skill_view、exec_command/write_stdin）。 */
     public static final String FORK_RUNTIME_TOOL_NOTE_CURATOR =
-            "You may only call curator tools that succeed at runtime: memory, workspace_*, "
-                    + "skill_view, skills_search, and exec_command/write_stdin (Skill Creator / skill scripts). "
+            "You may only call curator tools that succeed at runtime: workspace_* (memory files "
+                    + "and skills/), memory_search, memory_get, skill_view, skills_search, and "
+                    + "exec_command/write_stdin (Skill Creator / skill scripts). "
                     + "Other tools remain listed for request parity but will be denied — do not attempt them.";
 
     public static final String REVIEW_SKILL_GUIDANCE =
-            "Also update the skill library when warranted. Be ACTIVE — reusable workflows belong in "
-                    + "skills, not memory.\n"
-                    + "How (Cute):\n"
-                    + "  • Inspect with skill_view / skills_search / workspace_list|glob|grep|read under skills/\n"
-                    + "  • Create or patch via workspace_write|edit on skills/<name>/SKILL.md "
-                    + "(and scripts/, references/, templates/ as needed)\n"
-                    + "  • Or run Skill Creator via exec_command when that is the established workflow\n"
-                    + "Prefer: (1) patch a skill already used this session, (2) extend an existing "
-                    + "class-level skill, (3) add support files, (4) create a new class-level skill.\n"
-                    + "Skill names must be class-level — not one-off PR/error/session artifacts.\n"
-                    + "Do NOT put task progress or ephemeral TODOs into skills; those stay out of memory too.";
+            "Also update the skill library when warranted. Reusable workflows belong in skills, not memory. "
+                    + "Inspect with skill_view / skills_search / workspace_list|glob|grep|read under skills/; "
+                    + "create or patch via workspace_write|edit on skills/<name>/SKILL.md. "
+                    + "Skill names must be class-level. Do NOT put task progress into skills.";
 
     public static final String REVIEW_DIRECTIVE =
             "Review the conversation above and improve durable memory and/or skills if appropriate.\n\n"
                     + "Memory focus:\n"
-                    + "1. User persona, desires, preferences, personal details → memory target=user\n"
-                    + "2. Behavioral / work-style expectations → memory target=user\n"
-                    + "3. Stable environment/project conventions or tool quirks → memory target=curated\n\n"
-                    + PRIORITY + "\n"
-                    + STYLE + "\n"
-                    + SKIP + "\n\n"
-                    + REVIEW_SKILL_GUIDANCE + "\n\n"
-                    + FORK_RUNTIME_TOOL_NOTE_CURATOR + "\n"
-                    + "If something stands out, save it (memory and/or skills). "
+                    + "1. User persona, desires, preferences, personal details -> MEMORY.md core layer\n"
+                    + "2. Behavioral / work-style expectations -> MEMORY.md core layer\n"
+                    + "3. Stable environment/project conventions -> memory/topics/*.md\n"
+                    + LAYOUT + "\n" + WHEN + "\n" + PRIORITY + "\n" + STYLE + "\n" + SKIP + "\n\n"
+                    + REVIEW_SKILL_GUIDANCE + "\n\n" + FORK_RUNTIME_TOOL_NOTE_CURATOR + "\n"
+                    + "If something stands out, save it by editing the memory files (and/or skills). "
                     + "If nothing new is worth saving, say 'Nothing to save.' and stop without tool calls.";
 
-    /**
-     * Pre-compress salvage: memory only, urgent timing.
-     */
     public static final String FLUSH_DIRECTIVE =
             "The conversation window above is about to be compacted. "
-                    + "Save durable memories NOW via the memory tool before they are lost.\n\n"
-                    + "Focus on the same criteria as a memory review:\n"
-                    + "1. User persona / preferences / personal details → target=user\n"
-                    + "2. Behavioral or work-style expectations → target=user\n"
-                    + "3. Stable environment/project conventions → target=curated\n\n"
-                    + PRIORITY + "\n"
-                    + STYLE + "\n"
-                    + SKIP + "\n\n"
+                    + "Save durable memories NOW by editing memory files before they are lost.\n\n"
+                    + "1. User persona / preferences / personal details -> MEMORY.md\n"
+                    + "2. Behavioral or work-style expectations -> MEMORY.md\n"
+                    + "3. Stable environment/project conventions -> memory/topics/*.md\n"
+                    + LAYOUT + "\n" + WHEN + "\n" + PRIORITY + "\n" + STYLE + "\n" + SKIP + "\n\n"
                     + FORK_RUNTIME_TOOL_NOTE_MEMORY + "\n"
                     + "If nothing durable is missing from memory, call nothing and finish.";
 
-    /** Inline nudge when main agent is about to compact (still has full tools). */
     public static final String FLUSH_INLINE_NUDGE =
             "Context is about to be compacted. If any durable user preferences, identity facts, "
-                    + "or environment conventions are not yet saved, call the memory tool "
-                    + "(target=user|curated) now before they are lost. "
-                    + PRIORITY + " " + SKIP;
+                    + "or environment conventions are not yet saved, edit MEMORY.md / memory/topics/*.md "
+                    + "now before they are lost. " + PRIORITY + " " + SKIP;
 
     public static final String POST_COMPACT_REMINDER =
             "Older turns were compacted into a shorter working memory. "
                     + "You remain the task assistant — do NOT emit analysis/summary XML markup "
                     + "and do NOT re-run conversation summarization. "
-                    + "Use memory tool for durable facts (preferences, corrections, stable conventions); "
-                    + "use session_search for details still in the execution ledger. "
+                    + "Edit memory files for durable facts; use memory_search for past conversation. "
                     + SKIP;
 
     private LtmPromptGuidance() {
     }
 
-    public static String forLoadedTools(boolean memoryToolPresent, boolean sessionSearchToolPresent) {
-        if (!memoryToolPresent && !sessionSearchToolPresent) {
+    public static String forLoadedTools(boolean memoryToolsPresent, boolean memorySearchPresent) {
+        if (!memoryToolsPresent && !memorySearchPresent) {
             return "";
         }
-        // 只注入当前实际加载的工具规则，避免提示词宣称了不可调用的能力。
         StringBuilder sb = new StringBuilder();
-        if (memoryToolPresent) {
+        if (memoryToolsPresent) {
             sb.append(MEMORY_GUIDANCE);
         }
-        if (sessionSearchToolPresent) {
+        if (memorySearchPresent) {
             if (!sb.isEmpty()) {
                 sb.append(' ');
             }
-            sb.append(SESSION_SEARCH_GUIDANCE);
+            sb.append(MEMORY_SEARCH_GUIDANCE);
         }
         return sb.toString();
     }
 
-    /**
-     * Hermes 对齐：fork 必须原样复用父 system，禁止追加 directive（directive 只进尾部 user）。
-     *
-     * @return 父 system 原样；空则 null（调用方走默认底座，视为冷缓存）
-     */
     public static String forkSystemPrompt(String parentSystemPrompt) {
         if (parentSystemPrompt == null || parentSystemPrompt.isBlank()) {
             return null;

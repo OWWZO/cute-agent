@@ -128,7 +128,7 @@ public class PromptAssemblerTest {
         Assert.assertTrue(core.contains("不先列目录"));
         Assert.assertTrue(core.contains("搜历史会话"));
         Assert.assertTrue(core.contains("不得称全部完成"));
-        Assert.assertTrue(AgentPrompt.MEMORY_GUIDANCE.contains("不要把 session_search 当常规前置步骤"));
+        Assert.assertTrue(AgentPrompt.MEMORY_GUIDANCE.contains("不要把 memory_search 当常规前置步骤"));
         Assert.assertTrue(AgentPrompt.USER_FACING_REPLY_CONTRACT.contains("未恢复的工具失败"));
         Assert.assertTrue(AgentPrompt.USER_FACING_REPLY_CONTRACT.contains("不得声称全部完成"));
     }

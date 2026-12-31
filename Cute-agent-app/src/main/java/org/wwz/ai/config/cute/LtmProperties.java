@@ -13,17 +13,9 @@ public class LtmProperties {
     private String openvikingEndpoint = "";
     private long prefetchTimeoutMs = 8000L;
     private int flushMinTurns = 6;
-    private Curated curated = new Curated();
     private WriteApproval writeApproval = new WriteApproval();
     private Flush flush = new Flush();
     private BackgroundReview backgroundReview = new BackgroundReview();
-    private SessionSearch sessionSearch = new SessionSearch();
-
-    @Data
-    public static class Curated {
-        private int charLimit = 2200;
-        private int userCharLimit = 1375;
-    }
 
     @Data
     public static class WriteApproval {
@@ -32,7 +24,7 @@ public class LtmProperties {
 
     @Data
     public static class Flush {
-        /** 压前独立 flush 小回合（LLM 抽取写 curated） */
+        /** 压前独立 flush 小回合（LLM 抽取写记忆文件） */
         private boolean enabled = true;
         private long timeoutSeconds = 25L;
         private int materialMaxMessages = 24;
@@ -46,10 +38,5 @@ public class LtmProperties {
         private int nudgeInterval = 10;
         private long timeoutSeconds = 60L;
         private int materialMaxChars = 1200;
-    }
-
-    @Data
-    public static class SessionSearch {
-        private boolean enabled = true;
     }
 }
