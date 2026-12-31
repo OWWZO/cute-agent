@@ -284,7 +284,7 @@ export type TaskPrimaryFile = {
 /**
  * 解析一个任务的主产物：点击工具卡与流式自动跟随共用。
  *
- * - artifacts 类（生图 / canvas_publish / 文件生成）：`item.files[0]`；
+ * - artifacts 类（生图 / 文件生成）：`item.files[0]`；
  * - table 类（run_sql 问数）：`display.file` 的 CSV，它是面板内下载
  *   产物，任务 tab 仍是主视图（见 `resolveTaskWorkspaceTarget`），但
  *   身份要记录，否则再开 CSV 文件 tab 会与任务 tab 重复；

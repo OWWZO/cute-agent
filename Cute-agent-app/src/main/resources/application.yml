@@ -61,7 +61,7 @@ cute:
     # cute-tool 侧仅放行 loopback。容器/跨机部署必配。
     shared-secret: "${CUTE_TOOL_SHARED_SECRET:}"
   home:
-    # 浏览器直连 Python 文件入口基址（阶段3）；留空回退 codeInterpreterUrl
+    # 浏览器直连 Python 文件入口基址（阶段3）；留空回退 cuteToolUrl
     transfer-base-url: ${CUTE_HOME_TRANSFER_BASE_URL:}
   file-artifact:
     # 第三批统一 upload 流式；allowed-root 只约束 Java 本地临时文件读取范围

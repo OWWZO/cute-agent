@@ -5,10 +5,8 @@ import org.junit.Test;
 import org.wwz.ai.domain.agent.ledger.model.ToolInvocationView;
 import org.wwz.ai.domain.agent.runtime.llm.content.ModelContent;
 import org.wwz.ai.domain.agent.ledger.model.replay.ProjectedReplayEvent;
-import org.wwz.ai.domain.agent.ledger.model.tooloutput.CanvasPublishToolOutput;
 import org.wwz.ai.domain.agent.ledger.model.tooloutput.DataAnalysisToolOutput;
 import org.wwz.ai.domain.agent.ledger.replay.projector.impl.BrowserToolInvocationProjector;
-import org.wwz.ai.domain.agent.ledger.replay.projector.impl.CanvasPublishToolInvocationProjector;
 import org.wwz.ai.domain.agent.ledger.replay.projector.impl.DataAnalysisToolInvocationProjector;
 import org.wwz.ai.domain.agent.ledger.replay.projector.impl.DefaultToolInvocationProjector;
 import org.wwz.ai.domain.agent.ledger.replay.projector.impl.FileToolInvocationProjector;
@@ -22,48 +20,7 @@ import java.util.Map;
  */
 public class ToolInvocationProjectorStatusTest {
 
-    @Test
-    public void failedCanvasPublishIsReplayedAsToolResultWithError() {
-        ToolInvocationView invocation = ToolInvocationView.builder()
-                .toolCallId("call-canvas-fail")
-                .toolName("canvas_publish")
-                .status(org.wwz.ai.domain.agent.ledger.model.ExecutionLedgerConstants.STATUS_FAILED)
-                .errorMsg("html_path not found")
-                .structuredOutput(CanvasPublishToolOutput.builder()
-                        .title("Canvas")
-                        .mode("html")
-                        .build())
-                .build();
 
-        List<ProjectedReplayEvent> events = new CanvasPublishToolInvocationProjector()
-                .project(invocation, List.of(), new AgentStreamAccumulator());
-
-        Assert.assertEquals(1, events.size());
-        Map<String, Object> envelope = castMap(events.get(0).getResultMap());
-        Assert.assertEquals("tool_result", envelope.get("messageType"));
-        Map<String, Object> toolResult = castMap(envelope.get("toolResult"));
-        Assert.assertEquals("html_path not found", toolResult.get("toolResult"));
-    }
-
-    @Test
-    public void successfulCanvasPublishStillProjectsHtmlEvent() {
-        ToolInvocationView invocation = ToolInvocationView.builder()
-                .toolCallId("call-canvas-ok")
-                .toolName("canvas_publish")
-                .status(org.wwz.ai.domain.agent.ledger.model.ExecutionLedgerConstants.STATUS_SUCCESS)
-                .structuredOutput(CanvasPublishToolOutput.builder()
-                        .title("页面")
-                        .mode("html")
-                        .build())
-                .build();
-
-        List<ProjectedReplayEvent> events = new CanvasPublishToolInvocationProjector()
-                .project(invocation, List.of(), new AgentStreamAccumulator());
-
-        Map<String, Object> envelope = castMap(events.get(0).getResultMap());
-        Assert.assertEquals("html", envelope.get("messageType"));
-        Assert.assertEquals("发布画布", envelope.get("command"));
-    }
 
     @Test
     public void failedDataAnalysisIsReplayedAsToolResultWithError() {

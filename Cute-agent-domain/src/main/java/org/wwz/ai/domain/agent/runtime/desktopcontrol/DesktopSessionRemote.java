@@ -36,8 +36,8 @@ public final class DesktopSessionRemote {
         if (httpPort == null) {
             throw new IllegalStateException("RemoteHttpPort 未装配");
         }
-        if (config == null || StringUtils.isBlank(config.getCodeInterpreterUrl())) {
-            throw new IllegalStateException("codeInterpreterUrl 未配置，无法打开桌面会话");
+        if (config == null || StringUtils.isBlank(config.getCuteToolUrl())) {
+            throw new IllegalStateException("cuteToolUrl 未配置，无法打开桌面会话");
         }
         Map<String, Object> request = new LinkedHashMap<>();
         request.put("requestId", StringUtils.defaultIfBlank(requestId, sessionId));
@@ -46,7 +46,7 @@ public final class DesktopSessionRemote {
         request.put("ttlSeconds", Math.max(1, ttlSeconds));
         String body = httpPort.execute(RemoteHttpRequest.builder()
                 .method("POST")
-                .url(config.getCodeInterpreterUrl() + "/v1/tool/desktop_session/open")
+                .url(config.getCuteToolUrl() + "/v1/tool/desktop_session/open")
                 .headers(Map.of("Content-Type", "application/json"))
                 .body(JSON.toJSONString(request))
                 .connectTimeoutSeconds(60L)
@@ -77,7 +77,7 @@ public final class DesktopSessionRemote {
                                     String requestId,
                                     String sessionId,
                                     String ownerKey) {
-        if (httpPort == null || config == null || StringUtils.isBlank(config.getCodeInterpreterUrl())) {
+        if (httpPort == null || config == null || StringUtils.isBlank(config.getCuteToolUrl())) {
             log.warn("{} desktop_session close skipped: remote not configured", requestId);
             return;
         }
@@ -88,7 +88,7 @@ public final class DesktopSessionRemote {
             request.put("ownerKey", ownerKey);
             httpPort.execute(RemoteHttpRequest.builder()
                     .method("POST")
-                    .url(config.getCodeInterpreterUrl() + "/v1/tool/desktop_session/close")
+                    .url(config.getCuteToolUrl() + "/v1/tool/desktop_session/close")
                     .headers(Map.of("Content-Type", "application/json"))
                     .body(JSON.toJSONString(request))
                     .connectTimeoutSeconds(30L)

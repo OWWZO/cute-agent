@@ -77,8 +77,8 @@ public abstract class BaseAgent {
 
     /** 不单独向前端发送工具结果的工具；它们通过产物或结构化事件展示结果。 */
     private static final Set<String> TOOLS_WITHOUT_RESULT_EVENT = Set.of(
-            "code_interpreter", "checklist_generate", "chart_generator", "deep_search",
-            "multimodal_agent", "data_analysis", "canvas_publish");
+            "checklist_generate", "chart_generator", "deep_search",
+            "multimodal_agent", "data_analysis");
 
     /** 只有最终文件交付工具需要把 artifactKey 暴露给模型完成精确文件选择。 */
     private static final Set<String> TOOLS_REQUIRING_LLM_ARTIFACT_SUMMARY = Set.of(

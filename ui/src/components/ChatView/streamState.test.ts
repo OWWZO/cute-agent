@@ -52,13 +52,13 @@ describe("isWorkspacePreviewableTask", () => {
     expect(
       isWorkspacePreviewableTask(
         item({
-          toolName: "canvas_publish",
+          toolName: "image_generation",
           display: {
             kind: "artifacts",
-            files: [{ name: "index.html", path: "canvas/index.html" }],
+            files: [{ name: "index.html", path: "images/index.html" }],
           },
           kind: "generic",
-          files: [{ name: "index.html", path: "canvas/index.html" }],
+          files: [{ name: "index.html", path: "images/index.html" }],
         })
       )
     ).toBe(true);

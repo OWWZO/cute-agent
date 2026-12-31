@@ -55,7 +55,7 @@ public class WorkspaceWriteSyncTest {
         printer = Mockito.mock(Printer.class);
 
         CuteConfig cuteConfig = new CuteConfig();
-        ReflectionTestUtils.setField(cuteConfig, "codeInterpreterUrl", "http://127.0.0.1:1601");
+        ReflectionTestUtils.setField(cuteConfig, "cuteToolUrl", "http://127.0.0.1:1601");
 
         CuteRuntimeDependencies base = CuteRuntimeTestSupport.runtimeDependencies(cuteConfig);
         CuteRuntimeDependencies deps = base.toBuilder()

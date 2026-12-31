@@ -364,30 +364,6 @@ describe("toolRegistry", () => {
     expect(html).not.toContain("tool-arg-stream-chip");
   });
 
-  it("renders canvas_publish as a previewable tool card", () => {
-    const html = renderToStaticMarkup(
-      expandedViewOf(
-        modelOf({
-          toolName: "canvas_publish",
-          status: "success",
-          inputText: '{"html_path":"pages/index.html"}',
-          output: {
-            text: "Canvas published.",
-            display: {
-              kind: "artifacts",
-              summary: "Canvas published.",
-              files: [{ name: "index.html", path: "pages/index.html" }],
-            },
-          },
-        })
-      )
-    );
-
-    expect(html).toContain("发布画布");
-    expect(html).toContain("Canvas published.");
-    expect(html).toContain("pages/index.html");
-  });
-
   it("read 卡的文件名 chip 可点击打开右侧文件内容", () => {
     const onOpenToolDiff = vi.fn();
     const html = renderToStaticMarkup(

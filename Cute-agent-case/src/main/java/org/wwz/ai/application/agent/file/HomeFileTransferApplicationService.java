@@ -486,7 +486,7 @@ public class HomeFileTransferApplicationService {
 
     private String baseUrl() {
         String base = StringUtils.defaultIfBlank(transferBaseUrl,
-                cuteConfig == null ? null : cuteConfig.getCodeInterpreterUrl());
+                cuteConfig == null ? null : cuteConfig.getCuteToolUrl());
         base = StringUtils.trimToEmpty(base);
         while (base.endsWith("/")) {
             base = base.substring(0, base.length() - 1);

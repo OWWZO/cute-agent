@@ -44,7 +44,7 @@ public class RemoteHttpShellSessionBackendTimeoutTest {
 
     private static AgentContext context(RemoteHttpPort port) {
         CuteConfig config = new CuteConfig();
-        ReflectionTestUtils.setField(config, "codeInterpreterUrl", "http://cute-tool");
+        ReflectionTestUtils.setField(config, "cuteToolUrl", "http://cute-tool");
         return AgentContext.builder()
                 .requestId("req-shell-timeout")
                 .sessionId("session-shell-timeout")

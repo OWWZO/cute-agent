@@ -37,11 +37,11 @@ public final class CuteRuntimeTestSupport {
 
     /**
      * 构造带文件服务地址的过渡态配置。
-     * {@code codeInterpreterUrl} 只有 {@code @Value} 注入，没有 setter，测试用反射补齐。
+     * {@code cuteToolUrl} 只有 {@code @Value} 注入，没有 setter，测试用反射补齐。
      */
-    public static CuteConfig cuteConfigWithFileService(String codeInterpreterUrl) {
+    public static CuteConfig cuteConfigWithFileService(String cuteToolUrl) {
         CuteConfig cuteConfig = new CuteConfig();
-        ReflectionTestUtils.setField(cuteConfig, "codeInterpreterUrl", codeInterpreterUrl);
+        ReflectionTestUtils.setField(cuteConfig, "cuteToolUrl", cuteToolUrl);
         return cuteConfig;
     }
 

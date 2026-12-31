@@ -81,7 +81,6 @@ public final class ToolArgumentPreviewSanitizer {
             Map.entry("exec", "bash"),
             Map.entry("execute", "bash"),
             Map.entry("execute_command", "bash"),
-            Map.entry("code_interpreter", "bash"),
             Map.entry("agent", "task"),
             Map.entry("subagent", "task"),
             Map.entry("agent_dispatch", "task"),

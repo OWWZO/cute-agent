@@ -245,9 +245,7 @@ public class AgentToolCollectionFactory {
             if (agentToolList.contains("image_ocr")) {
                 registerDocReadTools(toolCollection);
             }
-            // canvas_publish 已从模型工具表摘除：不再注册，配置里残留
-            // canvas/canvas_publish/html_canvas 也不装配。实现类与投影器保留，
-            // 只为历史会话回放（结构化输出表 + html 事件合并）兼容。
+            // spec 034 第3批：canvas 发布工具已删除，不注册、不回放。
             // openui-lang 扩展组件目录：界面通道唯一入口（旧 genui 树已整体下线）。
             if (matchesAny(agentToolList, "openui", CuteUiToolNames.GET_UI_COMPONENTS)) {
                 GetUiComponentsTool getUiComponentsTool = new GetUiComponentsTool();
@@ -694,7 +692,7 @@ public class AgentToolCollectionFactory {
      * 白名单组判定：组名或组内任一工具别名命中即装配整组。
      * <p>
      * 组名与别名是<b>或</b>关系——配置里写组名（如 {@code canvas}）或写某个具体
-     * 工具别名（如 {@code canvas_publish}）都应触发整组装配，因为组内工具彼此协作，
+     * 工具别名（如 {@code web_search}）都应触发整组装配，因为组内工具彼此协作，
      * 只装一个会让模型拿到半套能力。
      */
     private static boolean matchesAny(List<String> agentToolList, String group, String... aliases) {

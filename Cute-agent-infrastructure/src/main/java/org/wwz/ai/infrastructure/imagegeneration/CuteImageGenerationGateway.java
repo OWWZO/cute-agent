@@ -119,7 +119,7 @@ public class CuteImageGenerationGateway implements ImageGenerationGatewayPort {
                 .grokBaseUrl(firstText(imageGenerationProperties.getGrokBaseUrl(), baseUrl))
                 .grokApiKey(firstText(imageGenerationProperties.getGrokApiKey(), apiKey))
                 .defaultGrokModel(firstText(imageGenerationProperties.getGrokModel(), "grok-imagine-image-lite"))
-                .previewBaseUrl(cuteConfig.getCodeInterpreterUrl())
+                .previewBaseUrl(cuteConfig.getCuteToolUrl())
                 .timeoutSeconds(timeout)
                 .proxy(cuteConfig.getLlmProxy())
                 .build(), sharedHttpClient);

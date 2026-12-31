@@ -55,17 +55,6 @@ export function isWorkspacePreviewableTask(item?: WorkspaceItem): boolean {
   return WORKSPACE_PREVIEW_KINDS.has(item.kind);
 }
 
-/** canvas_publish 的产物由 canonical `display.artifacts` 声明。 */
-export function isCanvasPublishPreviewTask(item?: WorkspaceItem): boolean {
-  if (!item) {
-    return false;
-  }
-  if (resolveTaskToolName(item) !== "canvas_publish") {
-    return false;
-  }
-  return item.display.kind === "artifacts" && (item.display.files?.length ?? 0) > 0;
-}
-
 /**
  * 计划类工具行是否需要占据右侧工作区。
  *

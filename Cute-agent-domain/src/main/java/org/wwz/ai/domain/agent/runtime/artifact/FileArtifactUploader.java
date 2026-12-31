@@ -59,7 +59,7 @@ public final class FileArtifactUploader {
             request.setFileName(fileName);
 
             FileResponse response = fileArtifactPort.upload(
-                    config.getCodeInterpreterUrl(), request);
+                    config.getCuteToolUrl(), request);
             if (response == null) {
                 return ToolResultPayload.failureFrom("文件上传失败 " + fileName, null);
             }

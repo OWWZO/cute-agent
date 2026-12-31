@@ -35,7 +35,6 @@ import org.wwz.ai.domain.agent.ledger.replay.ConversationHistoryReplayService;
 import org.wwz.ai.domain.agent.ledger.replay.HistoryReplayPrinter;
 import org.wwz.ai.domain.agent.ledger.replay.ReplayProjector;
 import org.wwz.ai.domain.agent.ledger.replay.projector.ToolInvocationProjectorRegistry;
-import org.wwz.ai.domain.agent.ledger.replay.projector.impl.CodeInterpreterToolInvocationProjector;
 import org.wwz.ai.domain.agent.ledger.replay.projector.impl.DataAnalysisToolInvocationProjector;
 import org.wwz.ai.domain.agent.ledger.replay.projector.impl.DefaultToolInvocationProjector;
 import org.wwz.ai.domain.agent.ledger.replay.projector.impl.DeepSearchToolInvocationProjector;
@@ -108,7 +107,6 @@ public final class ExecutionLedgerFixtureFactory {
                 new ReplayProjector(
                         new ToolInvocationProjectorRegistry(
                                 List.of(
-                                        new CodeInterpreterToolInvocationProjector(),
                                         new DataAnalysisToolInvocationProjector(),
                                         new DeepSearchToolInvocationProjector(),
                                         new MultiModalToolInvocationProjector(),

@@ -46,7 +46,7 @@ public class ExecCommandToolIntentTest {
                     """;
         };
         CuteConfig config = new CuteConfig();
-        ReflectionTestUtils.setField(config, "codeInterpreterUrl", "http://cute-tool");
+        ReflectionTestUtils.setField(config, "cuteToolUrl", "http://cute-tool");
         AgentContext context = AgentContext.builder()
                 .requestId("req-exec-intent")
                 .sessionId("session-exec-intent")

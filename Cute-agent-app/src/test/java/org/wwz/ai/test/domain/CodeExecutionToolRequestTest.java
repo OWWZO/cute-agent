@@ -25,7 +25,7 @@ public class CodeExecutionToolRequestTest {
                     """;
         };
         CuteConfig config = new CuteConfig();
-        ReflectionTestUtils.setField(config, "codeInterpreterUrl", "http://cute-tool");
+        ReflectionTestUtils.setField(config, "cuteToolUrl", "http://cute-tool");
         AgentContext context = AgentContext.builder()
                 .requestId("req-code-memory-bytes")
                 .sessionId("session-code-memory-bytes")
@@ -68,7 +68,7 @@ public class CodeExecutionToolRequestTest {
                     """;
         };
         CuteConfig config = new CuteConfig();
-        ReflectionTestUtils.setField(config, "codeInterpreterUrl", "http://cute-tool");
+        ReflectionTestUtils.setField(config, "cuteToolUrl", "http://cute-tool");
         AgentContext context = AgentContext.builder()
                 .requestId("req-code-workspace-file")
                 .sessionId("session-code-workspace-file")
@@ -110,7 +110,7 @@ public class CodeExecutionToolRequestTest {
                     """;
         };
         CuteConfig config = new CuteConfig();
-        ReflectionTestUtils.setField(config, "codeInterpreterUrl", "http://cute-tool");
+        ReflectionTestUtils.setField(config, "cuteToolUrl", "http://cute-tool");
         AgentContext context = AgentContext.builder()
                 .requestId("req-code-smuggle")
                 .sessionId("session-code-smuggle")

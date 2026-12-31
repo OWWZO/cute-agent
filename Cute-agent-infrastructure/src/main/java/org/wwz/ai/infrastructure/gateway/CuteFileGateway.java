@@ -90,7 +90,7 @@ public class CuteFileGateway {
         if (content == null) {
             throw new IllegalArgumentException("上传文件不能为空");
         }
-        if (!StringUtils.hasText(cuteConfig.getCodeInterpreterUrl())) {
+        if (!StringUtils.hasText(cuteConfig.getCuteToolUrl())) {
             throw new IllegalStateException("autobots.autoagent.code_interpreter_url 未配置");
         }
 
@@ -152,7 +152,7 @@ public class CuteFileGateway {
                                                    String contentType,
                                                    String relativePath) throws IOException {
         // gateway 只负责把 domain 文件对象翻译成 cute-tool 的 multipart 协议，不在此处持久化文件内容。
-        String baseUrl = cuteConfig.getCodeInterpreterUrl();
+        String baseUrl = cuteConfig.getCuteToolUrl();
         if (!StringUtils.hasText(baseUrl)) {
             throw new IllegalStateException("autobots.autoagent.code_interpreter_url 未配置");
         }

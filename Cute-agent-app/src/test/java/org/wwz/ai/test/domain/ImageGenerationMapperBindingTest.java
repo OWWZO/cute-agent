@@ -16,11 +16,9 @@ public class ImageGenerationMapperBindingTest {
 
     private static final Map<String, String> MAPPERS = Map.of(
             "tool_output_deep_search_mapper.xml", "IToolOutputDeepSearchDao",
-            "tool_output_code_interpreter_mapper.xml", "IToolOutputCodeInterpreterDao",
             "tool_output_data_analysis_mapper.xml", "IToolOutputDataAnalysisDao",
             "tool_output_multimodal_agent_mapper.xml", "IToolOutputMultimodalAgentDao",
-            "tool_output_image_generation_mapper.xml", "IToolOutputImageGenerationDao",
-            "tool_output_canvas_publish_mapper.xml", "IToolOutputCanvasPublishDao");
+            "tool_output_image_generation_mapper.xml", "IToolOutputImageGenerationDao");
 
     @Test
     public void shouldRegisterToolOutputStatements() throws Exception {

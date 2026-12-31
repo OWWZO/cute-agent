@@ -136,7 +136,7 @@ public class MultiModalAgentToolTest {
         CuteConfig cuteConfig = new CuteConfig();
         cuteConfig.setMessageInterval("{\"knowledge\":\"1,1\"}");
         ReflectionTestUtils.setField(cuteConfig, "multiModalAgentUrl", baseUrl);
-        ReflectionTestUtils.setField(cuteConfig, "codeInterpreterUrl", baseUrl);
+        ReflectionTestUtils.setField(cuteConfig, "cuteToolUrl", baseUrl);
         return cuteConfig;
     }
 

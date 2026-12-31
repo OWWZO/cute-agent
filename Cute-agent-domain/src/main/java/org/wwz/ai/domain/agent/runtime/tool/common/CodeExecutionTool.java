@@ -149,7 +149,7 @@ public class CodeExecutionTool implements BaseTool {
             }
             // 远端执行统一绑定当前会话工作区；返回文件再登记到当前 tool artifact source，形成可回放的产物链。
             String endpoint = SandboxRemoteEndpoint.toolUrl(
-                    config.getCodeInterpreterUrl(), "/v1/tool/code_execution");
+                    config.getCuteToolUrl(), "/v1/tool/code_execution");
             String body = context.getRuntimeDependencies().requireRemoteHttpPort().execute(RemoteHttpRequest.builder()
                     .method("POST").url(endpoint)
                     .headers(Map.of("Content-Type", "application/json")).body(JSON.toJSONString(request))

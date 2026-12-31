@@ -32,7 +32,7 @@ import java.util.concurrent.TimeUnit;
 /**
  * {@link HomeFileClient} 的 cute-tool 实现：复用共享 OkHttpClient
  * （HMAC 拦截器按 {@code /v1/home/} 前缀自动签名），基地址复用
- * {@link CuteConfig#getCodeInterpreterUrl()}，与其它 cute-tool 调用同源。
+ * {@link CuteConfig#getCuteToolUrl()}，与其它 cute-tool 调用同源。
  * 成功信封 {@code {code:200,data}}，错误 {@code {code,message,errorCode}}。
  */
 @Component
@@ -281,7 +281,7 @@ public class CuteToolHomeFileClient implements HomeFileClient {
         String base = baseUrl();
         if (StringUtils.isBlank(base)) {
             throw new HomeClientException(0, "HOME_UNAVAILABLE",
-                    "cute-tool base url (codeInterpreterUrl) is not configured");
+                    "cute-tool base url (cuteToolUrl) is not configured");
         }
         OkHttpClient client = sharedClient.newBuilder()
                 .connectTimeout(10L, TimeUnit.SECONDS)
@@ -569,7 +569,7 @@ public class CuteToolHomeFileClient implements HomeFileClient {
         String base = baseUrl();
         if (StringUtils.isBlank(base)) {
             throw new HomeClientException(0, "HOME_UNAVAILABLE",
-                    "cute-tool base url (codeInterpreterUrl) is not configured");
+                    "cute-tool base url (cuteToolUrl) is not configured");
         }
         OkHttpClient client = sharedClient.newBuilder()
                 .connectTimeout(10L, TimeUnit.SECONDS)
@@ -722,7 +722,7 @@ public class CuteToolHomeFileClient implements HomeFileClient {
         String base = baseUrl();
         if (StringUtils.isBlank(base)) {
             throw new HomeClientException(0, "HOME_UNAVAILABLE",
-                    "cute-tool base url (codeInterpreterUrl) is not configured");
+                    "cute-tool base url (cuteToolUrl) is not configured");
         }
         OkHttpClient client = sharedClient.newBuilder()
                 .connectTimeout(10L, TimeUnit.SECONDS)
@@ -790,7 +790,7 @@ public class CuteToolHomeFileClient implements HomeFileClient {
         if (StringUtils.isNotBlank(fixedBaseUrl)) {
             return fixedBaseUrl;
         }
-        return cuteConfig == null ? null : cuteConfig.getCodeInterpreterUrl();
+        return cuteConfig == null ? null : cuteConfig.getCuteToolUrl();
     }
 
     private static String normalizeBaseUrl(String baseUrl) {

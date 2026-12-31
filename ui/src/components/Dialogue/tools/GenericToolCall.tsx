@@ -36,7 +36,6 @@ function toolGlyph(name: string): ReactNode {
     case "code_mode":
     case "host_cli":
       return <SquareTerminalIcon className={cls} />;
-    case "canvas_publish":
     case "html":
       return <AppWindowIcon className={cls} />;
     default:
