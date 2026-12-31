@@ -104,7 +104,7 @@ public class SessionContextCompactionLtmInputTest {
         ObjectProvider<CuteRuntimeDependencies> provider = mock(ObjectProvider.class);
         when(provider.getObject()).thenReturn(dependencies);
         SessionContextCompactionServiceImpl service = new SessionContextCompactionServiceImpl(
-                provider, null, null, CompactionBudget.defaults(), null);
+                provider, null, CompactionBudget.defaults(), null);
         List<Message> input = List.of(
                 Message.userMessage(NORMAL_ONE, null),
                 Message.modelOnlyUserMessage(MODEL_ONLY),

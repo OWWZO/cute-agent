@@ -13,6 +13,7 @@ import org.wwz.ai.domain.agent.ledger.model.ExecutionLedgerConstants;
 import org.wwz.ai.domain.agent.ledger.replay.ConversationHistoryReplayService;
 import org.wwz.ai.domain.agent.runtime.tasklist.SessionTaskItem;
 import org.wwz.ai.domain.agent.runtime.tasklist.TasklistPersistencePort;
+import org.wwz.ai.domain.agent.memory.SessionContextChainService;
 
 import java.util.List;
 import java.util.Map;
@@ -40,7 +41,8 @@ public class ConversationSessionBootstrapApplicationServiceTest {
                         askUserService,
                         desktopControlService,
                         planApprovalService,
-                        tasklistPersistencePort
+                        tasklistPersistencePort,
+                        Mockito.mock(SessionContextChainService.class)
                 );
 
         ConversationHistoryPage page = ConversationHistoryPage.builder()

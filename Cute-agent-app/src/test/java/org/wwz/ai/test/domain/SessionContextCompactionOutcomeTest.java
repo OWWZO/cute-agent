@@ -466,10 +466,7 @@ public class SessionContextCompactionOutcomeTest {
     public void checkpointStoresSummaryWithoutBodyCopy() {
         AtomicReference<ContextCompactionEvent> audited = new AtomicReference<>();
         String handoff = CompactionPrompt.wrapSummaryForReinject(
-                "## Goal
-keep the checkpoint
-## Active State
-verify the persisted event",
+                "## Goal\nkeep the checkpoint\n## Active State\nverify the persisted event",
                 false);
         RecordingService service = new RecordingService(
                 audited,
