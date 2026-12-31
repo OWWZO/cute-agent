@@ -101,6 +101,16 @@ public class ExecutionLedgerWriteRepository implements IExecutionLedgerWriteRepo
     public int updateRunFinish(DialogueRun run) {
         int affected = dialogueRunLedgerDao.updateRunFinish(run);
         if (affected > 0) {
+            // finish 实体通常只带终态字段，骨架写入需要会话身份，按 id 回填
+            if (run.getSessionId() == null && run.getId() != null) {
+                DialogueRun existing = dialogueRunLedgerDao.queryById(run.getId());
+                if (existing != null) {
+                    run.setSessionId(existing.getSessionId());
+                    run.setUserId(existing.getUserId());
+                    run.setRunUid(existing.getRunUid());
+                    run.setRequestId(existing.getRequestId());
+                }
+            }
             skeletonLedgerService.onRunFinish(run);
         }
         return affected;
@@ -228,7 +238,12 @@ public class ExecutionLedgerWriteRepository implements IExecutionLedgerWriteRepo
     @Transactional
     public void updateLlmInvocationFinish(LlmInvocation invocation) {
         llmInvocationLedgerDao.updateLlmInvocationFinish(invocation);
-        DialogueRun run = queryRunById(invocation.getRunId());
+        Long runId = invocation.getRunId();
+        if (runId == null && invocation.getId() != null) {
+            LlmInvocation existing = llmInvocationLedgerDao.queryById(invocation.getId());
+            runId = existing == null ? null : existing.getRunId();
+        }
+        DialogueRun run = queryRunById(runId);
         if (run != null) {
             skeletonLedgerService.onToolOrLlm(run.getUserId(), run.getSessionId(), run.getRequestId(),
                     String.valueOf(invocation.getRunId()), "llm_response",
@@ -283,12 +298,20 @@ public class ExecutionLedgerWriteRepository implements IExecutionLedgerWriteRepo
     public int updateToolInvocationFinish(ToolInvocation invocation) {
         int affected = toolInvocationLedgerDao.updateToolInvocationFinish(invocation);
         if (affected > 0) {
-            DialogueRun run = queryRunById(invocation.getRunId());
+            ToolInvocation existing = invocation.getId() == null
+                    ? null : toolInvocationLedgerDao.queryById(invocation.getId());
+            Long runId = invocation.getRunId() != null ? invocation.getRunId()
+                    : existing == null ? null : existing.getRunId();
+            String toolCallId = invocation.getToolCallId() != null ? invocation.getToolCallId()
+                    : existing == null ? null : existing.getToolCallId();
+            String toolName = invocation.getToolName() != null ? invocation.getToolName()
+                    : existing == null ? null : existing.getToolName();
+            DialogueRun run = queryRunById(runId);
             if (run != null) {
                 skeletonLedgerService.onToolOrLlm(run.getUserId(), run.getSessionId(), run.getRequestId(),
-                        String.valueOf(invocation.getRunId()), "tool_output", invocation.getToolCallId(),
-                        invocation.getToolName(), invocation.getStatus() != null && invocation.getStatus() == 1,
-                        "tool-finish:" + invocation.getRunId() + ":" + invocation.getToolCallId());
+                        String.valueOf(runId), "tool_output", toolCallId,
+                        toolName, invocation.getStatus() != null && invocation.getStatus() == 1,
+                        "tool-finish:" + runId + ":" + toolCallId);
             }
         }
         return affected;
