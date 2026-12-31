@@ -284,7 +284,10 @@ public abstract class AbstractWorkspacePathTool implements BaseTool {
                 + "Bare relative paths resolve under the session cwd (default workspace/). "
                 + "Returned paths use the same Home-relative form and can be passed back verbatim. "
                 + "Shell/code execution also starts at the Home root, so the same "
-                + "workspace/... path works there; do not drop or duplicate the workspace/ prefix.";
+                + "workspace/... path works there; do not drop or duplicate the workspace/ prefix. "
+                + "workspace_cd only affects workspace_* tools: exec_command/host_cli/code_execution "
+                + "always start at the Home root, where a bare filename resolves at the Home root, "
+                + "not under workspace/.";
     }
 
 

@@ -45,9 +45,9 @@ superseded_by:
 - `BACKGROUND_TASK_GUIDANCE`：后台 Worker 自动回传、不轮询、SendMessage / AgentList / TaskStop。
 - `PARALLEL_TOOL_GUIDANCE`：独立工具在同一次回复中并行请求。
 - `MEMORY_GUIDANCE`：只保存稳定事实，流程和可复用方法写成 skill。
-- `WORKSPACE_GUIDANCE`：所有会话共享同一 Home、无会话级隔离；新任务交付物先建 `workspace/<任务关键词-日期或短标识>/` 子目录再写，不裸写 `workspace/report.md` 等通用名（用户指定路径、改已有文件、延续同一任务、既定落点除外），跨步骤结果落文件。
+- `WORKSPACE_GUIDANCE`：cwd 不一致契约（workspace_* 裸路径按会话 cwd、workspace_cd 只改该基准；exec_command/host_cli/code_execution 在 Home 根、裸文件名在 Home 根找）；所有会话共享同一 Home、无会话级隔离；新任务交付物先建 `workspace/<任务关键词-日期或短标识>/` 子目录再写，不裸写 `workspace/report.md` 等通用名（用户指定路径、改已有文件、延续同一任务、既定落点除外），跨步骤结果落文件。
 - `AGENT_DISPATCH_GUIDANCE`：边界清晰才派发，结果由当前 Agent 综合。
-- `USER_FACING_REPLY_CONTRACT`：终答契约，marker 为 `USER_FACING_REPLY_CONTRACT_V8`。
+- `USER_FACING_REPLY_CONTRACT`：终答契约，marker 为 `USER_FACING_REPLY_CONTRACT_V9`。
 - `OPENUI_PROTOCOL_MARKER`：界面输出通道，marker 为 `OPENUI_PROTOCOL_V1`。
 
 `REACT_SYSTEM_PROMPT` 是兼容底座；新链路应通过 `PromptAssembler` 按能力装配。
@@ -67,12 +67,13 @@ superseded_by:
 
 ## 终答契约幂等清理
 
-`ensureUserFacingReplyContract` 会先清理旧版 V1–V6 和旧的协调者终答契约，再用 V7 marker 判断是否已经注入，避免重复拼接。终答契约要求：
+`ensureUserFacingReplyContract` 会先清理旧版 V1–V8 和旧的协调者终答契约，再用 V9 marker 判断是否已经注入，避免重复拼接。终答契约要求：
 
 - 无工具调用的 assistant 文本就是用户最终回复。
 - 先结论，禁止套话开场/收尾。
 - 不重贴 tool observation、整表、日志或完整报告正文。
 - 有文件交付时用单独一段 `$$$` + 工作区相对路径或唯一文件名，多个用顿号分隔。
+- 正文引用文件一律用 Home 相对路径作链接/图片目标，禁止贴 previewUrl/downloadUrl/ticket 或任何签名 URL，前端按相对路径补预览前缀。
 - 无文件不要 `$$$`；该规则不作用于 tool call 参数与代码。
 
 OpenUI 常驻提示词来自生成的 `openui/prompt-resident.txt`；产物缺失时退化成纯 Markdown，不让链路挂掉。

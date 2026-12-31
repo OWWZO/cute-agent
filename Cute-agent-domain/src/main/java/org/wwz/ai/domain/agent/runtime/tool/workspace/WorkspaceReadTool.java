@@ -467,7 +467,7 @@ public class WorkspaceReadTool extends AbstractWorkspacePathTool {
                                             AgentContext context) {
         if (context == null || !context.isSupportsImage()) {
             // 模型不支持读图是能力业务结果，不爆红；supported=false 明示，
-            // 终答按未验证披露（契约 V8），不能以生成成功代替验证。
+            // 终答按未验证披露（契约 V9），不能以生成成功代替验证。
             Map<String, Object> data = new LinkedHashMap<>();
             data.put("type", "image_unsupported");
             data.put("filePath", agentPath);

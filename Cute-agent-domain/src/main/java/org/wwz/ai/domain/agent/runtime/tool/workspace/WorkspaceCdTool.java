@@ -50,7 +50,10 @@ public class WorkspaceCdTool extends AbstractWorkspacePathTool {
                         + "and the choice persists for later turns and sub-agents.\n"
                         + "- `path` is relative to the current directory (e.g. \"projects/demo\" to enter "
                         + "a project, \"..\" to go up); it must stay inside the Home and be an existing directory.\n"
-                        + "- Use workspace_list first if unsure what directories exist.");
+                        + "- Use workspace_list first if unsure what directories exist.\n"
+                        + "- workspace_cd only affects workspace_* tools; exec_command/host_cli/"
+                        + "code_execution always start at the Home root (bare filenames resolve there, "
+                        + "not under workspace/), so write workspace/ prefixes there regardless of cd.");
     }
 
     @Override

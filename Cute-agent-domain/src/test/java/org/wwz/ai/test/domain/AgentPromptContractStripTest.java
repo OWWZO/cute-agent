@@ -16,6 +16,18 @@ public class AgentPromptContractStripTest {
         Assert.assertTrue(contract.contains("图片使用 Markdown 图片"));
         Assert.assertTrue(contract.contains("HTML、PDF、文档等其他文件使用 Markdown 链接"));
         Assert.assertTrue(contract.contains("禁止用 `<img>` 嵌入非图片文件"));
+        // 正文引用文件只许 Home 相对路径，禁止贴签名 URL（前端按相对路径补前缀）。
+        Assert.assertTrue(contract.contains("禁止贴 previewUrl/downloadUrl/ticket"));
+        Assert.assertTrue(contract.contains("Home 相对路径作链接/图片目标"));
+    }
+
+    @Test
+    public void legacyV8ContractIsReplacedWithNoSignedUrlContract() {
+        String old = "# 面向用户的终答约定 (USER_FACING_REPLY_CONTRACT_V8)\n- 旧规则\n";
+        String upgraded = AgentPrompt.ensureUserFacingReplyContract(old);
+        Assert.assertFalse(upgraded.contains("USER_FACING_REPLY_CONTRACT_V8"));
+        Assert.assertTrue(upgraded.contains(AgentPrompt.USER_FACING_REPLY_CONTRACT_MARKER));
+        Assert.assertTrue(upgraded.contains("禁止贴 previewUrl/downloadUrl/ticket"));
     }
 
     @Test

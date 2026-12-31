@@ -30,6 +30,9 @@ public class ExecCommandToolIntentTest {
         Assert.assertTrue(description.contains("1.15"));
         Assert.assertTrue(description.contains("ylim"));
         Assert.assertTrue(description.contains("bar_label"));
+        Assert.assertTrue(description.contains("裸文件名在 Home 根找"));
+        Assert.assertTrue(description.contains("cwd=workspace"));
+        Assert.assertTrue(description.contains("workspace_cd 只影响 workspace_*"));
     }
 
     @Test

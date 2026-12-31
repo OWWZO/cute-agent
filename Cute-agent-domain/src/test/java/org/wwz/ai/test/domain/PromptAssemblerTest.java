@@ -101,6 +101,10 @@ public class PromptAssemblerTest {
         Assert.assertTrue(guidance.contains("workspace/<任务关键词-日期或短标识>/"));
         Assert.assertTrue(guidance.contains("不要裸写 workspace/report.md"));
         Assert.assertTrue(guidance.contains("用户明确指定路径"));
+        // cwd 不一致契约：workspace_* 裸路径按会话 cwd，exec/host/code 在 Home 根。
+        Assert.assertTrue(guidance.contains("workspace_cd 只改这个基准"));
+        Assert.assertTrue(guidance.contains("裸文件名在 Home 根找"));
+        Assert.assertTrue(guidance.contains("workspace_cd 对它们无效"));
         PromptBundle bundle = PromptAssembler.assemble(PromptAssemblyContext.builder()
                 .role(AgentExecutionRole.MAIN)
                 .agentDirective("通用领域职责")

@@ -45,9 +45,9 @@ public class CodeExecutionTool implements BaseTool {
 
     @Override public String getDescription() {
         return "直接在受控 Python 沙箱执行源码。用于计算、数据处理、图表及用户可下载文件生成。\n"
-                + "沙箱 cwd 为 Home 根目录（与 exec_command 相同）；相对路径是 Home 相对路径，如 Path('workspace/<任务子目录>/chart.png')，不要写 workspace/workspace/...；skills/ 在 Home 根下。"
+                + "cwd 契约：沙箱 cwd 为 Home 根目录（与 exec_command 相同），裸文件名在 Home 根找，不在 workspace/ 下；workspace 下的文件写 workspace/ 前缀，如 Path('workspace/<任务子目录>/chart.png')，不要写 workspace/workspace/...。本工具没有 cwd 参数，需要时在源码里 os.chdir('workspace')；workspace_cd 只影响 workspace_* 工具，不影响本工具；skills/ 在 Home 根下。"
                 + "用 Path / open / savefig 等相对路径读写即可，"
-                + "例如 Path('chinagt-shanghai-fire-report/index.html').read_text(encoding='utf-8')；"
+                + "例如 Path('workspace/chinagt-shanghai-fire-report/index.html').read_text(encoding='utf-8')；"
                 + "plt.savefig('workspace/<任务子目录>/chart_上海火灾.png')；df.to_excel('workspace/<任务子目录>/结果_上海火灾.xlsx')。\n"
                 + "生成文件不要反复使用 chart.png、结果.xlsx 这类通用名：同名文件会覆盖前一次产物，"
                 + "请先建任务子目录 workspace/<任务关键词-日期或短标识>/ 再写，文件名也按任务内容取唯一名（如 chart_月度销售.png）。\n"

@@ -54,7 +54,7 @@ public class HostCliTool implements BaseTool {
     @Override
     public String getDescription() {
         return "在镜像 Home 相对结构的独立工作夹里调用宿主机已装 CLI，不经 shell。当前可用：" + String.join(", ", availableTools)
-                + "。cwd 为镜像 Home 根的工作夹，相对路径即 Home 相对路径；twitter 和 rdt 仅允许只读命令。"
+                + "。cwd 契约：cwd 为镜像 Home 根的工作夹，裸文件名在 Home 根找，不在 workspace/ 下；本工具没有 cwd 参数，workspace 下的文件在 args 里写 workspace/ 前缀。workspace_cd 只影响 workspace_* 工具，不影响本工具；twitter 和 rdt 仅允许只读命令。"
                 + ToolCallIntentSchema.descriptionSuffix();
     }
 

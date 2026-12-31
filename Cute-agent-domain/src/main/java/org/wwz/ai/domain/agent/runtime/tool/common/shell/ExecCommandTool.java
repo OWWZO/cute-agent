@@ -63,7 +63,7 @@ public class ExecCommandTool implements BaseTool {
                 + "先最多观察 yield_time_ms；若进程未结束则返回 session_id，"
                 + "之后用 write_stdin 轮询输出、写入 stdin 或继续输入命令；用 task_stop 停止会话。"
                 + "exec_command 总是创建新会话，不会复用已有会话。"
-                + "cwd 默认为 Home 根目录，命令中的相对路径与 workspace_* 工具一致，都是 Home 相对路径（如 workspace/<任务子目录>/report.md，不要写 workspace/workspace/...）；skills/ 也在 Home 根下。"
+                + "cwd 契约：本工具 cwd 默认为 Home 根，裸文件名在 Home 根找，不在 workspace/ 下；workspace 下的文件写 workspace/ 前缀（如 workspace/<任务子目录>/report.md，不要写 workspace/workspace/...），或传 cwd=workspace。workspace_cd 只影响 workspace_* 工具，不影响本工具；skills/ 也在 Home 根下。"
                 + "tty=true 时启动持久 shell（bash），可用 write_stdin 连续执行命令（cd、环境变量保留）；"
                 + "tty=false 适合一次性构建、测试和需要 stdin 的脚本。"
                 + "想并行执行多条命令时请开多个会话，不要往正在运行的前台命令里塞新命令。"

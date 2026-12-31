@@ -14,7 +14,7 @@ import org.wwz.ai.domain.agent.runtime.cuteui.CuteUiResources;
 @Slf4j
 public class AgentPrompt {
 
-    public static final String USER_FACING_REPLY_CONTRACT_MARKER = "USER_FACING_REPLY_CONTRACT_V8";
+    public static final String USER_FACING_REPLY_CONTRACT_MARKER = "USER_FACING_REPLY_CONTRACT_V9";
     public static final String OPENUI_PROTOCOL_MARKER = "OPENUI_PROTOCOL_V1";
     public static final String CUTEUI_PROTOCOL_MARKER = "CUTEUI_PROTOCOL_V1";
 
@@ -67,6 +67,7 @@ public class AgentPrompt {
               只列用户真正需要打开/预览的最终产物。
             - 前端只认这段 $$$ 列表做重点文件展示。正文里写 `![](chart_月度销售.png)` 或 `[报告](report.md)` **不能代替** $$$。
             - 正文引用文件时：图片使用 Markdown 图片；HTML、PDF、文档等其他文件使用 Markdown 链接；禁止用 `<img>` 嵌入非图片文件。
+            - 正文引用文件一律用 Home 相对路径作链接/图片目标（如 `![图](workspace/<任务子目录>/chart.png)`、`[报告](workspace/<任务子目录>/report.md)`）；禁止贴 previewUrl/downloadUrl/ticket 或任何签名 URL，前端会按相对路径补预览前缀。
             - 无文件则不要 $$$ 段。示例：
               页面已生成，请打开附件。
               $$$
@@ -131,6 +132,10 @@ public class AgentPrompt {
             （如 workspace/your_files/、workspace/goals/<goal>/files/）。
             写之前若目标路径已存在且不是本任务刚写的文件，换子目录或改名，不要直接覆盖。
             所有文件路径都是 Home 相对路径：workspace/...、memory/...、skills/...。
+            cwd 不一致要分清：workspace_* 裸路径按会话 cwd（默认 workspace/）解析，
+            workspace_cd 只改这个基准；exec_command/host_cli/code_execution 的 cwd
+            始终是 Home 根，裸文件名在 Home 根找，workspace 下文件必须写 workspace/
+            前缀（exec_command 也可传 cwd=workspace），workspace_cd 对它们无效。
             shell 与 code_execution 的 cwd 就是 Home 根，所以在代码里写
             Path('workspace/sales-report-20261231/report.md')
             与 workspace_write 的同名相对路径是同一个文件；不要写成 workspace/workspace/...，
@@ -314,7 +319,8 @@ public class AgentPrompt {
                 "USER_FACING_REPLY_CONTRACT_V4",
                 "USER_FACING_REPLY_CONTRACT_V5",
                 "USER_FACING_REPLY_CONTRACT_V6",
-                "USER_FACING_REPLY_CONTRACT_V7"
+                "USER_FACING_REPLY_CONTRACT_V7",
+                "USER_FACING_REPLY_CONTRACT_V8"
         }) {
             if (!base.contains(legacy)) {
                 continue;

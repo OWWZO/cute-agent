@@ -38,6 +38,13 @@ public class CodeExecutionToolValidationTest {
         Assert.assertTrue(description.contains("assert"));
     }
 
+    @Test
+    public void descriptionCarriesCwdContract() {
+        String description = new CodeExecutionTool().getDescription();
+        Assert.assertTrue(description.contains("裸文件名在 Home 根找"));
+        Assert.assertTrue(description.contains("workspace_cd 只影响 workspace_*"));
+    }
+
     private static void assertWorkspaceFileRejected(String value) {
         try {
             CodeExecutionTool.validateWorkspaceFile(value);
