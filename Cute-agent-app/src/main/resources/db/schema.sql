@@ -284,57 +284,7 @@ CREATE TABLE IF NOT EXISTS ai_agent_dialogue_run (
     KEY idx_dialogue_run_create_cursor (deleted, create_time, id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='对话执行\r\n  总账表';
 
-CREATE TABLE IF NOT EXISTS ai_agent_dialogue_session (
-    id                 BIGINT         NOT NULL AUTO_INCREMENT COMMENT '主键ID',
-    session_id         VARCHAR(128)   NOT NULL COMMENT '会话ID',
-    user_id            VARCHAR(64)    NULL COMMENT '用户ID',
-    binding_id         BIGINT         NULL COMMENT '所属 IM 渠道绑定（NULL = Web UI 原生会话）',
-    channel_chat_type  VARCHAR(16)    NULL COMMENT 'IM 出站会话形态：C2C/GROUP/GUILD/DM',
-    channel_target_id  VARCHAR(128)   NULL COMMENT 'IM 出站目标 ID（openid/group_openid/channel_id）',
-    channel_last_msg_id VARCHAR(128)  NULL COMMENT 'IM 最近入站消息 ID，用于被动回复',
-    channel_last_received_at DATETIME(3) NULL COMMENT 'IM 最近入站时刻（UTC），用于被动回复窗口',
-    session_kind       VARCHAR(32)    NOT NULL DEFAULT 'conversation' COMMENT '会话类型：conversation=用户会话；subagent=子智能体隐藏会话',
-    parent_session_id  VARCHAR(128)   NULL COMMENT '父会话ID（仅审计与授权穿透；子会话不继承父工作记忆）',
-    root_session_id    VARCHAR(128)   NULL COMMENT '根会话ID；根会话指向自己，子会话指向树根。用于一次查询取整棵会话树',
-    sub_agent_type     VARCHAR(64)    NULL COMMENT '子智能体类型（对应 ai_agent_sub_agent_definition.agent_key）；决定该会话的工具池。NULL=未记录，回退全量工具',
-    main_agent_key     VARCHAR(64)    NULL COMMENT '普通模式主 Agent key；cluster 模式为空',
-    title              VARCHAR(256)   NOT NULL COMMENT '会话标题',
-    title_source       VARCHAR(16)    NOT NULL DEFAULT 'first_input' COMMENT '标题来源：default/first_input/generated/delegated/custom',
-    title_request_id   VARCHAR(64)    NULL COMMENT 'AI 标题对应的首轮 requestId；delegated 为空',
-    title_generated_at DATETIME(3)    NULL COMMENT 'AI 标题生成时间',
-    status             TINYINT        NOT NULL DEFAULT 0 COMMENT '会话终态，复用 run\r\n  状态枚举',
-    latest_request_id  VARCHAR(64)    NULL COMMENT '最近一次请求ID',
-    latest_query_text  MEDIUMTEXT     NULL COMMENT '最近一次问题预览',
-    latest_summary_text MEDIUMTEXT    NULL COMMENT '最近一次总结文本',
-    run_count          INT            NOT NULL DEFAULT 0 COMMENT '会话总轮次',
-    finished_run_count INT            NOT NULL DEFAULT 0 COMMENT '成功轮次',
-    failed_run_count   INT            NOT NULL DEFAULT 0 COMMENT '失败/停止/超时轮次',
-    started_at         DATETIME(3)    NULL COMMENT '首轮开始时间',
-    last_active_at     DATETIME(3)    NULL COMMENT '最近活跃时间',
-    pinned_at          DATETIME(3)    NULL COMMENT '用户置顶时间；NULL=未置顶，列表置顶段按此倒序',
-    cwd_rel            VARCHAR(512)   NULL COMMENT '会话当前目录指针：相对用户Home的逻辑POSIX路径；NULL=默认workspace，子会话继承父/root',
-    model              VARCHAR(128)   NULL COMMENT '会话级模型标识；NULL=未显式选择',
-    thinking           TINYINT(1)     NULL COMMENT '是否开启深度思考；NULL=未显式选择',
-    thinking_effort    VARCHAR(32)    NULL COMMENT '思考强度（low/medium/high）；NULL=默认',
-    collaboration_mode VARCHAR(16)    NOT NULL DEFAULT 'normal' COMMENT '主模式：normal=普通 Agent；cluster=通用协调者集群',
-    prompt_version     VARCHAR(64)    NULL COMMENT '会话稳定提示词版本',
-    prompt_hash        CHAR(64)       NULL COMMENT '稳定提示词 SHA-256',
-    prompt_snapshot    MEDIUMTEXT     NULL COMMENT '会话冻结的 system 提示词快照；内部字段',
-    event_seq          BIGINT         NOT NULL DEFAULT 0 COMMENT '会话内 SSE 高水位，delta 占号但不逐帧回写',
-    timeline_seq       BIGINT         NOT NULL DEFAULT 0 COMMENT '会话级 committed timeline 排序高水位',
-    create_time        DATETIME       NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建\r\n  时间',
-    update_time        DATETIME       NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
-    deleted            TINYINT(1)     NOT NULL DEFAULT 0 COMMENT '软删除',
-    PRIMARY KEY (id),
-    UNIQUE KEY uk_dialogue_session_id (session_id, deleted),
-    KEY idx_dialogue_session_user_active (user_id, deleted, last_active_at DESC),
-    KEY idx_dialogue_session_user_pinned (user_id, deleted, pinned_at DESC, last_active_at DESC),
-    KEY idx_dialogue_session_kind (session_kind, deleted),
-    KEY idx_dialogue_session_binding (binding_id, deleted, last_active_at DESC),
-    KEY idx_dialogue_session_root (root_session_id, deleted),
-    KEY idx_dialogue_session_parent_kind (parent_session_id, session_kind, deleted, status, last_active_at),
-    KEY idx_dialogue_session_active (deleted, last_active_at DESC, id DESC)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='对话会话\r\n  主表';
+-- ai_agent_dialogue_session 已退役（spec 034 第 1 批）：拆 sessions + agent_agents，见文末骨架表。
 
 CREATE TABLE IF NOT EXISTS ai_agent_llm_invocation (
     id                BIGINT         NOT NULL AUTO_INCREMENT COMMENT '主键ID',
@@ -1814,3 +1764,274 @@ CREATE TABLE IF NOT EXISTS session_state (
     updated_at   DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     PRIMARY KEY (session_id, kind)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='会话私有状态（阶段3迁库，替代磁盘JSON）';
+
+-- spec 034 第 1 批骨架表（与 migrations/20261231_034_batch1_skeleton.sql 一致）
+
+CREATE TABLE IF NOT EXISTS agent_agents (
+    agent_id CHAR(36) NOT NULL COMMENT 'UUID',
+    owner_user_id VARCHAR(64) NULL COMMENT '归属用户，未绑定渠道会话可空',
+    session_id VARCHAR(128) NOT NULL COMMENT '所属会话',
+    root_session_id VARCHAR(128) NOT NULL COMMENT '根会话',
+    kind VARCHAR(32) NOT NULL COMMENT 'main/subagent/background/fork/channel/system/unknown',
+    parent_agent_id CHAR(36) NULL COMMENT '父 Agent',
+    depth INT NOT NULL DEFAULT 0 COMMENT '树深度',
+    agent_type VARCHAR(64) NULL COMMENT '子 Agent 类型',
+    definition_id CHAR(36) NULL COMMENT 'agent_definitions 引用',
+    status VARCHAR(32) NOT NULL COMMENT 'idle/running/waiting/completed/failed/cancelled',
+    model_name VARCHAR(128) NULL COMMENT '当前模型',
+    prompt_version VARCHAR(64) NULL COMMENT '系统提示版本',
+    prompt_hash CHAR(64) NULL COMMENT '系统提示哈希',
+    prompt_floor_seq BIGINT NOT NULL DEFAULT 0 COMMENT '装配下限 seq',
+    handoff_context_high_water_seq BIGINT NULL COMMENT '继承父上下文水位',
+    created_at DATETIME(3) NOT NULL,
+    updated_at DATETIME(3) NOT NULL,
+    terminal_at DATETIME(3) NULL,
+    parent_session_id VARCHAR(128) NULL COMMENT '父会话，parent_agent_id 的会话面引用',
+    main_agent_key VARCHAR(128) NULL,
+    thinking TINYINT(1) NULL,
+    thinking_effort VARCHAR(32) NULL,
+    collaboration_mode VARCHAR(32) NULL,
+    prompt_snapshot MEDIUMTEXT NULL COMMENT '会话级提示词冻结快照，内部字段',
+    PRIMARY KEY (agent_id),
+    UNIQUE KEY uk_agent_agents_session (session_id),
+    KEY idx_agent_agents_owner_session_status (owner_user_id, session_id, status),
+    KEY idx_agent_agents_parent_status (parent_agent_id, status),
+    KEY idx_agent_agents_root_depth (root_session_id, depth)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Agent 一等身份';
+
+CREATE TABLE IF NOT EXISTS agent_context_items (
+    context_item_id CHAR(36) NOT NULL COMMENT 'UUID',
+    owner_user_id VARCHAR(64) NOT NULL COMMENT '归属',
+    session_id VARCHAR(128) NOT NULL COMMENT '会话',
+    agent_id CHAR(36) NOT NULL COMMENT 'Agent',
+    seq BIGINT NOT NULL COMMENT 'Agent 内顺序',
+    item_kind VARCHAR(32) NOT NULL COMMENT 'user_message/assistant_message/tool_call/tool_output/llm_response/compaction_summary/system_note/handoff/variant',
+    request_id VARCHAR(128) NULL,
+    run_id VARCHAR(128) NULL,
+    work_id VARCHAR(128) NULL,
+    event_seq BIGINT NULL COMMENT '对应事件',
+    message_id VARCHAR(128) NULL,
+    tool_call_id VARCHAR(128) NULL,
+    tool_output_id VARCHAR(128) NULL,
+    llm_call_id VARCHAR(128) NULL,
+    resource_id CHAR(36) NULL,
+    role VARCHAR(32) NULL,
+    tool_name VARCHAR(128) NULL,
+    success TINYINT(1) NULL COMMENT '工具成败',
+    visibility VARCHAR(32) NOT NULL COMMENT 'visible/hidden/internal',
+    message_source VARCHAR(32) NULL,
+    variant_json JSON NULL COMMENT 'microcompact 改写、provider 续接变体',
+    token_estimate INT NOT NULL DEFAULT 0,
+    created_at DATETIME(3) NOT NULL,
+    PRIMARY KEY (context_item_id),
+    UNIQUE KEY uk_context_items_agent_seq (agent_id, seq),
+    KEY idx_context_items_owner_session_seq (owner_user_id, session_id, seq),
+    KEY idx_context_items_message (message_id),
+    KEY idx_context_items_tool_call (tool_call_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='有序上下文引用清单';
+
+CREATE TABLE IF NOT EXISTS agent_runtime_state (
+    agent_id CHAR(36) NOT NULL COMMENT 'Agent',
+    owner_user_id VARCHAR(64) NOT NULL COMMENT '归属',
+    current_context_seq BIGINT NOT NULL DEFAULT 0 COMMENT '当前清单位置',
+    last_event_seq BIGINT NOT NULL DEFAULT 0 COMMENT '最后事件',
+    active_compaction_id CHAR(36) NULL COMMENT '生效压缩检查点',
+    latest_user_message_id VARCHAR(128) NULL COMMENT '最近用户消息',
+    timeline_seq BIGINT NOT NULL DEFAULT 0 COMMENT 'committed timeline 分配器',
+    updated_at DATETIME(3) NOT NULL,
+    PRIMARY KEY (agent_id),
+    KEY idx_runtime_state_owner (owner_user_id, agent_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Agent 当前位置';
+
+CREATE TABLE IF NOT EXISTS sessions (
+    seq_no BIGINT NOT NULL AUTO_INCREMENT COMMENT 'keyset 分页 tiebreaker',
+    session_id VARCHAR(128) NOT NULL COMMENT '会话 ID',
+    owner_user_id VARCHAR(64) NULL COMMENT '归属，未绑定渠道会话可空',
+    root_agent_id CHAR(36) NULL COMMENT '本会话主 Agent',
+    title VARCHAR(256) NULL,
+    title_source VARCHAR(32) NULL,
+    title_request_id VARCHAR(128) NULL,
+    title_generated_at DATETIME(3) NULL,
+    status VARCHAR(32) NOT NULL DEFAULT 'active' COMMENT 'active/archived/deleted',
+    run_status INT NULL COMMENT '最近 run 状态码缓存，权威在 agent_agents.status',
+    session_kind VARCHAR(32) NOT NULL DEFAULT 'conversation' COMMENT 'conversation/subagent/unknown，kind 的会话面缓存',
+    parent_session_id VARCHAR(128) NULL,
+    root_session_id VARCHAR(128) NULL,
+    binding_id BIGINT NULL COMMENT '渠道绑定，chat_bindings 落地后迁出',
+    channel_chat_type VARCHAR(32) NULL,
+    channel_target_id VARCHAR(128) NULL,
+    channel_last_msg_id VARCHAR(128) NULL,
+    channel_last_received_at DATETIME(3) NULL,
+    latest_request_id VARCHAR(128) NULL,
+    latest_query_text MEDIUMTEXT NULL,
+    latest_summary_text MEDIUMTEXT NULL,
+    run_count INT NOT NULL DEFAULT 0,
+    finished_run_count INT NOT NULL DEFAULT 0,
+    failed_run_count INT NOT NULL DEFAULT 0,
+    started_at DATETIME(3) NULL,
+    last_active_at DATETIME(3) NULL,
+    pinned_at DATETIME(3) NULL,
+    cwd_rel VARCHAR(512) NULL COMMENT '工作目录相对路径',
+    event_seq BIGINT NOT NULL DEFAULT 0 COMMENT '会话 SSE 水位缓存',
+    timeline_seq BIGINT NOT NULL DEFAULT 0,
+    created_at DATETIME(3) NOT NULL,
+    updated_at DATETIME(3) NOT NULL,
+    PRIMARY KEY (session_id),
+    UNIQUE KEY uk_sessions_seq_no (seq_no),
+    KEY idx_sessions_owner_status_updated (owner_user_id, status, updated_at),
+    KEY idx_sessions_owner_active (owner_user_id, status, last_active_at),
+    KEY idx_sessions_root (root_session_id),
+    KEY idx_sessions_parent (parent_session_id),
+    KEY idx_sessions_binding (binding_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='会话表（第1批保留展示与渠道缓存列，后续批次迁出）';
+
+CREATE TABLE IF NOT EXISTS runtime_requests (
+    request_id VARCHAR(128) NOT NULL,
+    owner_user_id VARCHAR(64) NOT NULL,
+    root_request_id VARCHAR(128) NOT NULL,
+    parent_request_id VARCHAR(128) NULL,
+    session_id VARCHAR(128) NOT NULL,
+    agent_id CHAR(36) NOT NULL,
+    request_origin VARCHAR(32) NOT NULL,
+    transcript_surface VARCHAR(32) NULL,
+    root_work_class VARCHAR(32) NULL,
+    created_at DATETIME(3) NOT NULL,
+    PRIMARY KEY (request_id),
+    KEY idx_requests_owner_root (owner_user_id, root_request_id),
+    KEY idx_requests_agent_created (agent_id, created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='请求因果链';
+
+CREATE TABLE IF NOT EXISTS runtime_messages (
+    message_id VARCHAR(128) NOT NULL,
+    owner_user_id VARCHAR(64) NOT NULL COMMENT '归属',
+    session_id VARCHAR(128) NOT NULL,
+    agent_id CHAR(36) NOT NULL,
+    request_id VARCHAR(128) NULL,
+    run_id VARCHAR(128) NULL,
+    event_seq BIGINT NULL COMMENT '落账事件',
+    role VARCHAR(32) NOT NULL COMMENT 'user/assistant/system/tool',
+    message_kind VARCHAR(32) NOT NULL COMMENT 'input/intermediate/final/report/note',
+    author_label VARCHAR(128) NULL,
+    body_text MEDIUMTEXT NULL COMMENT '正文，只存一份',
+    content_blocks_json JSON NULL,
+    provider_message_id VARCHAR(128) NULL,
+    is_final TINYINT(1) NOT NULL DEFAULT 0 COMMENT '是否最终回复',
+    visibility VARCHAR(32) NOT NULL COMMENT 'visible/hidden/internal',
+    created_at DATETIME(3) NOT NULL,
+    PRIMARY KEY (message_id),
+    KEY idx_messages_owner_session_created (owner_user_id, session_id, created_at),
+    KEY idx_messages_agent_final (agent_id, is_final),
+    KEY idx_messages_run (run_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='消息正文 canonical';
+
+CREATE TABLE IF NOT EXISTS runtime_events (
+    event_seq BIGINT NOT NULL AUTO_INCREMENT COMMENT '全库水位线',
+    event_id CHAR(36) NOT NULL COMMENT 'UUID',
+    owner_user_id VARCHAR(64) NULL COMMENT '归属，空为系统',
+    event_kind VARCHAR(32) NOT NULL COMMENT 'message/tool/llm/work/memory/system/audit',
+    event_name VARCHAR(128) NOT NULL,
+    visibility VARCHAR(32) NOT NULL COMMENT 'visible/hidden/internal',
+    transcript_surface VARCHAR(32) NULL,
+    session_id VARCHAR(128) NULL,
+    agent_id CHAR(36) NULL,
+    request_id VARCHAR(128) NULL,
+    root_request_id VARCHAR(128) NULL,
+    parent_request_id VARCHAR(128) NULL,
+    message_id VARCHAR(128) NULL,
+    parent_message_id VARCHAR(128) NULL,
+    reply_to_message_id VARCHAR(128) NULL,
+    source VARCHAR(32) NOT NULL COMMENT 'web/channel/background/scheduler/system',
+    role VARCHAR(32) NULL,
+    stream_lane VARCHAR(32) NULL,
+    idempotency_key VARCHAR(128) NULL,
+    payload_json JSON NULL,
+    created_at DATETIME(3) NOT NULL,
+    PRIMARY KEY (event_seq),
+    UNIQUE KEY uk_events_event_id (event_id),
+    UNIQUE KEY uk_events_owner_idempotency (owner_user_id, idempotency_key),
+    KEY idx_events_owner_session_seq (owner_user_id, session_id, event_seq),
+    KEY idx_events_agent_seq (agent_id, event_seq),
+    KEY idx_events_request_seq (request_id, event_seq)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='统一事件账本';
+
+CREATE TABLE IF NOT EXISTS runtime_event_payload_fields (
+    event_seq BIGINT NOT NULL,
+    owner_user_id VARCHAR(64) NULL,
+    field_key VARCHAR(128) NOT NULL,
+    field_value VARCHAR(512) NOT NULL,
+    PRIMARY KEY (event_seq, field_key),
+    KEY idx_event_fields_owner_key_value (owner_user_id, field_key, field_value)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='事件载荷字段派生投影';
+
+CREATE TABLE IF NOT EXISTS runtime_outbox (
+    outbox_id CHAR(36) NOT NULL COMMENT 'UUID',
+    owner_user_id VARCHAR(64) NULL,
+    event_seq BIGINT NOT NULL,
+    projection_kind VARCHAR(32) NOT NULL,
+    state VARCHAR(32) NOT NULL COMMENT 'pending/delivered/dead',
+    attempt_count INT NOT NULL DEFAULT 0,
+    next_attempt_at DATETIME(3) NULL,
+    delivered_at DATETIME(3) NULL,
+    created_at DATETIME(3) NOT NULL,
+    PRIMARY KEY (outbox_id),
+    KEY idx_outbox_state_next (state, next_attempt_at),
+    KEY idx_outbox_event_seq (event_seq)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='派生投影发件箱';
+
+CREATE TABLE IF NOT EXISTS runtime_derived_backlog (
+    backlog_id CHAR(36) NOT NULL COMMENT 'UUID',
+    projection_kind VARCHAR(32) NOT NULL,
+    watermark_event_seq BIGINT NOT NULL DEFAULT 0,
+    lag_count INT NOT NULL DEFAULT 0,
+    last_error TEXT NULL,
+    updated_at DATETIME(3) NOT NULL,
+    PRIMARY KEY (backlog_id),
+    UNIQUE KEY uk_derived_backlog_kind (projection_kind)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='派生投影积压水位';
+
+CREATE TABLE IF NOT EXISTS agent_context_item_fields (
+    context_item_id CHAR(36) NOT NULL,
+    owner_user_id VARCHAR(64) NOT NULL,
+    agent_id CHAR(36) NOT NULL,
+    field_key VARCHAR(128) NOT NULL,
+    field_value VARCHAR(512) NULL,
+    PRIMARY KEY (context_item_id, field_key),
+    KEY idx_context_fields_owner_key_value (owner_user_id, field_key, field_value)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='上下文条目字段派生投影';
+
+CREATE TABLE IF NOT EXISTS agent_context_text_segments (
+    segment_id CHAR(36) NOT NULL COMMENT 'UUID',
+    owner_user_id VARCHAR(64) NOT NULL,
+    context_item_id CHAR(36) NOT NULL,
+    segment_no INT NOT NULL,
+    segment_text TEXT NULL,
+    PRIMARY KEY (segment_id),
+    UNIQUE KEY uk_context_segments_item_no (context_item_id, segment_no)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='上下文文本切段派生投影';
+
+CREATE TABLE IF NOT EXISTS agent_context_item_resume_projection (
+    agent_id CHAR(36) NOT NULL,
+    owner_user_id VARCHAR(64) NOT NULL,
+    projection_json JSON NULL,
+    last_event_seq BIGINT NOT NULL DEFAULT 0,
+    projection_version INT NOT NULL DEFAULT 1,
+    updated_at DATETIME(3) NOT NULL,
+    PRIMARY KEY (agent_id),
+    KEY idx_resume_projection_owner (owner_user_id, agent_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='上下文恢复投影';
+
+CREATE TABLE IF NOT EXISTS runtime_writer_epoch (
+    epoch_key VARCHAR(64) NOT NULL,
+    epoch_value BIGINT NOT NULL DEFAULT 0,
+    updated_at DATETIME(3) NOT NULL,
+    PRIMARY KEY (epoch_key)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='写入纪元防旧进程';
+
+CREATE TABLE IF NOT EXISTS runtime_maintenance_markers (
+    marker_id CHAR(36) NOT NULL COMMENT 'UUID',
+    marker_kind VARCHAR(32) NOT NULL,
+    detail_json JSON NULL,
+    created_at DATETIME(3) NOT NULL,
+    PRIMARY KEY (marker_id),
+    KEY idx_maintenance_markers_kind_created (marker_kind, created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='维护标记';

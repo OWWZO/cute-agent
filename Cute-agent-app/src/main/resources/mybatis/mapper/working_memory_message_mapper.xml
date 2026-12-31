@@ -173,9 +173,9 @@
         INNER JOIN ai_agent_working_memory_turn t ON m.turn_id = t.id
         <!-- 用户级记忆检索只覆盖用户会话：子智能体隐藏会话即便残留 main 作用域行也不得被搜出。
              第一道闸是 m.memory_scope = 'main'（子代理写 sub:{agentId}），此处为纵深兜底。 -->
-        INNER JOIN ai_agent_dialogue_session s ON s.session_id = m.session_id AND s.deleted = 0
+        INNER JOIN sessions s ON s.session_id = m.session_id AND s.status &lt;&gt; 'deleted'
              AND s.session_kind = 'conversation'
-        WHERE s.user_id = #{userId}
+        WHERE s.owner_user_id = #{userId}
           AND m.memory_scope = 'main'
           AND m.deleted = 0
           AND t.deleted = 0
@@ -209,9 +209,9 @@
         FROM ai_agent_working_memory_message m
         INNER JOIN ai_agent_working_memory_turn t ON m.turn_id = t.id
         <!-- 同 searchFullTextByUserId：用户级检索排除子智能体隐藏会话。 -->
-        INNER JOIN ai_agent_dialogue_session s ON s.session_id = m.session_id AND s.deleted = 0
+        INNER JOIN sessions s ON s.session_id = m.session_id AND s.status &lt;&gt; 'deleted'
              AND s.session_kind = 'conversation'
-        WHERE s.user_id = #{userId}
+        WHERE s.owner_user_id = #{userId}
           AND m.memory_scope = 'main'
           AND m.deleted = 0
           AND t.deleted = 0
@@ -239,7 +239,7 @@
                 FROM ai_agent_working_memory_message m
                 INNER JOIN ai_agent_working_memory_turn t ON m.turn_id = t.id
                 <if test="userId != null and userId != ''">
-                    INNER JOIN ai_agent_dialogue_session s ON s.session_id = m.session_id AND s.deleted = 0
+                    INNER JOIN sessions s ON s.session_id = m.session_id AND s.status &lt;&gt; 'deleted'
                         AND s.session_kind = 'conversation'
                 </if>
                 WHERE m.memory_scope = 'main'
@@ -247,7 +247,7 @@
                   AND t.deleted = 0
                   <choose>
                       <when test="userId != null and userId != ''">
-                          AND s.user_id = #{userId}
+                          AND s.owner_user_id = #{userId}
                       </when>
                       <when test="sessionId != null and sessionId != ''">
                           AND m.session_id = #{sessionId}
@@ -360,7 +360,7 @@
 
     <select id="selectRecentSessions" resultType="map">
         SELECT session_id AS sessionId,
-               user_id AS userId,
+               owner_user_id AS userId,
                title AS title,
                latest_query_text AS latestQueryText,
                latest_summary_text AS latestSummaryText,
@@ -373,9 +373,9 @@
                    AND wm.memory_scope = 'main'
                    AND wm.deleted = 0
                    AND wt.deleted = 0) AS messageCount
-        FROM ai_agent_dialogue_session s
-        WHERE deleted = 0
-          AND (#{userId} IS NULL OR user_id = #{userId})
+        FROM sessions s
+        WHERE status &lt;&gt; 'deleted'
+          AND (#{userId} IS NULL OR owner_user_id = #{userId})
           AND EXISTS (
               SELECT 1
               FROM ai_agent_working_memory_message wm
@@ -385,33 +385,33 @@
                 AND wm.deleted = 0
                 AND wt.deleted = 0
           )
-        ORDER BY COALESCE(last_active_at, create_time) DESC, id DESC
+        ORDER BY COALESCE(last_active_at, created_at) DESC, seq_no DESC
         LIMIT #{limit}
     </select>
 
     <select id="selectSessionSummary" resultType="map">
         SELECT session_id AS sessionId,
-               user_id AS userId,
+               owner_user_id AS userId,
                title AS title,
                started_at AS startedAt,
                last_active_at AS lastActiveAt
-        FROM ai_agent_dialogue_session
+        FROM sessions
         WHERE session_id = #{sessionId}
-          AND deleted = 0
+          AND status &lt;&gt; 'deleted'
         LIMIT 1
     </select>
 
     <select id="selectSessionSummaries" resultType="map">
         SELECT session_id AS sessionId,
-               user_id AS userId,
+               owner_user_id AS userId,
                title AS title,
                started_at AS startedAt,
                last_active_at AS lastActiveAt
-        FROM ai_agent_dialogue_session
+        FROM sessions
         WHERE session_id IN
         <foreach collection="sessionIds" item="sessionId" open="(" separator="," close=")">
             #{sessionId}
         </foreach>
-          AND deleted = 0
+          AND status &lt;&gt; 'deleted'
     </select>
 </mapper>

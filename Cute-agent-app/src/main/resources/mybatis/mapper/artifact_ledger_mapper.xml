@@ -158,9 +158,9 @@
           AND c.sub_agent_id IS NOT NULL
           AND pr.session_id IN (
               SELECT s.session_id
-              FROM ai_agent_dialogue_session s
+              FROM sessions s
               WHERE s.root_session_id = #{sessionId}
-                AND s.deleted = 0
+                AND s.status &lt;&gt; 'deleted'
           )
         UNION
         SELECT a.*
@@ -170,9 +170,9 @@
           AND a.visibility = 'visible'
           AND r.session_id IN (
               SELECT s.session_id
-              FROM ai_agent_dialogue_session s
+              FROM sessions s
               WHERE s.root_session_id = #{sessionId}
-                AND s.deleted = 0
+                AND s.status &lt;&gt; 'deleted'
           )
         ORDER BY create_time ASC, id ASC
     </sql>

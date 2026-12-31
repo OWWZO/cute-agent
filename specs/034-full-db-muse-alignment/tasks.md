@@ -22,21 +22,23 @@ description: "Task list for 全库数据骨架对齐 Muse 式分域重构（spec
 
 ## Phase 1: 第 1 批：身份、事件、消息、上下文清单骨架
 
+实施记录（2026-12-31）：基准 master bf5d9660c。身份模型取 1:1（每会话一行 sessions + 一行 agent_agents，session_id 不变）；data-model 未覆盖的现行功能字段（置顶、标题治理、渠道绑定、会话偏好、prompt 快照、latest/counts 缓存）暂留 sessions/agent_agents 扩展列，后续批次迁出；owner 与 kind 保留 unknown/未绑定 fail-closed 语义。SSE 续传沿用既有 lastEventSeq 机制（会话内序号），runtime_events.event_seq 为 canonical 事件全库水位。T012 真实浏览器验收待 Muse 浏览器扩展接管后执行，T013/T014 待验收后核对提交。
+
 **Goal**: 身份、事件、消息、上下文清单骨架。
 
 **Independent Test**: 新建会话发消息、触发工具调用、刷新一致；断线续传不重不漏；第二账号看不到第一账号会话。退出：普通多轮对话与工具链真实流程全过，event_seq 续传验证通过。
 
-- [ ] T001 [US1] 核对王电脑 master 现状与未提交改动，确认实施基准，在 specs/034-full-db-muse-alignment/quickstart.md 记录基准提交号。验证：git status 输出与记录一致。
-- [ ] T002 [P] [US1] 在 Cute-agent-app/src/main/resources/db/migrations/ 新增迁移建 agent_agents、agent_context_items、agent_runtime_state，字段与约束按 data-model.md 的 agent_agents.agent_id、agent_agents.owner_user_id、agent_agents.kind、agent_context_items.seq、agent_context_items.item_kind、agent_runtime_state.current_context_seq。验证：迁移在开发库执行成功，唯一键 (agent_id, seq) 生效。
-- [ ] T003 [P] [US1] 在 Cute-agent-app/src/main/resources/db/migrations/ 新增迁移建 sessions 薄表、runtime_requests、runtime_messages，字段按 data-model.md 的 sessions、runtime_requests、runtime_messages 各节。验证：开发库建表成功，正文只存 runtime_messages 一份。
-- [ ] T004 [P] [US1] 在 Cute-agent-app/src/main/resources/db/migrations/ 新增迁移建 runtime_events、runtime_event_payload_fields、runtime_outbox、runtime_derived_backlog，event_seq 按 data-model.md 的 runtime_events.event_seq 全库自增。验证：并发写事件 seq 单调递增无重复。
-- [ ] T005 [P] [US1] 在 Cute-agent-app/src/main/resources/db/migrations/ 新增迁移建 agent_context_item_fields、agent_context_text_segments、agent_context_item_resume_projection、runtime_writer_epoch、runtime_maintenance_markers。验证：派生表可整段删除后由投影器重建。
-- [ ] T006 [US1] 在 Cute-agent-infrastructure/src/main/java/ 新增上述新表 mapper 与仓储实现，owner 条件写死在 mapper SQL、复合索引以 owner 打头。验证：跨 owner 查询返回空，攻击用例单测通过。
-- [ ] T007 [US1] 在 Cute-agent-domain/src/main/java/ 执行链路改写新骨架：mailbox 接受提交、建 request、写 message 与 event、追加 context item，canonical 与 event、context item、runtime state 同事务。验证：一轮对话落库后四处记录齐全且事务回滚无残留。
-- [ ] T008 [US1] 删除 ai_agent_dialogue_session 旧表与旧读写链路，会话身份改走 sessions 加 agent_agents，涉及 Cute-agent-domain/、Cute-agent-infrastructure/ 对应旧类。验证：全库 grep 旧表名零命中。
-- [ ] T009 [US1] HTTP 路由适配 contracts/http-sse.md：/api/agent/sessions、/api/agent/session、/api/agent/conversation、/api/agent/run 相关端点改新字段，SSE 帧含 event_seq 与 last_event_seq 续传，涉及 Cute-agent-trigger/ 与 ui/src/ 接口层。验证：断线重连带 last_event_seq 续传不重不漏。
-- [ ] T010 [US1] 前端会话列表与消息流适配新契约，涉及 ui/src/ 会话与聊天模块，视觉形态不动。验证：页面新建会话、发消息、刷新内容一致。
-- [ ] T011 [US1] 补第 1 批单元与集成测试：事件水位线、owner 隔离、上下文清单顺序，涉及各模块 src/test/。验证：测试全绿。
+- [x] T001 [US1] 核对王电脑 master 现状与未提交改动，确认实施基准，在 specs/034-full-db-muse-alignment/quickstart.md 记录基准提交号。验证：git status 输出与记录一致。
+- [x] T002 [P] [US1] 在 Cute-agent-app/src/main/resources/db/migrations/ 新增迁移建 agent_agents、agent_context_items、agent_runtime_state，字段与约束按 data-model.md 的 agent_agents.agent_id、agent_agents.owner_user_id、agent_agents.kind、agent_context_items.seq、agent_context_items.item_kind、agent_runtime_state.current_context_seq。验证：迁移在开发库执行成功，唯一键 (agent_id, seq) 生效。
+- [x] T003 [P] [US1] 在 Cute-agent-app/src/main/resources/db/migrations/ 新增迁移建 sessions 薄表、runtime_requests、runtime_messages，字段按 data-model.md 的 sessions、runtime_requests、runtime_messages 各节。验证：开发库建表成功，正文只存 runtime_messages 一份。
+- [x] T004 [P] [US1] 在 Cute-agent-app/src/main/resources/db/migrations/ 新增迁移建 runtime_events、runtime_event_payload_fields、runtime_outbox、runtime_derived_backlog，event_seq 按 data-model.md 的 runtime_events.event_seq 全库自增。验证：并发写事件 seq 单调递增无重复。
+- [x] T005 [P] [US1] 在 Cute-agent-app/src/main/resources/db/migrations/ 新增迁移建 agent_context_item_fields、agent_context_text_segments、agent_context_item_resume_projection、runtime_writer_epoch、runtime_maintenance_markers。验证：派生表可整段删除后由投影器重建。
+- [x] T006 [US1] 在 Cute-agent-infrastructure/src/main/java/ 新增上述新表 mapper 与仓储实现，owner 条件写死在 mapper SQL、复合索引以 owner 打头。验证：跨 owner 查询返回空，攻击用例单测通过。
+- [x] T007 [US1] 在 Cute-agent-domain/src/main/java/ 执行链路改写新骨架：mailbox 接受提交、建 request、写 message 与 event、追加 context item，canonical 与 event、context item、runtime state 同事务。验证：一轮对话落库后四处记录齐全且事务回滚无残留。
+- [x] T008 [US1] 删除 ai_agent_dialogue_session 旧表与旧读写链路，会话身份改走 sessions 加 agent_agents，涉及 Cute-agent-domain/、Cute-agent-infrastructure/ 对应旧类。验证：全库 grep 旧表名零命中。
+- [x] T009 [US1] HTTP 路由适配 contracts/http-sse.md：/api/agent/sessions、/api/agent/session、/api/agent/conversation、/api/agent/run 相关端点改新字段，SSE 帧含 event_seq 与 last_event_seq 续传，涉及 Cute-agent-trigger/ 与 ui/src/ 接口层。验证：断线重连带 last_event_seq 续传不重不漏。
+- [x] T010 [US1] 前端会话列表与消息流适配新契约，涉及 ui/src/ 会话与聊天模块，视觉形态不动。验证：页面新建会话、发消息、刷新内容一致。
+- [x] T011 [US1] 补第 1 批单元与集成测试：事件水位线、owner 隔离、上下文清单顺序，涉及各模块 src/test/。验证：测试全绿。
 - [ ] T012 [US1] 第 1 批真实浏览器验收：ego lite 开 localhost 标签页、Muse 浏览器扩展接管，代入用户走本批完整流程（新建会话发消息、触发工具调用、刷新一致；断线续传不重不漏；第二账号看不到第一账号会话。退出：普通多轮对话与工具链真实流程全过，event_seq 续传验证通过。），问题逐条记录修复后复验。验证：验收清单逐项通过并留记录。
 - [ ] T013 [US1] 第 1 批退出条件核对：对照 plan.md 第 1 批退出条件与 spec FR/SC 逐项核对，未过项清零才进下一批。验证：核对清单全勾。
 - [ ] T014 [US1] 第 1 批提交：Conventional Commits、中文说明、王身份 OWWZO 加 Co-authored-by Muse、直接提交 master、不 push，无关未提交改动不卷入。验证：git log 与 git status 核对，远端未同步。

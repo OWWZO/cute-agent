@@ -371,7 +371,7 @@
       否则侧栏仍会显示被撤销轮的计数与最近问题。
     -->
     <update id="recomputeSessionAfterRewind">
-        UPDATE ai_agent_dialogue_session
+        UPDATE sessions
         SET run_count = (
                 SELECT COUNT(*) FROM ai_agent_dialogue_run r
                 WHERE r.session_id = #{sessionId} AND r.deleted = 0
@@ -439,7 +439,7 @@
                     END
                 ELSE title_source
             END,
-            status = COALESCE((
+            run_status = COALESCE((
                 SELECT r.status FROM ai_agent_dialogue_run r
                 WHERE r.session_id = #{sessionId} AND r.deleted = 0
                 ORDER BY r.create_time DESC, r.id DESC LIMIT 1
@@ -450,14 +450,14 @@
                 WHERE r.session_id = #{sessionId} AND r.deleted = 0
                 ORDER BY r.create_time DESC, r.id DESC LIMIT 1
             ), NOW()),
-            update_time = COALESCE((
+            updated_at = COALESCE((
                 SELECT COALESCE(r.finished_at, r.started_at, r.create_time)
                 FROM ai_agent_dialogue_run r
                 WHERE r.session_id = #{sessionId} AND r.deleted = 0
                 ORDER BY r.create_time DESC, r.id DESC LIMIT 1
             ), NOW())
         WHERE session_id = #{sessionId}
-          AND deleted = 0
+          AND status &lt;&gt; 'deleted'
     </update>
 
 </mapper>

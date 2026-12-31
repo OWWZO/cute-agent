@@ -1,6 +1,6 @@
 package org.wwz.ai.infrastructure.adapter.repository;
 
-import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -26,7 +26,6 @@ import java.util.List;
  * 继续复用现有 DAO / entity / mapper XML，只把持久化细节封在 infrastructure。
  */
 @Repository
-@RequiredArgsConstructor
 public class ExecutionLedgerWriteRepository implements IExecutionLedgerWriteRepository {
 
     private final IDialogueRunLedgerDao dialogueRunLedgerDao;
@@ -34,11 +33,39 @@ public class ExecutionLedgerWriteRepository implements IExecutionLedgerWriteRepo
     private final ILlmInvocationLedgerDao llmInvocationLedgerDao;
     private final IToolInvocationLedgerDao toolInvocationLedgerDao;
     private final IArtifactLedgerDao artifactLedgerDao;
+    private final SkeletonLedgerService skeletonLedgerService;
+
+    @Autowired
+    public ExecutionLedgerWriteRepository(IDialogueRunLedgerDao dialogueRunLedgerDao,
+                                          IDialogueSessionLedgerDao dialogueSessionLedgerDao,
+                                          ILlmInvocationLedgerDao llmInvocationLedgerDao,
+                                          IToolInvocationLedgerDao toolInvocationLedgerDao,
+                                          IArtifactLedgerDao artifactLedgerDao,
+                                          SkeletonLedgerService skeletonLedgerService) {
+        this.dialogueRunLedgerDao = dialogueRunLedgerDao;
+        this.dialogueSessionLedgerDao = dialogueSessionLedgerDao;
+        this.llmInvocationLedgerDao = llmInvocationLedgerDao;
+        this.toolInvocationLedgerDao = toolInvocationLedgerDao;
+        this.artifactLedgerDao = artifactLedgerDao;
+        this.skeletonLedgerService = skeletonLedgerService;
+    }
+
+    /** 测试夹具构造：骨架写入为空操作，生产走 Spring 注入的六参构造。 */
+    public ExecutionLedgerWriteRepository(IDialogueRunLedgerDao dialogueRunLedgerDao,
+                                          IDialogueSessionLedgerDao dialogueSessionLedgerDao,
+                                          ILlmInvocationLedgerDao llmInvocationLedgerDao,
+                                          IToolInvocationLedgerDao toolInvocationLedgerDao,
+                                          IArtifactLedgerDao artifactLedgerDao) {
+        this(dialogueRunLedgerDao, dialogueSessionLedgerDao, llmInvocationLedgerDao,
+                toolInvocationLedgerDao, artifactLedgerDao, new SkeletonLedgerService(null));
+    }
 
     @Override
+    @Transactional
     public int insertRun(DialogueRun run) {
-        // repository 只做领域实体到 DAO 的适配，不在基础设施层重新定义账本业务语义。
-        return dialogueRunLedgerDao.insertRun(run);
+        int affected = dialogueRunLedgerDao.insertRun(run);
+        skeletonLedgerService.onRunStart(run);
+        return affected;
     }
 
     @Override
@@ -70,8 +97,13 @@ public class ExecutionLedgerWriteRepository implements IExecutionLedgerWriteRepo
     }
 
     @Override
+    @Transactional
     public int updateRunFinish(DialogueRun run) {
-        return dialogueRunLedgerDao.updateRunFinish(run);
+        int affected = dialogueRunLedgerDao.updateRunFinish(run);
+        if (affected > 0) {
+            skeletonLedgerService.onRunFinish(run);
+        }
+        return affected;
     }
 
     /**
@@ -79,21 +111,30 @@ public class ExecutionLedgerWriteRepository implements IExecutionLedgerWriteRepo
      * 仅用于完整快照写入，run 启动路径应使用 {@link #upsertSessionOnRunStart(DialogueSessionUpsertRecord)}。
      */
     @Override
+    @Transactional
     public void upsertSession(DialogueSessionUpsertRecord record) {
         dialogueSessionLedgerDao.upsertSession(record);
+        skeletonLedgerService.ensureAgent(record, record.getStatus() == null ? null
+                : SkeletonLedgerService.statusOf(record.getStatus()));
     }
 
     @Override
+    @Transactional
     public void insertSessionIfAbsent(DialogueSessionUpsertRecord record) {
         dialogueSessionLedgerDao.insertSessionIfAbsent(record);
+        skeletonLedgerService.ensureAgent(record, record.getStatus() == null ? null
+                : SkeletonLedgerService.statusOf(record.getStatus()));
     }
 
     /**
      * run 启动时的会话 upsert：已有行只原子递增 run_count，并保留既有 finished/failed 计数与 started_at。
      */
     @Override
+    @Transactional
     public void upsertSessionOnRunStart(DialogueSessionUpsertRecord record) {
         dialogueSessionLedgerDao.upsertSessionOnRunStart(record);
+        skeletonLedgerService.ensureAgent(record, record.getStatus() == null ? null
+                : SkeletonLedgerService.statusOf(record.getStatus()));
     }
 
     @Override
@@ -148,14 +189,19 @@ public class ExecutionLedgerWriteRepository implements IExecutionLedgerWriteRepo
     }
 
     @Override
+    @Transactional
     public int updateSessionRunFinish(String sessionId,
                                       int status,
                                       String latestSummaryText,
                                       int finishedDelta,
                                       int failedDelta,
                                       java.time.LocalDateTime lastActiveAt) {
-        return dialogueSessionLedgerDao.updateSessionRunFinish(
+        int affected = dialogueSessionLedgerDao.updateSessionRunFinish(
                 sessionId, status, latestSummaryText, finishedDelta, failedDelta, lastActiveAt);
+        if (affected > 0) {
+            skeletonLedgerService.updateAgentStatus(sessionId, status);
+        }
+        return affected;
     }
 
     @Override
@@ -179,8 +225,16 @@ public class ExecutionLedgerWriteRepository implements IExecutionLedgerWriteRepo
     }
 
     @Override
+    @Transactional
     public void updateLlmInvocationFinish(LlmInvocation invocation) {
         llmInvocationLedgerDao.updateLlmInvocationFinish(invocation);
+        DialogueRun run = queryRunById(invocation.getRunId());
+        if (run != null) {
+            skeletonLedgerService.onToolOrLlm(run.getUserId(), run.getSessionId(), run.getRequestId(),
+                    String.valueOf(invocation.getRunId()), "llm_response",
+                    invocation.getId() == null ? null : String.valueOf(invocation.getId()), null, null,
+                    "llm-finish:" + invocation.getId());
+        }
     }
 
     @Override
@@ -206,16 +260,38 @@ public class ExecutionLedgerWriteRepository implements IExecutionLedgerWriteRepo
     }
 
     @Override
+    @Transactional
     public int batchInsertToolInvocations(List<ToolInvocation> invocations) {
         if (invocations == null || invocations.isEmpty()) {
             return 0;
         }
-        return toolInvocationLedgerDao.batchInsertToolInvocations(invocations);
+        int affected = toolInvocationLedgerDao.batchInsertToolInvocations(invocations);
+        for (ToolInvocation invocation : invocations) {
+            DialogueRun run = queryRunById(invocation.getRunId());
+            if (run != null) {
+                skeletonLedgerService.onToolOrLlm(run.getUserId(), run.getSessionId(), run.getRequestId(),
+                        String.valueOf(invocation.getRunId()), "tool_call", invocation.getToolCallId(),
+                        invocation.getToolName(), null,
+                        "tool-start:" + invocation.getRunId() + ":" + invocation.getToolCallId());
+            }
+        }
+        return affected;
     }
 
     @Override
+    @Transactional
     public int updateToolInvocationFinish(ToolInvocation invocation) {
-        return toolInvocationLedgerDao.updateToolInvocationFinish(invocation);
+        int affected = toolInvocationLedgerDao.updateToolInvocationFinish(invocation);
+        if (affected > 0) {
+            DialogueRun run = queryRunById(invocation.getRunId());
+            if (run != null) {
+                skeletonLedgerService.onToolOrLlm(run.getUserId(), run.getSessionId(), run.getRequestId(),
+                        String.valueOf(invocation.getRunId()), "tool_output", invocation.getToolCallId(),
+                        invocation.getToolName(), invocation.getStatus() != null && invocation.getStatus() == 1,
+                        "tool-finish:" + invocation.getRunId() + ":" + invocation.getToolCallId());
+            }
+        }
+        return affected;
     }
 
     @Override

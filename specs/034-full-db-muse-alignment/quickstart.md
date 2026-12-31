@@ -4,6 +4,8 @@ Phase 1 产物。每批完成做一次真实浏览器验收，退出条件卡死
 
 ## 前置
 
+- 第 1 批基准提交：bf5d9660c（王电脑 master，2026-12-31 核对，未提交改动 ui/src/pages/Home/index.tsx 等未碰）。
+
 - 基准：王电脑 `D:\Java Code\ai-agent\Cute-agent` master；直接在 master 改，不开分支。
 - 开发库按新 schema 重建；导入脚本只含记忆、配置、账号、热点信源。
 - 主密钥经环境变量注入，不进仓库与配置文件明文。

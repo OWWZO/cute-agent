@@ -1,0 +1,125 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="org.wwz.ai.infrastructure.dao.cute.ISkeletonLedgerDao">
+
+    <select id="queryAgentIdBySessionId" resultType="java.lang.String">
+        SELECT agent_id FROM agent_agents WHERE session_id = #{sessionId} LIMIT 1
+    </select>
+
+    <select id="queryAgentIdByOwnerAndSession" resultType="java.lang.String">
+        SELECT agent_id FROM agent_agents
+        WHERE owner_user_id = #{ownerUserId} AND session_id = #{sessionId} LIMIT 1
+    </select>
+
+    <insert id="insertAgent">
+        INSERT INTO agent_agents (
+            agent_id, owner_user_id, session_id, root_session_id, kind, parent_agent_id, depth,
+            agent_type, status, model_name, prompt_version, prompt_hash,
+            parent_session_id, main_agent_key, thinking, thinking_effort, collaboration_mode, prompt_snapshot,
+            created_at, updated_at
+        ) VALUES (
+            #{agentId}, #{ownerUserId}, #{sessionId}, #{rootSessionId}, #{kind},
+            (SELECT p.agent_id FROM agent_agents p WHERE p.session_id = #{parentSessionId} LIMIT 1),
+            COALESCE((SELECT p.depth + 1 FROM agent_agents p WHERE p.session_id = #{parentSessionId} LIMIT 1), 0),
+            #{agentType}, #{status}, #{modelName}, #{promptVersion}, #{promptHash},
+            #{parentSessionId}, #{mainAgentKey}, #{thinking}, #{thinkingEffort}, #{collaborationMode}, #{promptSnapshot},
+            NOW(3), NOW(3)
+        )
+        ON DUPLICATE KEY UPDATE agent_id = agent_id
+    </insert>
+
+    <update id="syncAgent">
+        UPDATE agent_agents SET
+            owner_user_id = CASE WHEN owner_user_id IS NULL OR owner_user_id = '' THEN #{ownerUserId} ELSE owner_user_id END,
+            agent_type = COALESCE(agent_type, #{agentType}),
+            main_agent_key = COALESCE(main_agent_key, #{mainAgentKey}),
+            model_name = COALESCE(#{modelName}, model_name),
+            thinking = COALESCE(#{thinking}, thinking),
+            thinking_effort = COALESCE(#{thinkingEffort}, thinking_effort),
+            collaboration_mode = COALESCE(#{collaborationMode}, collaboration_mode),
+            prompt_version = COALESCE(prompt_version, #{promptVersion}),
+            prompt_hash = COALESCE(prompt_hash, #{promptHash}),
+            prompt_snapshot = COALESCE(prompt_snapshot, #{promptSnapshot}),
+            status = COALESCE(#{status}, status),
+            updated_at = NOW(3)
+        WHERE session_id = #{sessionId}
+    </update>
+
+    <update id="bindSessionRootAgent">
+        UPDATE sessions SET root_agent_id = #{agentId} WHERE session_id = #{sessionId} AND root_agent_id IS NULL
+    </update>
+
+    <update id="updateAgentStatus">
+        UPDATE agent_agents SET status = #{status}, updated_at = NOW(3),
+            terminal_at = CASE WHEN #{status} IN ('completed', 'failed', 'cancelled') THEN NOW(3) ELSE terminal_at END
+        WHERE session_id = #{sessionId}
+    </update>
+
+    <insert id="insertRuntimeStateIfAbsent">
+        INSERT INTO agent_runtime_state (agent_id, owner_user_id, current_context_seq, last_event_seq, updated_at)
+        VALUES (#{agentId}, #{ownerUserId}, 0, 0, NOW(3))
+        ON DUPLICATE KEY UPDATE agent_id = agent_id
+    </insert>
+
+    <select id="lockCurrentContextSeq" resultType="java.lang.Long">
+        SELECT current_context_seq FROM agent_runtime_state WHERE agent_id = #{agentId} FOR UPDATE
+    </select>
+
+    <update id="advanceRuntimeState">
+        UPDATE agent_runtime_state SET
+            current_context_seq = GREATEST(current_context_seq, #{currentContextSeq}),
+            last_event_seq = GREATEST(last_event_seq, #{lastEventSeq}),
+            latest_user_message_id = COALESCE(#{latestUserMessageId}, latest_user_message_id),
+            updated_at = NOW(3)
+        WHERE agent_id = #{agentId}
+    </update>
+
+    <insert id="insertRequest">
+        INSERT INTO runtime_requests (request_id, owner_user_id, root_request_id, session_id, agent_id, request_origin, created_at)
+        VALUES (#{requestId}, #{ownerUserId}, #{requestId}, #{sessionId}, #{agentId}, #{requestOrigin}, NOW(3))
+        ON DUPLICATE KEY UPDATE request_id = request_id
+    </insert>
+
+    <insert id="insertMessage">
+        INSERT INTO runtime_messages (
+            message_id, owner_user_id, session_id, agent_id, request_id, run_id,
+            role, message_kind, body_text, is_final, visibility, created_at
+        ) VALUES (
+            #{messageId}, #{ownerUserId}, #{sessionId}, #{agentId}, #{requestId}, #{runId},
+            #{role}, #{messageKind}, #{bodyText}, #{isFinal}, 'visible', NOW(3)
+        )
+        ON DUPLICATE KEY UPDATE message_id = message_id
+    </insert>
+
+    <insert id="insertEvent">
+        INSERT INTO runtime_events (
+            event_id, owner_user_id, event_kind, event_name, visibility, session_id, agent_id,
+            request_id, root_request_id, message_id, source, role, idempotency_key, payload_json, created_at
+        ) VALUES (
+            #{eventId}, #{ownerUserId}, #{eventKind}, #{eventName}, 'visible', #{sessionId}, #{agentId},
+            #{requestId}, #{requestId}, #{messageId}, #{source}, #{role}, #{idempotencyKey}, #{payloadJson}, NOW(3)
+        )
+        ON DUPLICATE KEY UPDATE event_id = event_id
+    </insert>
+
+    <select id="queryLastInsertId" resultType="long">
+        SELECT LAST_INSERT_ID()
+    </select>
+
+    <insert id="insertContextItem">
+        INSERT INTO agent_context_items (
+            context_item_id, owner_user_id, session_id, agent_id, seq, item_kind,
+            request_id, run_id, event_seq, message_id, tool_call_id, role, tool_name, success,
+            visibility, token_estimate, created_at
+        ) VALUES (
+            #{contextItemId}, #{ownerUserId}, #{sessionId}, #{agentId}, #{seq}, #{itemKind},
+            #{requestId}, #{runId}, #{eventSeq}, #{messageId}, #{toolCallId}, #{role}, #{toolName}, #{success},
+            'visible', 0, NOW(3)
+        )
+    </insert>
+
+    <insert id="insertOutbox">
+        INSERT INTO runtime_outbox (outbox_id, owner_user_id, event_seq, projection_kind, state, attempt_count, created_at)
+        VALUES (#{outboxId}, #{ownerUserId}, #{eventSeq}, #{projectionKind}, 'pending', 0, NOW(3))
+    </insert>
+</mapper>
