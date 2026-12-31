@@ -11,6 +11,7 @@ export const ROUTES = {
   WORKSPACE_SUB_AGENTS: "/workspace/sub-agents",
   WORKSPACE_MODELS: "/workspace/models",
   WORKSPACE_CAPABILITIES: "/workspace/capabilities",
+  MEMORY: "/memory",
   TASK_REVIEW: "/task-review",
   TASK_REVIEW_DETAIL: "/task-review/:jobId",
   HOTSPOT: "/hotspot",
@@ -246,5 +247,6 @@ export function resolveDocumentTitle(
   }
   if (pathname.startsWith("/featured-conversations")) return "精品对话 · Cute";
   if (pathname.startsWith("/task-review")) return "任务复盘 · Cute";
+  if (pathname === ROUTES.MEMORY) return "长期记忆 · Cute";
   return "Cute";
 }
