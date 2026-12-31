@@ -54,7 +54,7 @@ public class WorkspaceHomeReadListToolTest {
 
         AgentContext context = AgentContext.builder()
                 .requestId("req-home").sessionId("session-a").userId("user-1")
-                .workspaceRoot(service.resolveHomeRoot("user-1").toString())
+                .workspaceRoot("home:user-1")
                 .cwd("workspace/projects/demo")
                 .build();
 
@@ -95,10 +95,11 @@ public class WorkspaceHomeReadListToolTest {
                 .enabled(true).homeRoot(homeData.toString()).build();
         WorkspaceService service = newService(homeData, options);
         service.setHomeFileClient(new FsHomeClient(homeData));
-        Path home = service.resolveAndEnsureHomeRoot("user-2");
+        service.ensureHomeDirectory("user-2", "workspace");
+        Path home = homeData.resolve("user-2").resolve("home");
         AgentContext context = AgentContext.builder()
                 .requestId("req-wr").sessionId("session-b").userId("user-2")
-                .workspaceRoot(home.toString()).cwd("workspace").build();
+                .workspaceRoot("home:user-2").cwd("workspace").build();
 
         WorkspaceWriteTool writeTool = new WorkspaceWriteTool(service, options);
         writeTool.setHomeFileClient(new FsHomeClient(homeData));
@@ -112,7 +113,7 @@ public class WorkspaceHomeReadListToolTest {
         // 另一会话读同一 Home（同会话 write 后 read 会命中 file_unchanged）
         AgentContext otherSession = AgentContext.builder()
                 .requestId("req-rd").sessionId("session-c").userId("user-2")
-                .workspaceRoot(home.toString()).cwd("workspace").build();
+                .workspaceRoot("home:user-2").cwd("workspace").build();
         WorkspaceReadTool readTool = new WorkspaceReadTool(service, options);
         readTool.setHomeFileClient(new FsHomeClient(homeData));
         ToolResultPayload read = (ToolResultPayload) readTool.execute(
@@ -170,7 +171,7 @@ public class WorkspaceHomeReadListToolTest {
         readTool.setHomeFileClient(new FsHomeClient(homeData));
         AgentContext context = AgentContext.builder()
                 .requestId("req-explore").sessionId("session-explore").userId("user-9")
-                .workspaceRoot(service.resolveHomeRoot("user-9").toString())
+                .workspaceRoot("home:user-9")
                 .cwd("workspace").supportsImage(false).build();
 
         // 目录尚不存在时先列目录：业务结果 exists=false，不爆红

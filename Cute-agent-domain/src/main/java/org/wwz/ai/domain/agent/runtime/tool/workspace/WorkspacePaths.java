@@ -4,10 +4,12 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 
 /**
- * Home 物理路径解析（同机本地通道用）：workspaceRoot 本身是逻辑标识
- * {@code home:<userId>}，真正需要本地文件系统的消费方经这里按 owner
- * 派生物理 Home 根。双机部署时这些消费方须与 Python 同机或改走 Home API，
- * 见部署清单。
+ * Home 路径口径（Java 直读 Home 迁移第三批收尾）：workspaceRoot 是逻辑
+ * 标识 {@code home:<userId>}，文件访问一律 owner + Home 相对路径走
+ * Python Home API，CLI 子进程在独立工作夹里跑。物理 Home 根派生
+ * （{@link #homePhysicalRoot}）只剩本地 Bash/Shell 一处活消费
+ * （王明确先不管）；分机部署前该链须单独决策（搬 Python 节点执行 /
+ * E2B / 保留同机），见迁移计划 §6。
  */
 public final class WorkspacePaths {
 
@@ -59,16 +61,12 @@ public final class WorkspacePaths {
         return resolveRepoRoot().resolve(CUTE_TOOL).resolve("home-data").normalize();
     }
 
-    public static Path defaultHomeDataRoot() {
-        return homeDataRoot();
-    }
-
-    /** 单个用户 Home 物理根；owner 合法性由调用方先校验。 */
+    /**
+     * 单个用户 Home 物理根；owner 合法性由调用方先校验。
+     * 只供本地 Bash/Shell 使用，其余消费方不得再引用。
+     */
     public static Path homePhysicalRoot(String ownerId) {
-        return homeRootForOwner(homeDataRoot(), ownerId);
-    }
-    public static Path homeRootForOwner(Path homeDataRoot, String ownerId) {
-        return homeDataRoot.resolve(ownerId).resolve("home").normalize();
+        return homeDataRoot().resolve(ownerId).resolve("home").normalize();
     }
 
     /** 单个路径段的安全化：空值回退 anonymous，去掉 Windows 非法字符。 */

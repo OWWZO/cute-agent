@@ -46,7 +46,7 @@ public class CuteToolFileArtifactAdapterTest {
         try {
             CuteToolFileArtifactAdapter adapter =
                     new CuteToolFileArtifactAdapter(new NoopRemoteHttpPort(), new OkHttpClient(),
-                            CuteToolFileArtifactAdapter.MODE_UPLOAD, root.toString());
+                            root.toString());
 
             try {
                 adapter.uploadLocalFile(
@@ -97,7 +97,7 @@ public class CuteToolFileArtifactAdapterTest {
         try {
             CuteToolFileArtifactAdapter adapter =
                     new CuteToolFileArtifactAdapter(new NoopRemoteHttpPort(), new OkHttpClient(),
-                            CuteToolFileArtifactAdapter.MODE_UPLOAD, root.toString());
+                            root.toString());
             FileResponse response = adapter.uploadLocalFile(
                     "http://127.0.0.1:" + server.getAddress().getPort(),
                     FileRequest.builder()

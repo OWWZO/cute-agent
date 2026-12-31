@@ -46,10 +46,13 @@ _SKILL_PATH_RE = re.compile(
 
 
 def resolve_configured_skill_root(requested: str | Path | None) -> Optional[Path]:
-    """Resolve the server-owned skill root; never trust a request-only path."""
-    if requested is None or not str(requested).strip():
-        return None
-    candidate = Path(str(requested).strip()).expanduser().resolve()
+    """Resolve the server-owned skill root; never trust a request-only path.
+
+    系统技能库评估结论（Java 直读 Home 迁移第三批）：留本地随部署走，
+    Java 不再传物理 skillLibraryRoot；未传时用本机配置
+    （SKILL_LIBRARY_ROOT/SKILL_DIR）或仓库 runtime/skills 副本。
+    传了则必须与本机配置一致，防请求夹带任意路径。
+    """
     configured = []
     for name in ("SKILL_LIBRARY_ROOT", "SKILL_DIR"):
         value = (os.getenv(name) or "").strip()
@@ -57,6 +60,12 @@ def resolve_configured_skill_root(requested: str | Path | None) -> Optional[Path
             configured.append(Path(value).expanduser().resolve())
     repo_default = Path(__file__).resolve().parents[2].parent / "runtime" / "skills"
     configured.append(repo_default.resolve())
+    if requested is None or not str(requested).strip():
+        for root in configured:
+            if root.is_dir():
+                return root
+        return None
+    candidate = Path(str(requested).strip()).expanduser().resolve()
     if not any(candidate == root for root in configured):
         raise ValueError("skillLibraryRoot must match a server-configured skill root")
     return candidate

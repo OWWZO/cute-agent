@@ -153,7 +153,7 @@ public class WorkspaceWriteTool extends AbstractWorkspacePathTool {
                     "Cannot write file content to a directory: " + agentPath,
                     "Pass a file path, not a directory.");
         }
-        String absolutePath = homeAbsolutePath(logical, context);
+        String absolutePath = homeIdentityPath(logical, context);
         Long ifMatch;
         if (!stat.exists()) {
             // 期望不存在：期间被别人创建则冲突报错，不静默覆盖。
@@ -196,10 +196,9 @@ public class WorkspaceWriteTool extends AbstractWorkspacePathTool {
         long newSize = result.size() == null ? content.length() : result.size();
         WorkspaceReadFreshness.updateAfterWrite(context, absolutePath, content,
                 newMtime, newSize, "Write", result.version());
-        // 过渡期同机：物理文件在 Home 下，产物登记沿用本地登记；
-        // 分机后文件不在 Java 磁盘，登记失败被忽略（阶段3上传桥接管）。
-        WorkspaceFileRegistration.registerLocalFile(context, logical,
-                Path.of(absolutePath), "写入文件");
+        // 文件已由 Home API 落位，只登记记录/预览/产物关联，不重传字节。
+        WorkspaceFileRegistration.registerExistingHomeFile(context, logical,
+                newSize, result.hash());
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("type", result.type());
         data.put("filePath", agentPath);

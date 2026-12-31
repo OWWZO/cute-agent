@@ -28,6 +28,7 @@ import org.wwz.ai.domain.agent.runtime.tool.cli.CliArtifactCaptureLease;
 import org.wwz.ai.domain.agent.runtime.tool.cli.CliArtifactCapturePlan;
 import org.wwz.ai.domain.agent.runtime.tool.cli.CliArtifactMaterialization;
 import org.wwz.ai.domain.agent.runtime.tool.cli.CliArtifactMaterializer;
+import org.wwz.ai.domain.agent.runtime.tool.cli.CliWorkFolder;
 import org.wwz.ai.domain.agent.runtime.tool.cli.OpenCliArgv;
 import org.wwz.ai.types.agent.config.OpenCliProperties;
 
@@ -291,13 +292,22 @@ public class BrowserTool implements BaseTool {
             processArgs.addAll(rewritten);
         }
         ToolArtifactSource source = context.getCurrentToolArtifactSource();
+        CliWorkFolder workFolder;
+        try {
+            workFolder = CliWorkFolder.createAndPull(context, TOOL_NAME, processArgs);
+        } catch (CliWorkFolder.CliWorkFolderException e) {
+            return Execution.failed(ToolResultPayload.failure(
+                    e.getMessage(), e.getMessage(), null, "cli_work_folder_failed"),
+                    rewritten, CliArtifactMaterialization.empty());
+        }
         CliArtifactCapturePlan capturePlan = CliArtifactCaptureCoordinator.plan(
                 TOOL_NAME,
                 processArgs,
-                context.homePhysicalRoot() == null ? null : context.homePhysicalRoot().toString(),
+                workFolder.rootString(),
                 source == null ? null : source.getToolCallId(),
                 context.getRequestId());
         if (!capturePlan.isValid()) {
+            workFolder.close();
             return Execution.failed(BrowserCliSupport.captureFailure(capturePlan), rewritten, CliArtifactMaterialization.empty());
         }
         Map<String, String> env = new LinkedHashMap<>();
@@ -328,7 +338,7 @@ public class BrowserTool implements BaseTool {
             env.put("OPENCLI_RELAY_SECRET", secret);
         }
         BrowserCliSupport.applyCacheEnv(env, properties, userId);
-        try (CliArtifactCaptureLease lease = CliArtifactCaptureCoordinator.acquire(capturePlan)) {
+        try (workFolder; CliArtifactCaptureLease lease = CliArtifactCaptureCoordinator.acquire(capturePlan)) {
             Set<String> baseline = capturePlan.requiresCaptureLease()
                     ? CliArtifactMaterializer.snapshotWorkspace(lease.getCaptureRootAbsolute())
                     : null;
@@ -337,7 +347,7 @@ public class BrowserTool implements BaseTool {
                 result = cli.exec(CliInvocation.builder()
                         .tool(resolveToolCommand(properties, bskSurface))
                         .args(capturePlan.getRewrittenArgs())
-                        .cwd(context.homePhysicalRoot() == null ? null : context.homePhysicalRoot().toString())
+                        .cwd(workFolder.rootString())
                         .env(env)
                         .timeoutMs(remaining)
                         .capture("both")
@@ -345,16 +355,16 @@ public class BrowserTool implements BaseTool {
                         .build());
             } catch (RuntimeException e) {
                 CliArtifactMaterialization materialization = BrowserCliSupport.materialize(
-                    context, capturePlan, baseline, List.of(), "browser 执行产物");
+                    context, capturePlan, baseline, List.of(), "browser 执行产物", workFolder);
                 return Execution.failed(BrowserCliSupport.cliFailure(materialization), rewritten, materialization);
             }
             if (result == null) {
                 CliArtifactMaterialization materialization = BrowserCliSupport.materialize(
-                    context, capturePlan, baseline, List.of(), "browser 执行产物");
+                    context, capturePlan, baseline, List.of(), "browser 执行产物", workFolder);
                 return Execution.failed(BrowserCliSupport.cliFailure(materialization), rewritten, materialization);
             }
             CliArtifactMaterialization materialization = BrowserCliSupport.materialize(
-                    context, capturePlan, baseline, result.getArtifacts(), "browser 执行产物");
+                    context, capturePlan, baseline, result.getArtifacts(), "browser 执行产物", workFolder);
             return Execution.completed(result, rewritten, materialization);
         } catch (CliArtifactCaptureCoordinator.CliArtifactCaptureException e) {
             return Execution.failed(ToolResultPayload.failure(

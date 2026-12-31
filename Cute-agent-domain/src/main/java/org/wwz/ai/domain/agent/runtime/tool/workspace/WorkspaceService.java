@@ -23,11 +23,11 @@ import java.util.Set;
 /**
  * 解析并初始化会话工作区；路径支持虚拟 {@code skills/} → runtime skill 库。
  * <p>
- * 阶段1（共享 Home）：有 userId 时工作区根为该用户 Home 物理根
- * （{@code <homeRoot>/<userId>/home}，与 Python 默认一致），所有会话共享；
- * 会话只保留 cwd 指针（相对 Home 的逻辑 POSIX 路径）。阶段2子段B起 workspace 读写搜索工具走 Home API；CLI 等其余文件通道
- * 过渡期仍走本地物理路径与 Python 共存同一 Home，后续阶段逐个切 Home API 后
- * 删除物理路径依赖。阶段6起无 userId 直接报错，旧会话根已删除。
+ * 共享 Home：工作区根是逻辑标识 {@code home:<userId>}，所有会话共享；
+ * 会话只保留 cwd 指针（相对 Home 的逻辑 POSIX 路径）。Java 直读 Home
+ * 迁移三批完成后，文件读写/CLI/Doc/CodeExecution 全部走 Home API 或
+ * 独立工作夹，Java 不再派生用户 Home 物理根；唯一例外是本地
+ * Bash/Shell（王明确先不管，分机前单独决策）。无 userId 直接报错。
  */
 @Slf4j
 @Component
@@ -116,46 +116,6 @@ public class WorkspaceService {
         return "home:" + requireValidOwnerId(userId);
     }
 
-    /**
-     * 按 userId 解析用户 Home 物理根（过渡期）：{@code <homeRoot>/<userId>/home}，
-     * homeRoot 配置默认与 Python {@code CUTE_HOME_ROOT} 默认一致。
-     * 阶段3写路径切换后删除物理路径依赖，只保留逻辑标识 + Home API。
-     */
-    public Path resolveHomeRoot(String userId) {
-        String owner = requireValidOwnerId(userId);
-        return WorkspacePaths.homeRootForOwner(resolveHomeDataRoot(), owner);
-    }
-
-    /** Home 父目录：配置项可覆盖，支持 {repoRoot} 占位；空白回退 Python 默认。 */
-    public Path resolveHomeDataRoot() {
-        String env = System.getenv("CUTE_HOME_ROOT");
-        if (StringUtils.isNotBlank(env)) {
-            return Path.of(env.trim()).toAbsolutePath().normalize();
-        }
-        String configured = workspaceRuntimeOptions == null
-                ? null : workspaceRuntimeOptions.getHomeRoot();
-        if (StringUtils.isBlank(configured)) {
-            return WorkspacePaths.defaultHomeDataRoot();
-        }
-        String expanded = configured.trim()
-                .replace("{repoRoot}", WorkspacePaths.resolveRepoRoot().toString())
-                .replace("${user.dir}", WorkspacePaths.resolveRepoRoot().toString());
-        return Path.of(expanded).toAbsolutePath().normalize();
-    }
-
-    /**
-     * 解析 Home 物理根并确保默认 cwd 目录存在：建目录走 Python
-     * Home API mkdir（幂等），Java 不再本地 createDirectories
-     * 用户 Home（Java 直读 Home 迁移第一批）。物理根返回值只供
-     * 尚未迁移的同机消费方（第二、三批）定位，Home 服务不可用
-     * 时显式报错、不降级本地建目录。
-     */
-    public Path resolveAndEnsureHomeRoot(String userId) {
-        String owner = requireValidOwnerId(userId);
-        ensureHomeDirectory(owner, WorkspacePaths.DEFAULT_CWD);
-        return resolveHomeRoot(owner);
-    }
-
     /** 经 Home API 幂等建 Home 内目录；服务不可用显式报错。 */
     public void ensureHomeDirectory(String userId, String homeRelativeDir) {
         String owner = requireValidOwnerId(userId);
@@ -165,37 +125,6 @@ public class WorkspaceService {
                             + homeRelativeDir + " for owner " + owner);
         }
         homeFileClient.mkdir(owner, homeRelativeDir, "");
-    }
-
-    /** workspaceRoot 是否正是该 userId 的 Home 物理根（工具层判断 Home 模式）。 */
-    public boolean isHomeRoot(String userId, String workspaceRoot) {
-        if (!isValidOwnerId(userId) || StringUtils.isBlank(workspaceRoot)) {
-            return false;
-        }
-        try {
-            return resolveHomeRoot(userId).equals(
-                    Path.of(workspaceRoot.trim()).toAbsolutePath().normalize());
-        } catch (RuntimeException e) {
-            return false;
-        }
-    }
-
-    /**
-     * 解析「该会话应使用的 Home 物理根」：有 userId 时为用户 Home（所有会话
-     * 共享，子会话天然同根）；无 userId 时沿血缘查会话 owner，查不到直接
-     * 报错（阶段6旧会话根已删除）。
-     */
-    public Path resolveSessionHomeRoot(String sessionId, String userId) {
-        if (StringUtils.isNotBlank(userId)) {
-            return resolveAndEnsureHomeRoot(userId);
-        }
-        String owner = lookupSessionOwnerId(sessionId);
-        if (StringUtils.isNotBlank(owner)) {
-            return resolveAndEnsureHomeRoot(owner);
-        }
-        throw new WorkspaceAccessException(
-                "no Home identity for session " + sessionId
-                        + " (visitor/legacy session workspace was removed)");
     }
 
     /**

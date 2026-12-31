@@ -16,10 +16,12 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.locks.ReentrantLock;
 
 /**
- * 规划并协调 CLI 文件捕获边界。
+ * 规划并协调 CLI 文件捕获边界（第三批：边界是 Java 独立临时工作夹，
+ * 结构镜像 Home 相对路径，不再是用户 Home 物理目录）。
  * <p>
- * 普通 Browser 调用不创建 lease；只有已知下载命令按 capture root 获取目录级锁，因此
- * 不会把同一 owner 的普通只读调用串行化。
+ * 普通 Browser 调用不创建 lease；只有已知下载/截图命令按 capture root
+ * 获取目录级锁并建目录。capture root 相对工作夹根即 Home 相对路径，
+ * bsk screenshot 的 {@code --out} 注入也指工作夹内相对路径。
  */
 public final class CliArtifactCaptureCoordinator {
 
@@ -53,7 +55,7 @@ public final class CliArtifactCaptureCoordinator {
         Path workspace = resolveWorkspace(workspaceRoot);
         if (workspace == null || !Files.isDirectory(workspace)) {
             return CliArtifactCapturePlan.invalid(actual, true, OUTPUT_ROOT_OUTSIDE_WORKSPACE,
-                    "workspace 不可用");
+                    "CLI 工作夹不可用");
         }
 
         String captureId = captureId(toolCallId, requestId);
@@ -66,18 +68,18 @@ public final class CliArtifactCaptureCoordinator {
             captureRoot = normalizeRoot(requestedRoot);
             if (captureRoot == null) {
                 return CliArtifactCapturePlan.invalid(actual, true, OUTPUT_ROOT_INVALID,
-                        "output 目录必须是 workspace 内的相对路径");
+                        "output 目录必须是 Home 内的相对路径");
             }
         }
 
         Path absolute = workspace.resolve(captureRoot).normalize();
         if (!absolute.startsWith(workspace)) {
             return CliArtifactCapturePlan.invalid(actual, true, OUTPUT_ROOT_OUTSIDE_WORKSPACE,
-                    "output 目录必须位于 workspace 内");
+                    "output 目录必须位于 Home 内");
         }
         if (!isExistingPathUnderWorkspace(absolute, workspace)) {
             return CliArtifactCapturePlan.invalid(actual, true, OUTPUT_ROOT_OUTSIDE_WORKSPACE,
-                    "output 目录不能通过符号链接逃出 workspace");
+                    "output 目录不能通过符号链接逃出工作夹");
         }
 
         List<String> rewritten;
@@ -111,7 +113,7 @@ public final class CliArtifactCaptureCoordinator {
         Path workspace = resolveWorkspace(workspaceRoot);
         if (workspace == null || !Files.isDirectory(workspace)) {
             return CliArtifactCapturePlan.invalid(actual, true,
-                    OUTPUT_ROOT_OUTSIDE_WORKSPACE, "workspace 不可用");
+                    OUTPUT_ROOT_OUTSIDE_WORKSPACE, "CLI 工作夹不可用");
         }
         String captureId = captureId(toolCallId, requestId);
         OpenCliArgv.OutputOption option = OpenCliArgv.resolveOutputOption(actual);
@@ -123,7 +125,7 @@ public final class CliArtifactCaptureCoordinator {
             captureRoot = slash > 0 ? normalizeRoot(out.substring(0, slash)) : ".";
             if (captureRoot == null) {
                 return CliArtifactCapturePlan.invalid(actual, true,
-                        OUTPUT_ROOT_INVALID, "screenshot --out 必须是 workspace 内相对路径");
+                        OUTPUT_ROOT_INVALID, "screenshot --out 必须是 Home 内相对路径");
             }
         } else if (option.present()) {
             return CliArtifactCapturePlan.invalid(actual, true,
@@ -138,7 +140,7 @@ public final class CliArtifactCaptureCoordinator {
         if (!absolute.startsWith(workspace)
                 || !isExistingPathUnderWorkspace(absolute, workspace)) {
             return CliArtifactCapturePlan.invalid(actual, true,
-                    OUTPUT_ROOT_OUTSIDE_WORKSPACE, "screenshot 输出必须位于 workspace 内");
+                    OUTPUT_ROOT_OUTSIDE_WORKSPACE, "screenshot 输出必须位于 Home 内");
         }
         return CliArtifactCapturePlan.builder()
                 .rewrittenArgs(rewritten)
@@ -166,15 +168,6 @@ public final class CliArtifactCaptureCoordinator {
         return acquirePath(root, plan.getCaptureId(), plan.getCaptureRoot(), true, resolvePlanWorkspace(plan));
     }
 
-    /** host_cli 的历史 workspace diff fallback 使用 workspace 级 lease 防止交叉捕获。 */
-    public static CliArtifactCaptureLease acquireWorkspaceDiffLease(String workspaceRoot, String captureId) {
-        Path root = resolveWorkspace(workspaceRoot);
-        if (root == null || !Files.isDirectory(root)) {
-            throw new CliArtifactCaptureException(CAPTURE_ROOT_CONFLICT, "workspace capture root 不可用");
-        }
-        return acquirePath(root, captureId, null, false, root);
-    }
-
     private static CliArtifactCaptureLease acquirePath(Path root,
                                                        String captureId,
                                                        String captureRoot,
@@ -197,7 +190,7 @@ public final class CliArtifactCaptureCoordinator {
             if (!realRoot.startsWith(workspace.toRealPath())) {
                 release(key, entry);
                 throw new CliArtifactCaptureException(CAPTURE_ROOT_CONFLICT,
-                        "capture root 不能通过符号链接逃出 workspace");
+                        "capture root 不能通过符号链接逃出工作夹");
             }
             return new CliArtifactCaptureLease(captureId, captureRoot, realRoot.toString(),
                     entry.lock, false, () -> release(key, entry));

@@ -140,7 +140,8 @@ public class BrowserToolTest {
         try {
             CliExecutionPort cli = Mockito.mock(CliExecutionPort.class);
             Mockito.when(cli.exec(Mockito.any())).thenAnswer(invocation -> {
-                Path target = workspace.resolve("xhs").resolve("note-1_1.jpg");
+                CliInvocation command = invocation.getArgument(0);
+                Path target = Path.of(command.getCwd()).resolve("xhs").resolve("note-1_1.jpg");
                 Files.createDirectories(target.getParent());
                 Files.write(target, "image".getBytes(StandardCharsets.UTF_8));
                 return CliResult.builder()
@@ -178,7 +179,9 @@ public class BrowserToolTest {
             Assert.assertEquals("http://127.0.0.1:8100/internal/browser/rpc",
                     captor.getValue().getEnv().get("OPENCLI_RELAY_URL"));
             Assert.assertEquals("user-1", captor.getValue().getEnv().get("OPENCLI_RELAY_VISITOR_ID"));
-            Assert.assertEquals(workspace.toString(), captor.getValue().getCwd());
+            // 第三批：子进程 cwd 是独立临时工作夹，不是 Home 物理根
+            Assert.assertTrue(captor.getValue().getCwd().contains("cute-cli-work"));
+            Assert.assertFalse(captor.getValue().getCwd().equals(workspace.toString()));
             // relay 地址、visitor id、缓存目录都不能进入产物元数据
             String artifactJson = String.valueOf(artifacts);
             Assert.assertFalse(artifactJson.contains("internal/browser/rpc"));
@@ -234,7 +237,7 @@ public class BrowserToolTest {
                 CliInvocation command = invocation.getArgument(0);
                 List<String> args = command.getArgs();
                 String output = args.get(args.indexOf("--output") + 1);
-                Path target = workspace.resolve(output).resolve("note.jpg");
+                Path target = Path.of(command.getCwd()).resolve(output).resolve("note.jpg");
                 Files.createDirectories(target.getParent());
                 Files.write(target, "image".getBytes(StandardCharsets.UTF_8));
                 return CliResult.builder()
@@ -279,7 +282,7 @@ public class BrowserToolTest {
             Mockito.when(cli.exec(Mockito.any())).thenAnswer(invocation -> {
                 CliInvocation command = invocation.getArgument(0);
                 String output = command.getArgs().get(command.getArgs().indexOf("--output") + 1);
-                Path target = workspace.resolve(output).resolve("partial.jpg");
+                Path target = Path.of(command.getCwd()).resolve(output).resolve("partial.jpg");
                 Files.createDirectories(target.getParent());
                 Files.write(target, "partial".getBytes(StandardCharsets.UTF_8));
                 throw new IllegalStateException("cli process broke");
@@ -310,7 +313,7 @@ public class BrowserToolTest {
                 CliInvocation command = invocation.getArgument(0);
                 List<String> args = command.getArgs();
                 String out = args.get(args.indexOf("--out") + 1);
-                Path target = workspace.resolve(out);
+                Path target = Path.of(command.getCwd()).resolve(out);
                 Files.createDirectories(target.getParent());
                 Files.write(target, "png".getBytes(StandardCharsets.UTF_8));
                 return CliResult.builder()

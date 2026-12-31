@@ -267,7 +267,6 @@ public class AgentToolCollectionFactory {
             }
             if (agentToolList.contains("code_execution")) {
                 CodeExecutionTool codeExecutionTool = new CodeExecutionTool();
-                codeExecutionTool.setSkillVirtualPaths(skillVirtualPaths);
                 toolCollection.addTool(codeExecutionTool);
             }
             if (matchesAny(agentToolList, "image_generation")) {

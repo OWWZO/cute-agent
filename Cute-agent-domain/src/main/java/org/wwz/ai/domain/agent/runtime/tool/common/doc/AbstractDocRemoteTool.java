@@ -27,7 +27,7 @@ import java.util.Map;
  * Java 领域层负责参数规范化、工作区上下文注入、远端调用结果解析和产物登记；具体文件解析由 cute-tool 完成。
  * 成功结果会压缩为适合 LLM 观察的 data，同时将生成文件登记到本轮 artifact source。
  * <p>
- * 两端的差异全部由钩子暴露：{@link #timeoutSeconds()}、{@link #injectsWorkspaceRoot()}、
+ * 两端的差异全部由钩子暴露：{@link #timeoutSeconds()}、{@link #injectsHomeOwner()}、
  * {@link #fileEventCommand()}、{@link #fileDescriptionSuffix()}、{@link #extraLlmData(JSONObject, Map)}。
  */
 @Slf4j
@@ -50,8 +50,12 @@ public abstract class AbstractDocRemoteTool implements BaseTool {
         return 180L;
     }
 
-    /** 是否把 workspace_root 注入请求体，让远端解析器把相对路径限制在当前 session。 */
-    protected boolean injectsWorkspaceRoot() {
+    /**
+     * 是否把 owner + Home 相对 cwd 注入请求体（第三批）：远端解析器
+     * 在 Python 侧按 owner 派生 Home 并把相对路径限制在其内，
+     * Java 不再传 Home 物理路径 workspace_root。
+     */
+    protected boolean injectsHomeOwner() {
         return false;
     }
 
@@ -101,13 +105,15 @@ public abstract class AbstractDocRemoteTool implements BaseTool {
                     ? base.substring(0, base.length() - 1) + endpointPath()
                     : base + endpointPath();
 
-            // requestId 和 workspace_root 是领域侧注入的运行时元数据，不依赖模型自行传入。
+            // requestId 与 owner/cwd 是领域侧注入的运行时元数据，不依赖模型自行传入；
+            // 模型夹带的 workspace_root 物理路径一律剔除，不进远端协议。
             Map<String, Object> body = new LinkedHashMap<>(params);
+            body.remove("workspace_root");
+            body.remove("workspaceRoot");
             body.put("requestId", context.fileScopeId());
-            if (injectsWorkspaceRoot()
-                    && context.homePhysicalRoot() != null
-                    && !body.containsKey("workspace_root")) {
-                body.put("workspace_root", context.homePhysicalRoot().toString());
+            if (injectsHomeOwner() && StringUtils.isNotBlank(context.getUserId())) {
+                body.put("owner_id", context.getUserId());
+                body.put("cwd", context.getCwd());
             }
 
             long timeoutSeconds = timeoutSeconds();

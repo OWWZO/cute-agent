@@ -56,13 +56,9 @@ hotspot:
 
 cute:
   # 本地文件产物物化模式：
-  #   register = 后端与文件服务共享 workspace 目录（docker-compose 的 cute-data 卷），零拷贝登记；
-  #   upload   = 后端与文件服务不共享目录，改走 multipart 二进制上传。
-  # allowed-root 是后端允许读取/登记的 workspace 根，可通过环境变量覆盖。
+  # 第三批统一 upload 流式；allowed-root 只约束 Java 本地临时文件读取范围。
   file-artifact:
-    local-file-mode: ${CUTE_FILE_ARTIFACT_LOCAL_FILE_MODE:register}
-    # 阶段1：产物落在用户 Home 下，allowed-root 改到 Home 父目录（与 CUTE_HOME_ROOT 同卷）
-    allowed-root: "${CUTE_FILE_ARTIFACT_ALLOWED_ROOT:${CUTE_HOME_ROOT:/data/home-data}}"
+    allowed-root: "${CUTE_FILE_ARTIFACT_ALLOWED_ROOT:${java.io.tmpdir}}"
   opencli:
     enabled: true
     # 2026-12-22 按 dev 同步：浏览器操作走 BSK 后端（复用用户浏览器登录态）。

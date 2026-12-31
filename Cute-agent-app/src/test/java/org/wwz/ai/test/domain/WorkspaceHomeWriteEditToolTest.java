@@ -259,7 +259,7 @@ public class WorkspaceHomeWriteEditToolTest {
         AgentContext context(String sessionId, String cwd) throws Exception {
             return AgentContext.builder()
                     .requestId("req-" + sessionId).sessionId(sessionId).userId("user-1")
-                    .workspaceRoot(service.resolveAndEnsureHomeRoot("user-1").toString())
+                    .workspaceRoot("home:user-1")
                     .cwd(cwd).build();
         }
 

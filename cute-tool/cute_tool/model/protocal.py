@@ -77,8 +77,8 @@ class CodeExecutionRequest(BaseModel):
         default="workspace", alias="permissionProfile"
     )
     workspace_file: Optional[str] = Field(default=None, alias="workspaceFile")
-    # 共享 Home 工作区绝对路径（home-data/<userId>/home[/cwd]）；必填，无旧会话根默认
-    workspace_root: Optional[str] = Field(default=None, alias="workspaceRoot")
+    # 第三批：只传 owner，Python 按 owner 派生 Home；不再接受物理 workspaceRoot
+    owner_id: Optional[str] = Field(default=None, alias="ownerId")
     owner_key: Optional[str] = Field(default=None, alias="ownerKey")
     session_id: Optional[str] = Field(default=None, alias="sessionId")
     # skill 库根目录（与 bash 一致）；缺省表示部署未启用 skill 推送。

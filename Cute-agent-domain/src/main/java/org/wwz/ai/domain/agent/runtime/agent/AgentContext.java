@@ -542,9 +542,9 @@ public class AgentContext {
 
     /** 工具装配期懒解析工作区根（依赖 sessionId / userId）。 */
     /**
-     * 同机本地通道用的 Home 物理根（workspaceRoot 是逻辑标识
-     * {@code home:<userId>}，不含宿主路径）。无合法 userId 返回 null，
-     * 调用方须优雅降级，不得回退旧会话根。
+     * Home 物理根，只剩本地 Bash/Shell 使用（第三批收尾；workspaceRoot
+     * 本身是逻辑标识 {@code home:<userId>}）。其余工具走 Home API /
+     * 独立工作夹，不得再引用。无合法 userId 返回 null。
      */
     public java.nio.file.Path homePhysicalRoot() {
         if (workspaceRoot != null && !workspaceRoot.isBlank()

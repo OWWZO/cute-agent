@@ -123,7 +123,6 @@ public final class CuteRuntimeTestSupport {
         FileArtifactPort fileArtifactPort = new CuteToolFileArtifactAdapter(
                 overrideRemoteHttpPort != null ? overrideRemoteHttpPort : new OkHttpRemoteHttpAdapter(),
                 new OkHttpClient(),
-                CuteToolFileArtifactAdapter.MODE_REGISTER,
                 System.getProperty("java.io.tmpdir"));
         Executor sameThreadExecutor = Runnable::run;
 

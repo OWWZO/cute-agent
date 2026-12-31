@@ -24,15 +24,35 @@ def _safe_segment(value: str, fallback: str = "default") -> str:
     return safe_path_segment(text, label="request id")
 
 
-def _session_roots(request_id: str, workspace_root: str | None = None) -> list[Path]:
+def _home_root(owner_id: str | None, cwd: str | None = None) -> Path | None:
+    """owner + Home 相对 cwd -> 本机 Home 目录（Java 不再传物理路径）。"""
+    if not owner_id or not str(owner_id).strip():
+        return None
+    from cute_tool.home.config import HomeConfig
+    from cute_tool.home.paths import HomeResolver
+
+    resolver = HomeResolver.from_config(HomeConfig.from_env())
+    home = resolver.home_dir(str(owner_id).strip())
+    rel = str(cwd or "").strip().replace("\\", "/").strip("/")
+    if rel and ".." not in rel.split("/"):
+        return home
+    return home
+
+
+def _session_roots(
+    request_id: str,
+    owner_id: str | None = None,
+    cwd: str | None = None,
+) -> list[Path]:
     # 所有输入候选都围绕请求 ID 组织，既支持工作区文件，也避免不同会话默认目录互相污染。
     rid = _safe_segment(request_id, "default")
     roots: list[Path] = []
-    if workspace_root:
-        try:
-            roots.append(Path(workspace_root).expanduser().resolve())
-        except OSError:
-            pass
+    home = _home_root(owner_id, cwd)
+    if home is not None:
+        roots.append(home)
+        rel = str(cwd or "").strip().replace("\\", "/").strip("/")
+        if rel and ".." not in rel.split("/"):
+            roots.append((home / rel).resolve())
     cwd = Path.cwd()
     file_save_path = Path(os.getenv("FILE_SAVE_PATH", "file_db_dir")).expanduser()
     if not file_save_path.is_absolute():
@@ -73,7 +93,8 @@ def resolve_input_path(
     raw: str,
     *,
     request_id: str,
-    workspace_root: str | None = None,
+    owner_id: str | None = None,
+    cwd: str | None = None,
     must_exist: bool = True,
 ) -> Path:
     # 先生成候选路径，再要求存在；返回前统一 resolve，避免相对路径和 .. 绕过目录比较。
@@ -81,7 +102,7 @@ def resolve_input_path(
         raise FileNotFoundError("file_path is required")
     text = str(raw).strip().replace("\\", "/")
     p = Path(text).expanduser()
-    roots = _session_roots(request_id, workspace_root)
+    roots = _session_roots(request_id, owner_id, cwd)
 
     candidates: list[Path] = []
     if p.is_absolute():
@@ -118,14 +139,19 @@ def _truncate(data: Any, limit: int = _MAX_JSON_CHARS) -> Any:
     }
 
 
-def _workspace(params: dict[str, Any]) -> str | None:
-    wr = params.get("workspace_root") or params.get("workspaceRoot")
-    return str(wr).strip() if wr else None
+def _owner(params: dict[str, Any]) -> tuple[str | None, str | None]:
+    owner = params.get("owner_id") or params.get("ownerId")
+    cwd = params.get("cwd")
+    return (
+        str(owner).strip() if owner else None,
+        str(cwd).strip() if cwd else None,
+    )
 
 
 def _strip_internal(params: dict[str, Any]) -> dict[str, Any]:
     out = dict(params)
-    for k in ("request_id", "requestId", "workspace_root", "workspaceRoot"):
+    for k in ("request_id", "requestId", "workspace_root", "workspaceRoot",
+              "owner_id", "ownerId", "cwd"):
         out.pop(k, None)
     return out
 
@@ -141,14 +167,14 @@ def _fail(message: str) -> dict[str, Any]:
 async def run_image_ocr(request_id: str, params: dict[str, Any]) -> dict[str, Any]:
     from cute_tool.tool.docread.image_ocr import run_image_ocr_sync
 
-    workspace_root = _workspace(params)
+    owner_id, cwd = _owner(params)
     clean = _strip_internal(params)
     fp = clean.get("file_path")
     if not fp:
         return _fail("file_path is required")
     try:
         path = resolve_input_path(
-            str(fp), request_id=request_id, workspace_root=workspace_root
+            str(fp), request_id=request_id, owner_id=owner_id, cwd=cwd
         )
         data = run_image_ocr_sync(
             str(path),

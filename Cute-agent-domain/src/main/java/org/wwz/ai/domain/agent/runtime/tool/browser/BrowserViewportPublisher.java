@@ -62,7 +62,8 @@ public final class BrowserViewportPublisher {
                     .description("browser viewport")
                     .localPath(tmp.toAbsolutePath().toString())
                     .build();
-            FileResponse response = fileArtifactPort.register(serviceUrl, request);
+            // 统一 upload 流式传临时 PNG，不发 localPath 让 Python 自己读。
+            FileResponse response = fileArtifactPort.materializeLocalFile(serviceUrl, request);
             if (response == null) {
                 return null;
             }

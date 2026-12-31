@@ -294,8 +294,8 @@ public class WorkspaceReadTool extends AbstractWorkspacePathTool {
     /**
      * Home API 读路径（阶段1）：stat 定性、bytes 模式取内容后用本地 codec
      * 解码切片（编码/换行语义与旧路径一致）；超过 Python 单次上限的大文件
-     * 用行模式。已读登记的 absolutePath 仍用 Home 物理路径（过渡期），
-     * 使本地 write/edit 的先读后写判定能认到这次读取；阶段3再换逻辑路径。
+     * 用行模式。已读登记 key 用 owner + Home 相对路径的逻辑身份
+     * （第三批），write/edit 的先读后写判定认同一 key。
      */
     private ToolResultPayload executeHomeRead(Map<String, Object> params, String rawPath,
                                               AgentContext context) {
@@ -368,7 +368,7 @@ public class WorkspaceReadTool extends AbstractWorkspacePathTool {
         }
         long mtimeMs = stat.mtimeMs() == null ? 0L : stat.mtimeMs();
         long sizeBytes = stat.size() == null ? 0L : stat.size();
-        String absolutePath = homeAbsolutePath(stat.path(), context);
+        String absolutePath = homeIdentityPath(stat.path(), context);
         Long cacheOffset = offset == null ? 1L : offset;
         if (context != null) {
             WorkspaceFileReadState cached = context.getWorkspaceFileReadState(

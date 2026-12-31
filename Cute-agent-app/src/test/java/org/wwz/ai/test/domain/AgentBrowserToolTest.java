@@ -164,7 +164,8 @@ public class AgentBrowserToolTest {
         try {
             CliExecutionPort cli = Mockito.mock(CliExecutionPort.class);
             Mockito.when(cli.exec(Mockito.any())).thenAnswer(invocation -> {
-                Path target = workspace.resolve("xhs").resolve("note-1_1.jpg");
+                CliInvocation command = invocation.getArgument(0);
+                Path target = Path.of(command.getCwd()).resolve("xhs").resolve("note-1_1.jpg");
                 Files.createDirectories(target.getParent());
                 Files.write(target, "image".getBytes(StandardCharsets.UTF_8));
                 return successfulCliResult("{\"ok\":true}");
@@ -213,7 +214,7 @@ public class AgentBrowserToolTest {
                     if (!release.await(2, TimeUnit.SECONDS)) {
                         throw new AssertionError("CLI calls were not released");
                     }
-                    Path target = workspace.resolve(outputRoot).resolve("note.jpg");
+                    Path target = Path.of(cliInvocation.getCwd()).resolve(outputRoot).resolve("note.jpg");
                     Files.createDirectories(target.getParent());
                     Files.write(target, outputRoot.getBytes(StandardCharsets.UTF_8));
                     return successfulCliResult("{\"ok\":true}");
@@ -272,7 +273,7 @@ public class AgentBrowserToolTest {
             Mockito.when(cli.exec(Mockito.any())).thenAnswer(invocation -> {
                 CliInvocation command = invocation.getArgument(0);
                 String output = command.getArgs().get(command.getArgs().indexOf("--output") + 1);
-                Path target = workspace.resolve(output).resolve("note.jpg");
+                Path target = Path.of(command.getCwd()).resolve(output).resolve("note.jpg");
                 Files.createDirectories(target.getParent());
                 Files.write(target, "image".getBytes(StandardCharsets.UTF_8));
                 return successfulCliResult("{}");

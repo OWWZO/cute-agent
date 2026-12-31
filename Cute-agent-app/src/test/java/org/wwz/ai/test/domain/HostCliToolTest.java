@@ -128,7 +128,9 @@ public class HostCliToolTest {
             CliExecutionPort cli = Mockito.mock(CliExecutionPort.class);
             Mockito.when(cli.isResolvable("git")).thenReturn(true);
             Mockito.when(cli.exec(Mockito.any())).thenAnswer(invocation -> {
-                Files.write(workspace.resolve("report.csv"), "a,b\n".getBytes(StandardCharsets.UTF_8));
+                CliInvocation command = invocation.getArgument(0);
+                Files.write(Path.of(command.getCwd()).resolve("workspace/report.csv"),
+                        "a,b\n".getBytes(StandardCharsets.UTF_8));
                 return CliResult.builder()
                         .ok(true)
                         .tool("git")
@@ -155,11 +157,11 @@ public class HostCliToolTest {
             List<Map<String, Object>> artifacts = (List<Map<String, Object>>) data.get("artifacts");
             Assert.assertNotNull(artifacts);
             Assert.assertEquals(1, artifacts.size());
-            Assert.assertEquals("report.csv", artifacts.get(0).get("relativePath"));
+            Assert.assertEquals("workspace/report.csv", artifacts.get(0).get("relativePath"));
             Assert.assertTrue(String.valueOf(artifacts.get(0).get("downloadUrl"))
-                    .startsWith("/api/agent/workspace/session-1/content?path=report.csv&ticket="));
+                    .startsWith("/api/agent/workspace/session-1/content?path=workspace%2Freport.csv&ticket="));
             Assert.assertTrue(String.valueOf(artifacts.get(0).get("previewUrl"))
-                    .startsWith("/api/agent/workspace/session-1/content?path=report.csv&ticket="));
+                    .startsWith("/api/agent/workspace/session-1/content?path=workspace%2Freport.csv&ticket="));
             // 绝对路径不能出现在工具结果里
             Assert.assertFalse(String.valueOf(data).contains(workspace.toString()));
             Assert.assertEquals(1, context.getArtifactBindingsByToolCallId("call-1").size());
@@ -179,7 +181,9 @@ public class HostCliToolTest {
             CliExecutionPort cli = Mockito.mock(CliExecutionPort.class);
             Mockito.when(cli.isResolvable("git")).thenReturn(true);
             Mockito.when(cli.exec(Mockito.any())).thenAnswer(invocation -> {
-                Files.write(workspace.resolve("partial.log"), "x".getBytes(StandardCharsets.UTF_8));
+                CliInvocation command = invocation.getArgument(0);
+                Files.write(Path.of(command.getCwd()).resolve("workspace/partial.log"),
+                        "x".getBytes(StandardCharsets.UTF_8));
                 return CliResult.builder()
                         .ok(false)
                         .tool("git")
@@ -203,7 +207,7 @@ public class HostCliToolTest {
             @SuppressWarnings("unchecked")
             List<Map<String, Object>> artifacts = (List<Map<String, Object>>) data.get("artifacts");
             Assert.assertNotNull(artifacts);
-            Assert.assertEquals("partial.log", artifacts.get(0).get("relativePath"));
+            Assert.assertEquals("workspace/partial.log", artifacts.get(0).get("relativePath"));
             Assert.assertEquals(1, context.getArtifactBindingsByToolCallId("call-1").size());
         } finally {
             deleteRecursively(workspace);
@@ -223,7 +227,8 @@ public class HostCliToolTest {
             CliExecutionPort cli = Mockito.mock(CliExecutionPort.class);
             Mockito.when(cli.isResolvable("git")).thenReturn(true);
             Mockito.when(cli.exec(Mockito.any())).thenAnswer(invocation -> {
-                Files.writeString(home.resolve("workspace/out.txt"), "out");
+                CliInvocation command = invocation.getArgument(0);
+                Files.writeString(Path.of(command.getCwd()).resolve("workspace/out.txt"), "out");
                 return CliResult.builder()
                         .ok(true).tool("git").exitCode(0)
                         .stdout("ok").stderr("").durationMs(3)

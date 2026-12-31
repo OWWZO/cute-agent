@@ -11,7 +11,7 @@ import java.util.Map;
  * 文档读取工具的通用远端适配基类。
  * <p>
  * 与生成侧共用 {@link AbstractDocRemoteTool}；这里只保留读取特有的超时、
- * workspace_root 注入和 data/message 字段截断。
+ * owner 注入和 data/message 字段截断。
  */
 public abstract class AbstractDocReadTool extends AbstractDocRemoteTool {
 
@@ -24,7 +24,7 @@ public abstract class AbstractDocReadTool extends AbstractDocRemoteTool {
     }
 
     @Override
-    protected boolean injectsWorkspaceRoot() {
+    protected boolean injectsHomeOwner() {
         return true;
     }
 

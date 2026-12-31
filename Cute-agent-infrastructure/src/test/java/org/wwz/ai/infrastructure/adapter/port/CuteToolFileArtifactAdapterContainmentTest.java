@@ -6,67 +6,53 @@ import org.junit.Test;
 import org.wwz.ai.domain.agent.adapter.port.RemoteHttpPort;
 import org.wwz.ai.domain.agent.adapter.port.RemoteHttpRequest;
 import org.wwz.ai.domain.agent.runtime.dto.FileRequest;
-import org.wwz.ai.domain.agent.runtime.dto.FileResponse;
-import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspacePaths;
 
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
+/**
+ * 第三批：register 模式退役，统一 upload。allowed-root 只约束 Java
+ * 本地临时文件读取范围（默认系统临时目录），不再是用户 Home。
+ */
 public class CuteToolFileArtifactAdapterContainmentTest {
 
-    private static final Path ALLOWED_ROOT = WorkspacePaths.resolveRepoRoot()
-            .resolve("cute-tool")
-            .resolve("home-data");
-
     @Test
-    public void shouldAcceptFileInsideAllowedRoot() throws Exception {
-        Files.createDirectories(ALLOWED_ROOT);
-        Path directory = Files.createTempDirectory(ALLOWED_ROOT, "w4-artifact-");
-        Path file = Files.createFile(directory.resolve("inside.txt"));
+    public void shouldPassContainmentForFileInsideAllowedRoot() throws Exception {
+        Path allowedRoot = Files.createTempDirectory("artifact-allowed-");
+        Path file = Files.createFile(allowedRoot.resolve("inside.txt"));
         try {
             CuteToolFileArtifactAdapter adapter = new CuteToolFileArtifactAdapter(
-                    new StubRemoteHttpPort(), new OkHttpClient());
-
-            FileResponse response = adapter.register("http://127.0.0.1:1601",
-                    request(file.toAbsolutePath().toString()));
-
-            Assert.assertEquals("http://files/inside.txt", response.getOssUrl());
+                    new StubRemoteHttpPort(), new OkHttpClient(), allowedRoot.toString());
+            try {
+                // 指向不可达地址：失败只能是连接失败，不能是 containment 拒绝
+                adapter.materializeLocalFile("http://127.0.0.1:1",
+                        request(file.toAbsolutePath().toString()));
+                Assert.fail("不可达文件服务必须报错");
+            } catch (IOException e) {
+                Assert.assertFalse(String.valueOf(e.getMessage())
+                        .contains("outside allowed root"));
+            }
         } finally {
             Files.deleteIfExists(file);
-            Files.deleteIfExists(directory);
+            Files.deleteIfExists(allowedRoot);
         }
     }
 
     @Test
-    public void shouldRejectParentTraversalAndAbsoluteEscapeForRegister() throws Exception {
-        Files.createDirectories(ALLOWED_ROOT);
-        Path outside = Files.createTempFile(ALLOWED_ROOT.getParent(), "artifact-outside-", ".txt");
+    public void shouldRejectParentTraversalAndAbsoluteEscape() throws Exception {
+        Path allowedRoot = Files.createTempDirectory("artifact-allowed-");
+        Path outside = Files.createTempFile("artifact-outside-", ".txt");
         try {
             CuteToolFileArtifactAdapter adapter = new CuteToolFileArtifactAdapter(
-                    new StubRemoteHttpPort(), new OkHttpClient());
-
-            assertRejected(() -> adapter.register("http://127.0.0.1:1601",
+                    new StubRemoteHttpPort(), new OkHttpClient(), allowedRoot.toString());
+            assertRejected(() -> adapter.materializeLocalFile("http://127.0.0.1:1601",
                     request("../" + outside.getFileName())));
-            assertRejected(() -> adapter.register("http://127.0.0.1:1601",
+            assertRejected(() -> adapter.materializeLocalFile("http://127.0.0.1:1601",
                     request(outside.toAbsolutePath().toString())));
         } finally {
             Files.deleteIfExists(outside);
-        }
-    }
-
-    @Test
-    public void shouldRejectEscapeBeforeUploadReadsLocalFile() throws Exception {
-        Files.createDirectories(ALLOWED_ROOT);
-        Path outside = Files.createTempFile(ALLOWED_ROOT.getParent(), "artifact-outside-", ".txt");
-        CuteToolFileArtifactAdapter adapter = new CuteToolFileArtifactAdapter(
-                new ThrowingRemoteHttpPort(), new OkHttpClient());
-        adapter.setLocalFileMode(CuteToolFileArtifactAdapter.MODE_UPLOAD);
-        try {
-            assertRejected(() -> adapter.uploadLocalFile("http://127.0.0.1:1601",
-                    request(outside.toAbsolutePath().toString())));
-        } finally {
-            Files.deleteIfExists(outside);
+            Files.deleteIfExists(allowedRoot);
         }
     }
 
@@ -96,13 +82,6 @@ public class CuteToolFileArtifactAdapterContainmentTest {
         @Override
         public String execute(RemoteHttpRequest request) {
             return "{\"ossUrl\":\"http://files/inside.txt\"}";
-        }
-    }
-
-    private static final class ThrowingRemoteHttpPort implements RemoteHttpPort {
-        @Override
-        public String execute(RemoteHttpRequest request) {
-            throw new AssertionError("HTTP must not be called for a rejected localPath");
         }
     }
 }

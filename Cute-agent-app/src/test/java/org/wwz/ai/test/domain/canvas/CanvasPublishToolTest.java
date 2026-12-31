@@ -82,7 +82,6 @@ public class CanvasPublishToolTest {
         Assert.assertEquals(previewUrl,
                 ((CanvasPublishToolOutput) result.getStructuredOutput()).getDownloadUrl());
         Mockito.verify(fileArtifactPort, Mockito.never()).upload(Mockito.anyString(), Mockito.any());
-        Mockito.verify(fileArtifactPort, Mockito.never()).register(Mockito.anyString(), Mockito.any());
         Mockito.verify(fileArtifactPort, Mockito.times(2))
                 .readBytes(Mockito.anyString(), Mockito.any());
         Assert.assertTrue(agentContext.getVisibleArtifactFiles().isEmpty());

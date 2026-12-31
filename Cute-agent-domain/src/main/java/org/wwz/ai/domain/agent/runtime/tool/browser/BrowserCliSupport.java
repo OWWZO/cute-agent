@@ -14,6 +14,7 @@ import org.wwz.ai.domain.agent.runtime.tool.cli.CliArtifactFailure;
 import org.wwz.ai.domain.agent.runtime.tool.cli.CliArtifactMaterialization;
 import org.wwz.ai.domain.agent.runtime.tool.cli.CliArtifactMaterializeCommand;
 import org.wwz.ai.domain.agent.runtime.tool.cli.CliArtifactMaterializer;
+import org.wwz.ai.domain.agent.runtime.tool.cli.CliWorkFolder;
 import org.wwz.ai.domain.agent.runtime.tool.ToolResultPayload;
 import org.wwz.ai.domain.agent.runtime.tool.contract.ToolTimeoutPolicy;
 
@@ -129,18 +130,35 @@ public final class BrowserCliSupport {
                                                          CliArtifactCapturePlan plan,
                                                          Set<String> baseline,
                                                          List<org.wwz.ai.domain.agent.adapter.port.cli.CliArtifact> reported,
-                                                         String commandLabel) {
+                                                         String commandLabel,
+                                                         CliWorkFolder workFolder) {
         try {
-            return CliArtifactMaterializer.materialize(CliArtifactMaterializeCommand.builder()
+            // 先回同步拉取的已有文件（改/删），再 diff 登记新产物；
+            // 两者都只在 CLI 独立工作夹内做，相对路径即 Home 相对路径。
+            java.util.List<CliArtifactFailure> syncFailures =
+                    workFolder.syncBackPulled(commandLabel);
+            CliArtifactMaterialization materialization =
+                    CliArtifactMaterializer.materialize(CliArtifactMaterializeCommand.builder()
                     .agentContext(agentContext)
-                    .workspaceRoot(agentContext.homePhysicalRoot() == null ? null : agentContext.homePhysicalRoot().toString())
+                    .workspaceRoot(workFolder.rootString())
                     .reportedArtifacts(reported)
                     .commandLabel(commandLabel)
                     .baselineFiles(baseline)
+                    .excludedRelativePaths(workFolder.pulledRelativePaths())
                     .outputRoot(plan.getCaptureRoot())
                     .captureRoot(plan.getCaptureRoot())
                     .captureRootAbsolute(plan.getCaptureRootAbsolute())
                     .build());
+            if (syncFailures.isEmpty()) {
+                return materialization;
+            }
+            java.util.List<CliArtifactFailure> failures =
+                    new java.util.ArrayList<>(syncFailures);
+            failures.addAll(materialization.getFailures());
+            return CliArtifactMaterialization.builder()
+                    .artifacts(materialization.getArtifacts())
+                    .failures(failures)
+                    .build();
         } catch (RuntimeException e) {
             return CliArtifactMaterialization.builder()
                     .artifacts(List.of())

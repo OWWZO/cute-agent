@@ -16,7 +16,8 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 /**
- * 共享 Home 阶段1：按 userId 解析 Home、cwd 血缘继承、无 userId 直接报错。
+ * 共享 Home：按 userId 解析逻辑 Home 标识、cwd 血缘继承、无 userId
+ * 直接报错。第三批起 Java 不再派生 Home 物理根。
  */
 public class WorkspaceHomeLineageTest {
 
@@ -38,14 +39,13 @@ public class WorkspaceHomeLineageTest {
         Path homeData = Files.createTempDirectory("cute-home-data");
         WorkspaceService service = newService(homeData);
 
-        Path first = service.resolveSessionHomeRoot("session-a", "user-1");
-        Path second = service.resolveSessionHomeRoot("session-b", "user-1");
-
-        Assert.assertEquals(first, second);
-        Assert.assertTrue(first.endsWith(Path.of("user-1", "home")));
-        Assert.assertTrue(Files.isDirectory(first.resolve("workspace")));
-        Assert.assertEquals("home:user-1", service.homeLogicalId("user-1"));
-        Assert.assertTrue(service.isHomeRoot("user-1", first.toString()));
+        Assert.assertEquals("home:user-1",
+                service.resolveSessionHomeLogicalId("session-a", "user-1"));
+        Assert.assertEquals("home:user-1",
+                service.resolveSessionHomeLogicalId("session-b", "user-1"));
+        service.ensureHomeDirectory("user-1", "workspace");
+        Assert.assertTrue(Files.isDirectory(
+                homeData.resolve("user-1/home/workspace")));
     }
 
     @Test
@@ -66,20 +66,14 @@ public class WorkspaceHomeLineageTest {
         WorkspaceService service = newService(homeData);
         service.setExecutionLedgerReadRepository(ledger);
 
-        Assert.assertTrue(service.resolveSessionHomeRoot("sub_agent-1", null)
-                .endsWith(Path.of("user-9", "home")));
+        Assert.assertEquals("home:user-9",
+                service.resolveSessionHomeLogicalId("sub_agent-1", null));
     }
 
     @Test
     public void withoutOwnerThrowsInsteadOfLegacyFallback() throws Exception {
         Path homeData = Files.createTempDirectory("cute-home-data");
         WorkspaceService service = newService(homeData);
-        try {
-            service.resolveSessionHomeRoot("sub_orphan", null);
-            Assert.fail("expected WorkspaceAccessException");
-        } catch (WorkspaceAccessException expected) {
-            Assert.assertTrue(expected.getMessage().contains("no Home identity"));
-        }
         Assert.assertNull(service.resolveSessionHomeLogicalId("sub_orphan", null));
     }
 
@@ -87,7 +81,7 @@ public class WorkspaceHomeLineageTest {
     public void invalidOwnerIdIsRejectedNotMangled() throws Exception {
         WorkspaceService service = newService(Files.createTempDirectory("cute-home-data"));
         try {
-            service.resolveHomeRoot("user@example.com");
+            service.homeLogicalId("user@example.com");
             Assert.fail("不合规 owner 必须报错，不降级乱拼路径");
         } catch (WorkspaceAccessException expected) {
             Assert.assertTrue(expected.getMessage().contains("invalid home ownerId"));
@@ -144,8 +138,7 @@ public class WorkspaceHomeLineageTest {
 
     @Test
     public void homeRootInfersHomeScopeForFileScopeId() {
-        String home = WorkspacePaths.defaultHomeDataRoot()
-                .resolve("user-1").resolve("home").toString();
+        String home = WorkspacePaths.homePhysicalRoot("user-1").toString();
         Assert.assertEquals("home-user-1", WorkspacePaths.fileScopeIdFromWorkspaceRoot(home));
         Assert.assertEquals("home-user-1",
                 WorkspacePaths.fileScopeIdFromWorkspaceRoot("home:user-1"));

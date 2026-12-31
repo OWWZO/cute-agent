@@ -24,7 +24,7 @@ public final class ShellToolSupport {
         return owner;
     }
 
-    /** 发给 Python 的 Home 物理根（同机通道）；无 Home 身份直接报错。 */
+    /** 本地 Bash/Shell 的 Home 物理根（第三批范围外，王明确先不管）；无 Home 身份直接报错。 */
     public static String workspaceRoot(AgentContext context) {
         if (context == null || context.homePhysicalRoot() == null) {
             throw new ShellSessionException("SHELL_OWNER_MISSING", "缺少用户 Home，无法执行命令");

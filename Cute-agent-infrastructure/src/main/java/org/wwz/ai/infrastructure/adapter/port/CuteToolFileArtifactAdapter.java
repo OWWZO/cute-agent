@@ -31,13 +31,17 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.TimeUnit;
 
 /**
  * 基于 cute-tool 既有文件接口的文件产物适配器。
+ * <p>
+ * 第三批起统一 upload 流式模式：register 模式（只发 localPath 让
+ * Python 自己读，共享卷假设）已退役，本地文件一律 multipart
+ * 流式传字节。allowed-root 只约束 Java 本地临时文件读取范围，
+ * 默认系统临时目录。
  */
 @Component
 public class CuteToolFileArtifactAdapter implements FileArtifactPort {
@@ -48,40 +52,27 @@ public class CuteToolFileArtifactAdapter implements FileArtifactPort {
     private static final int UPLOAD_BUFFER_SIZE = 8192;
     private static final String DEFAULT_ALLOWED_ROOT = "";
 
-    /** 本地文件物化模式：共享 workspace 走 register，非共享走 upload。 */
-    public static final String MODE_REGISTER = "register";
-    public static final String MODE_UPLOAD = "upload";
 
     private final RemoteHttpPort remoteHttpPort;
     private final OkHttpClient sharedClient;
     private final Path allowedRoot;
 
-    private volatile String localFileMode = MODE_REGISTER;
-
     public CuteToolFileArtifactAdapter(RemoteHttpPort remoteHttpPort) {
-        this(remoteHttpPort, new OkHttpClient(), MODE_REGISTER, DEFAULT_ALLOWED_ROOT);
+        this(remoteHttpPort, new OkHttpClient(), DEFAULT_ALLOWED_ROOT);
     }
 
     public CuteToolFileArtifactAdapter(RemoteHttpPort remoteHttpPort, OkHttpClient sharedClient) {
-        this(remoteHttpPort, sharedClient, MODE_REGISTER, DEFAULT_ALLOWED_ROOT);
+        this(remoteHttpPort, sharedClient, DEFAULT_ALLOWED_ROOT);
     }
 
     @Autowired
     public CuteToolFileArtifactAdapter(RemoteHttpPort remoteHttpPort,
                                        OkHttpClient sharedClient,
-                                       @Value("${cute.file-artifact.local-file-mode:register}")
-                                       String localFileMode,
                                        @Value("${cute.file-artifact.allowed-root:}")
                                        String allowedRoot) {
         this.remoteHttpPort = Objects.requireNonNull(remoteHttpPort, "RemoteHttpPort must not be null");
         this.sharedClient = Objects.requireNonNull(sharedClient, "sharedClient must not be null");
         this.allowedRoot = resolveAllowedRoot(allowedRoot);
-        setLocalFileMode(localFileMode);
-    }
-
-    public void setLocalFileMode(String localFileMode) {
-        String normalized = StringUtils.trimToEmpty(localFileMode).toLowerCase(Locale.ROOT);
-        this.localFileMode = MODE_UPLOAD.equals(normalized) ? MODE_UPLOAD : MODE_REGISTER;
     }
 
     @Override
@@ -102,30 +93,8 @@ public class CuteToolFileArtifactAdapter implements FileArtifactPort {
     }
 
     @Override
-    public FileResponse register(String serviceBaseUrl, FileRequest request) throws IOException {
-        FileRequest normalizedRequest = normalizeRequest(request);
-        // register 只登记已有本地文件的元数据，因此 localPath 是此协议分支的必需边界字段。
-        if (StringUtils.isBlank(normalizedRequest.getLocalPath())) {
-            throw new IllegalArgumentException("localPath must not be blank for register");
-        }
-        Path localPath = requireLocalFile(normalizedRequest.getLocalPath());
-        normalizedRequest.setLocalPath(localPath.toString());
-        String responseText = remoteHttpPort.execute(RemoteHttpRequest.builder()
-                .method("POST")
-                .url(normalizeBaseUrl(serviceBaseUrl) + "/v1/file_tool/register_file")
-                .headers(Map.of("Content-Type", "application/json"))
-                .body(JSON.toJSONString(normalizedRequest))
-                .connectTimeoutSeconds(60L)
-                .readTimeoutSeconds(120L)
-                .writeTimeoutSeconds(120L)
-                .callTimeoutSeconds(120L)
-                .build());
-        return toFileResponse(responseText, normalizedRequest.getFileName(), normalizedRequest.getRequestId());
-    }
-
-    @Override
     public FileResponse uploadLocalFile(String serviceBaseUrl, FileRequest request) throws IOException {
-        // 非共享 workspace：register 只登记路径，文件服务读不到内容，必须把二进制真正传过去。
+        // 统一 upload：把二进制流式传过去，不发 localPath 让 Python 自己读。
         FileRequest normalizedRequest = normalizeRequest(request);
         if (StringUtils.isBlank(normalizedRequest.getLocalPath())) {
             throw new IllegalArgumentException("localPath must not be blank for uploadLocalFile");
@@ -192,10 +161,7 @@ public class CuteToolFileArtifactAdapter implements FileArtifactPort {
 
     @Override
     public FileResponse materializeLocalFile(String serviceBaseUrl, FileRequest request) throws IOException {
-        // 部署拓扑由配置决定：共享卷零拷贝 register，非共享走二进制 upload。工具层不感知差异。
-        return MODE_UPLOAD.equals(localFileMode)
-                ? uploadLocalFile(serviceBaseUrl, request)
-                : register(serviceBaseUrl, request);
+        return uploadLocalFile(serviceBaseUrl, request);
     }
 
     @Override
@@ -409,7 +375,7 @@ public class CuteToolFileArtifactAdapter implements FileArtifactPort {
     }
 
     /**
-     * 文件服务两个接口返回字段名不同：register 用 ossUrl，upload_file_data 用 downloadUrl。
+     * 文件服务返回字段名不一：ossUrl / upload_file_data 的 downloadUrl。
      * 这里统一收敛成 domain 的 FileResponse，避免调用方各自判断协议分支。
      */
     private FileResponse toFileResponse(String responseText, String fallbackFileName, String requestId) {
@@ -509,8 +475,9 @@ public class CuteToolFileArtifactAdapter implements FileArtifactPort {
 
     private Path resolveAllowedRoot(String configuredRoot) {
         if (StringUtils.isBlank(configuredRoot)) {
-            // 阶段1：产物落在用户 Home 下，默认 allowed-root 为 Home 父目录。
-            return WorkspacePaths.defaultHomeDataRoot().toAbsolutePath().normalize();
+            // 本地文件只剩 Java 临时产物（viewport 截图等），默认临时目录。
+            return Path.of(System.getProperty("java.io.tmpdir"))
+                    .toAbsolutePath().normalize();
         }
         String expanded = configuredRoot
                 .replace("{repoRoot}", WorkspacePaths.resolveRepoRoot().toString())

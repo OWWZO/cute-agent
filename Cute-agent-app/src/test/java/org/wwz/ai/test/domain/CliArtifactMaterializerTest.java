@@ -310,17 +310,18 @@ public class CliArtifactMaterializerTest {
         var client = Mockito.mock(
                 org.wwz.ai.domain.agent.adapter.port.HomeFileClient.class);
         Mockito.when(client.isAvailable()).thenReturn(true);
-        Mockito.when(client.registerArtifact(Mockito.anyString(), Mockito.anyString(),
-                        Mockito.any(), Mockito.anyString(), Mockito.anyString(),
-                        Mockito.anyString()))
+        Mockito.when(client.registerArtifactStream(Mockito.anyString(), Mockito.anyString(),
+                        Mockito.any(java.io.InputStream.class), Mockito.anyString(),
+                        Mockito.anyString(), Mockito.anyLong(), Mockito.anyBoolean()))
                 .thenAnswer(invocation -> {
                     String homePath = invocation.getArgument(1);
                     if (allFail || homePath.contains("bad")) {
                         throw new RuntimeException("home service down");
                     }
-                    return delegate.registerArtifact(invocation.getArgument(0), homePath,
+                    return delegate.registerArtifactStream(invocation.getArgument(0), homePath,
                             invocation.getArgument(2), invocation.getArgument(3),
-                            invocation.getArgument(4), invocation.getArgument(5));
+                            invocation.getArgument(4), invocation.getArgument(5),
+                            invocation.getArgument(6));
                 });
         context.setRuntimeDependencies(context.getRuntimeDependencies().toBuilder()
                 .homeFileClient(client).build());

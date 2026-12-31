@@ -297,24 +297,25 @@ class DirectCodeExecutionTest(unittest.IsolatedAsyncioTestCase):
             result["fileInfo"][0]["relativePath"],
         )
 
-    async def test_should_reject_missing_workspace_root(self):
-        # 阶段 6：无 workspace_root 不再默认落 skilloutput 会话根
-        env = {k: v for k, v in os.environ.items() if k != "CODE_EXECUTION_WORKSPACE_ROOT"}
+    async def test_should_reject_missing_owner(self):
+        # 第三批：Java 不再传 Home 物理路径，无 owner 且无运维根直接报错
+        env = {k: v for k, v in os.environ.items()
+               if k != "CODE_EXECUTION_WORKSPACE_ROOT"}
         with patch.dict("os.environ", env, clear=True), self.assertRaises(Exception) as ctx:
             await execute_code(
                 CodeExecutionRequest(
-                    requestId="session-no-root",
+                    requestId="session-no-owner",
                     source="print('hi')",
                 )
             )
-        self.assertIn("workspaceRoot is required", str(ctx.exception))
+        self.assertIn("ownerId is required", str(ctx.exception))
 
-    async def test_should_honor_explicit_workspace_root(self):
-        with tempfile.TemporaryDirectory() as session_root:
+    async def test_should_derive_home_from_owner(self):
+        with tempfile.TemporaryDirectory() as home_data:
             with (
                 patch.dict(
                     "os.environ",
-                    {"CODE_EXECUTION_WORKSPACE_ROOT": session_root},
+                    {"CUTE_HOME_ROOT": home_data},
                     clear=False,
                 ),
                 patch(
@@ -325,36 +326,38 @@ class DirectCodeExecutionTest(unittest.IsolatedAsyncioTestCase):
                 result = await execute_code(
                     CodeExecutionRequest(
                         requestId="ignored-for-path",
-                        workspaceRoot=session_root,
+                        ownerId="user-1",
                         source=(
                             "from pathlib import Path\n"
                             "Path('a.txt').write_text('x', encoding='utf-8')\n"
                         ),
                     )
                 )
+            home = Path(home_data) / "user-1" / "home"
             self.assertEqual("ok", result["status"])
             self.assertEqual(
-                str(Path(session_root).resolve()),
+                str(home.resolve()),
                 str(Path(result["workspace"]).resolve()),
             )
-            self.assertTrue((Path(session_root) / "a.txt").is_file())
+            self.assertTrue((home / "a.txt").is_file())
 
     async def test_should_read_nested_workspace_file_with_relative_path(self):
-        with tempfile.TemporaryDirectory() as session_root:
+        with tempfile.TemporaryDirectory() as home_data:
+            home = Path(home_data) / "user-1" / "home"
             with patch.dict(
                 "os.environ",
-                {"CODE_EXECUTION_WORKSPACE_ROOT": session_root},
+                {"CUTE_HOME_ROOT": home_data},
                 clear=False,
             ):
-                report = Path(session_root) / "chinagt-shanghai-fire-report"
-                report.mkdir()
+                report = home / "chinagt-shanghai-fire-report"
+                report.mkdir(parents=True)
                 (report / "index.html").write_text(
                     "<html>ok</html>\n", encoding="utf-8"
                 )
                 result = await execute_code(
                     CodeExecutionRequest(
                         requestId="session-workspace-read",
-                        workspaceRoot=session_root,
+                        ownerId="user-1",
                         source=(
                             "from pathlib import Path\n"
                             "print(Path('chinagt-shanghai-fire-report/index.html').read_text(encoding='utf-8').strip())\n"
@@ -364,7 +367,7 @@ class DirectCodeExecutionTest(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual("ok", result["status"], result)
                 self.assertIn("<html>ok</html>", result["stdout"])
 
-    async def test_should_reject_workspace_root_outside_allowed_roots(self):
+    async def test_should_reject_invalid_owner(self):
         captured = {}
 
         class FakeExecutor:
@@ -393,11 +396,10 @@ class DirectCodeExecutionTest(unittest.IsolatedAsyncioTestCase):
                 pass
 
         with (
-            tempfile.TemporaryDirectory() as allowed_root,
-            tempfile.TemporaryDirectory() as outside_root,
+            tempfile.TemporaryDirectory() as home_data,
             patch.dict(
                 "os.environ",
-                {"CODE_EXECUTION_WORKSPACE_ROOT": allowed_root},
+                {"CUTE_HOME_ROOT": home_data},
                 clear=False,
             ),
             patch(
@@ -408,8 +410,8 @@ class DirectCodeExecutionTest(unittest.IsolatedAsyncioTestCase):
             with self.assertRaises(WorkspaceRootNotAllowedError) as raised:
                 await execute_code(
                     CodeExecutionRequest(
-                        requestId="unsafe-root",
-                        workspaceRoot=outside_root,
+                        requestId="unsafe-owner",
+                        ownerId="../outside",
                         source="answer = 1",
                     )
                 )
@@ -419,7 +421,6 @@ class DirectCodeExecutionTest(unittest.IsolatedAsyncioTestCase):
                 raised.exception.error_code,
             )
             self.assertNotIn("initialized", captured)
-            self.assertFalse((Path(outside_root) / "input").exists())
 
     async def test_should_not_create_input_output_or_source_dirs(self):
         with (
@@ -452,52 +453,42 @@ class DirectCodeExecutionTest(unittest.IsolatedAsyncioTestCase):
             ["result.txt"], [item["name"] for item in result["producedFiles"]]
         )
 
-    async def test_should_allow_explicit_workspace_root_inside_allowed_root(self):
-        with (
-            tempfile.TemporaryDirectory() as allowed_root,
-            patch.dict(
+    async def test_should_accept_owner_key_user_prefix(self):
+        with tempfile.TemporaryDirectory() as home_data:
+            with patch.dict(
                 "os.environ",
-                {"CODE_EXECUTION_WORKSPACE_ROOT": allowed_root},
+                {"CUTE_HOME_ROOT": home_data},
                 clear=False,
-            ),
-            patch(
-                "cute_tool.tool.direct_code_execution.upload_file_by_path",
-                new=AsyncMock(return_value={"fileName": "a.txt"}),
-            ),
-        ):
-            session_root = Path(allowed_root) / "session-1"
-            result = await execute_code(
-                CodeExecutionRequest(
-                    requestId="allowed-root",
-                    workspaceRoot=str(session_root),
-                    source=(
-                        "from pathlib import Path\n"
-                        "Path('a.txt').write_text('x', encoding='utf-8')\n"
-                    ),
+            ):
+                selected = _workspace_path(
+                    CodeExecutionRequest(
+                        requestId="owner-key",
+                        ownerKey="user:user-7",
+                        source="answer = 1",
+                    )
                 )
+            self.assertEqual(
+                (Path(home_data) / "user-7" / "home").resolve(), selected
             )
-            self.assertEqual("ok", result["status"])
-            self.assertTrue((session_root / "a.txt").is_file())
 
-    async def test_should_accept_workspace_from_multi_root_config(self):
+    async def test_should_isolate_env_root_by_session(self):
         with (
-            tempfile.TemporaryDirectory() as allowed_root,
+            tempfile.TemporaryDirectory() as env_root,
             patch.dict(
                 "os.environ",
-                {"CODE_EXECUTION_WORKSPACE_ROOTS": allowed_root},
+                {"CODE_EXECUTION_WORKSPACE_ROOT": env_root},
                 clear=False,
             ),
         ):
-            session_root = Path(allowed_root) / "case-1"
             selected = _workspace_path(
                 CodeExecutionRequest(
-                    requestId="multi-root",
-                    workspaceRoot=str(session_root),
+                    requestId="session-9",
                     source="answer = 1",
                 )
             )
-
-            self.assertEqual(session_root.resolve(), selected)
+            self.assertEqual(
+                (Path(env_root) / "session-9").resolve(), selected
+            )
 
 
 if __name__ == "__main__":

@@ -44,7 +44,7 @@ class ToolRouterContractTest(unittest.TestCase):
         self.assertNotIn("request_id", params)
         self.assertEqual(params["format"], "pdf")
 
-    def test_docread_keeps_workspace_root_for_image_ocr(self):
+    def test_docread_keeps_owner_for_image_ocr(self):
         client = _build_client()
         seen = {}
 
@@ -60,13 +60,17 @@ class ToolRouterContractTest(unittest.TestCase):
                 "/image_ocr",
                 json={
                     "requestId": "rid-workspace",
+                    "owner_id": "user-1",
+                    "cwd": "workspace",
                     "workspace_root": "C:/tmp/workspace",
                     "file_path": "shot.png",
                 },
             )
 
         self.assertEqual(resp.status_code, 200)
-        self.assertEqual(seen.get("workspace_root"), "C:/tmp/workspace")
+        self.assertEqual(seen.get("owner_id"), "user-1")
+        self.assertEqual(seen.get("cwd"), "workspace")
+        self.assertNotIn("workspace_root", seen)
         self.assertEqual(seen.get("file_path"), "shot.png")
 
     def test_image_ocr_failure_uses_400(self):

@@ -50,37 +50,17 @@ public abstract class AbstractWorkspacePathTool implements BaseTool {
     }
 
     /**
-     * 同机本地通道的 Home 物理根（RunSql 等仍需本地文件的工具用）：
-     * workspaceRoot 是逻辑标识，按 owner 派生；无 Home 身份直接报错。
-     */
-    protected Path requireWorkspaceRoot(AgentContext context) {
-        if (context != null && workspaceService != null
-                && WorkspaceService.isValidOwnerId(context.getUserId())) {
-            return workspaceService.resolveHomeRoot(context.getUserId());
-        }
-        Path physical = context == null ? null : context.homePhysicalRoot();
-        if (physical != null) {
-            return physical;
-        }
-        String sessionId = context == null ? null : context.getSessionId();
-        String userId = context == null ? null : context.getUserId();
-        return workspaceService.resolveSessionHomeRoot(sessionId, userId);
-    }
-
-    /**
-     * 是否 Home 模式：有合法 userId 且 workspaceRoot 为空、Home 逻辑标识
-     * （{@code home:<userId>}）或该用户 Home 物理根（同机本地通道填充的
-     * 旧形态）。显式自定义根不进 Home 模式，文件工具直接报错。
+     * 是否 Home 模式：有合法 userId 且 workspaceRoot 为空或 Home 逻辑
+     * 标识（{@code home:<userId>}）。物理路径形态已退役（第三批），
+     * 显式自定义根不进 Home 模式，文件工具直接报错。
      */
     protected boolean isHomeMode(AgentContext context) {
         if (context == null || !WorkspaceService.isValidOwnerId(context.getUserId())) {
             return false;
         }
         String root = StringUtils.trimToEmpty(context.getWorkspaceRoot());
-        if (root.isEmpty() || root.equals(workspaceService.homeLogicalId(context.getUserId()))) {
-            return true;
-        }
-        return workspaceService.isHomeRoot(context.getUserId(), root);
+        return root.isEmpty()
+                || root.equals(workspaceService.homeLogicalId(context.getUserId()));
     }
 
     /**
@@ -103,38 +83,14 @@ public abstract class AbstractWorkspacePathTool implements BaseTool {
         return homeFileClient != null && homeFileClient.isAvailable() && isHomeMode(context);
     }
 
-    /**
-     * 相对路径解析基准：Home 模式为 Home/<cwd> 物理目录（过渡期本地工具
-     * 与 Home API 读路径共用同一 cwd 语义，阶段2/3 逐个切 API 后删除），
-     * 否则为 workspaceRoot 本身。
-     */
-    protected Path requireCwdRoot(AgentContext context) {
-        Path root = requireWorkspaceRoot(context);
-        if (!isHomeMode(context)) {
-            return root;
-        }
-        String cwd = WorkspaceService.normalizeCwd(context.getCwd());
-        String cwdRel = cwd == null ? WorkspacePaths.DEFAULT_CWD : cwd;
-        // 建 cwd 目录走 Python Home API mkdir（幂等），Java 不再
-        // 本地 createDirectories 用户 Home（迁移第一批）；物理
-        // 路径返回值只供尚未迁移的同机消费方（CLI 等第三批）。
-        if (homeFileClient == null || !homeFileClient.isAvailable()) {
-            throw new WorkspaceAccessException(
-                    "Home file service unavailable; cannot ensure cwd directory "
-                            + cwdRel);
-        }
-        homeFileClient.mkdir(context.getUserId(), cwdRel, "");
-        return root.resolve(cwdRel).normalize();
-    }
-
     /** Home API 输入：path 相对 cwd，或已换算为 Home 相对（cwd 为 null）。 */
     protected record HomeInput(String path, String cwd) {
     }
 
     /**
      * 把工具入参路径换算为 Home API 的 (path, cwd)：相对路径以会话 cwd 为基准；
-     * skills/... 虚拟路径原样；Home 内绝对路径换算为 Home 相对；
-     * Home 外绝对路径按旧本地语义拒绝（不暴露宿主路径）。
+     * skills/... 虚拟路径原样；宿主绝对路径一律拒绝（第三批起 Java
+     * 不再派生 Home 物理根做换算，路径契约只有 Home 相对）。
      */
     protected HomeInput toHomeInput(String rawPath, AgentContext context) {
         String raw = StringUtils.trimToEmpty(rawPath);
@@ -157,11 +113,6 @@ public abstract class AbstractWorkspacePathTool implements BaseTool {
         if (!absolute) {
             return new HomeInput(raw.replace('\\', '/'), cwd);
         }
-        Path homeRoot = workspaceService.resolveHomeRoot(context.getUserId());
-        Path abs = candidate.toAbsolutePath().normalize();
-        if (abs.startsWith(homeRoot)) {
-            return new HomeInput(homeRoot.relativize(abs).toString().replace('\\', '/'), null);
-        }
         throw new WorkspaceAccessException(
                 "path is outside allowed roots. Use a workspace-relative path (for example \"src/app.ts\"); "
                         + "reading also accepts \"skills/<name>/...\".");
@@ -179,24 +130,6 @@ public abstract class AbstractWorkspacePathTool implements BaseTool {
     }
 
 
-
-    /**
-     * 文件身份 homePath（阶段2子段C）：相对用户 Home 的逻辑 POSIX 路径
-     * （如 {@code workspace/reports/a.md}），与面板 relativePath、产物
-     * relativePath 同一基准。展示层只认它定位文件，不再拿 cwd 相对的
-     * filePath 猜。非 Home 模式或 Home 外路径返回 null（不下发假身份）。
-     */
-    protected String toHomePath(Path absolutePath, AgentContext context) {
-        if (absolutePath == null || !isHomeMode(context)) {
-            return null;
-        }
-        Path homeRoot = workspaceService.resolveHomeRoot(context.getUserId());
-        Path abs = absolutePath.toAbsolutePath().normalize();
-        if (!abs.startsWith(homeRoot) || abs.equals(homeRoot)) {
-            return null;
-        }
-        return homeRoot.relativize(abs).toString().replace('\\', '/');
-    }
 
     /** Home API 返回的逻辑路径即 homePath；只做归一与越界拒绝，不换算基准。 */
     protected static String logicalHomePath(String logicalPath) {
@@ -220,14 +153,13 @@ public abstract class AbstractWorkspacePathTool implements BaseTool {
         }
     }
 
-    /** Home 逻辑路径对应的过渡期物理路径（已读登记 key 与本地登记共用）。 */
-    protected String homeAbsolutePath(String logicalPath, AgentContext context) {
+    /** 已读登记 key：owner + Home 相对路径的逻辑身份，不含宿主路径。 */
+    protected String homeIdentityPath(String logicalPath, AgentContext context) {
         String logical = StringUtils.defaultString(logicalPath);
         if (logical.startsWith("skills/") || "skills".equals(logical)) {
             return logical;
         }
-        return workspaceService.resolveHomeRoot(context.getUserId())
-                .resolve(logical).normalize().toString();
+        return "home:" + context.getUserId() + "/" + logical;
     }
 
     /** HomeInput 对应的逻辑路径（stat 失败时拼 Agent 可见路径用）。 */

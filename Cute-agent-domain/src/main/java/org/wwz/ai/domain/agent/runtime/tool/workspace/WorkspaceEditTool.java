@@ -236,7 +236,7 @@ public class WorkspaceEditTool extends AbstractWorkspacePathTool {
         if (creating) {
             ifMatch = 0L;
         } else if (stat.exists() && !stat.isDir()) {
-            String absolutePath = homeAbsolutePath(logical, context);
+            String absolutePath = homeIdentityPath(logical, context);
             WorkspaceFileReadState lastRead =
                     WorkspaceReadFreshness.readStateForWrite(context, absolutePath);
             if (lastRead == null) {
@@ -277,7 +277,7 @@ public class WorkspaceEditTool extends AbstractWorkspacePathTool {
             return homeError("edit", e,
                     "Re-read the file and copy old_string exactly (without line-number prefixes).");
         }
-        String absolutePath = homeAbsolutePath(result.path(), context);
+        String absolutePath = homeIdentityPath(result.path(), context);
         String newContent = result.originalFile() == null ? newString : null;
         // 已读登记内容哈希用新全文：originalFile + 实际替换重算与 Python 一致性
         // 不可靠（删除连换行等），改用结果 old/new 在原文上单次替换近似；
@@ -290,8 +290,8 @@ public class WorkspaceEditTool extends AbstractWorkspacePathTool {
         long newSize = result.size() == null ? newContent.length() : result.size();
         WorkspaceReadFreshness.updateAfterWrite(context, absolutePath, newContent,
                 newMtime, newSize, "Edit", result.version());
-        WorkspaceFileRegistration.registerLocalFile(context, result.path(),
-                Path.of(absolutePath), "编辑文件");
+        WorkspaceFileRegistration.registerExistingHomeFile(context, result.path(),
+                newSize, result.hash());
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("filePath", agentPath);
         putHomePath(data, logicalHomePath(logical));

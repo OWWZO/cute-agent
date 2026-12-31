@@ -17,7 +17,6 @@ import org.wwz.ai.domain.agent.runtime.tool.contract.ToolContract;
 import org.wwz.ai.domain.agent.runtime.tool.contract.ToolContracts;
 import org.wwz.ai.domain.agent.runtime.tool.contract.ToolSideEffectScope;
 import org.wwz.ai.domain.agent.runtime.tool.contract.ToolTimeoutPolicy;
-import org.wwz.ai.domain.agent.runtime.tool.skill.SkillVirtualPaths;
 import org.wwz.ai.domain.agent.cute.config.CuteConfig;
 
 import java.nio.file.Path;
@@ -32,13 +31,6 @@ import java.util.regex.Pattern;
 public class CodeExecutionTool implements BaseTool {
 
     private static final Pattern WINDOWS_DRIVE = Pattern.compile("^[A-Za-z]:.*");
-
-    private SkillVirtualPaths skillVirtualPaths;
-
-    /** 与 exec_command 共用 skill 库；由工厂注入，缺省时退化为不推送 skill。 */
-    public void setSkillVirtualPaths(SkillVirtualPaths skillVirtualPaths) {
-        this.skillVirtualPaths = skillVirtualPaths;
-    }
 
     @Override public String getName() { return "code_execution"; }
 
@@ -124,8 +116,7 @@ public class CodeExecutionTool implements BaseTool {
                 return ToolResultPayload.failureFrom("缺少用户身份，无法执行代码", null);
             }
             String fileScopeId = context.fileScopeId();
-            Path workspaceRoot = context.homePhysicalRoot();
-            if (workspaceRoot == null) {
+            if (StringUtils.isBlank(context.getUserId())) {
                 return ToolResultPayload.failureFrom("缺少用户 Home，无法执行代码", null);
             }
             // 显式白名单：模型参数里的其它键（skillLibraryRoot / fileNames / importTier 等）
@@ -134,7 +125,8 @@ public class CodeExecutionTool implements BaseTool {
             request.put("requestId", fileScopeId);
             request.put("sessionId", fileScopeId);
             request.put("ownerKey", ownerKey);
-            request.put("workspaceRoot", workspaceRoot.toString());
+            // 第三批：只传 owner，Python 按 owner 派生 Home，不传物理路径。
+            request.put("ownerId", context.getUserId());
             request.put("permissionProfile", "workspace");
             request.put("disabledSkillNames", context.getDisabledSkillNames() == null
                     ? List.of()
@@ -147,18 +139,8 @@ public class CodeExecutionTool implements BaseTool {
             if (workspaceFile != null) {
                 request.put("workspaceFile", workspaceFile);
             }
-            String skillLibraryRoot = null;
-            if (skillVirtualPaths != null && skillVirtualPaths.isEnabled()) {
-                try {
-                    skillLibraryRoot = skillVirtualPaths.requireLibraryRoot().toString();
-                } catch (Exception e) {
-                    log.warn("{} skill library root unavailable: {}",
-                            context.getRequestId(), e.getMessage());
-                }
-            }
-            if (skillLibraryRoot != null) {
-                request.put("skillLibraryRoot", skillLibraryRoot);
-            }
+            // 系统技能库评估结论（第三批）：留本地随部署走，Python 用
+            // 自有 runtime/skills 副本，不再由 Java 传物理 skillLibraryRoot。
             if (source.isBlank()) {
                 // 远端 source 必填；workspaceFile 模式传不会被执行的合法占位源码。
                 request.put("source", "pass");

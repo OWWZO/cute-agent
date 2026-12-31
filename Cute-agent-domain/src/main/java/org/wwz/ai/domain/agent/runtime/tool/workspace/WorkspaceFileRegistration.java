@@ -18,7 +18,8 @@ import java.nio.file.Path;
  * homePath 是文件身份。阶段6起无 Home 身份/服务直接失败，
  * 不再走旧 localPath register 与公开预览 URL。第二批起生成物
  * （生图/DeepSearch/RunSql）走 {@link #registerHomeStream}，
- * Java 不写临时文件；本地中转登记只剩 CLI 等第三批链路。
+ * Java 不写临时文件；第三批起 CLI 产物在独立工作夹里流式登记，
+ * write/edit 已落 Home 的文件只登记记录不重传字节。
  */
 public final class WorkspaceFileRegistration {
 
@@ -88,12 +89,9 @@ public final class WorkspaceFileRegistration {
     }
 
     /**
-     * Home 登记（阶段3，5.7/5.8）：本地中转文件上传 Python 登记即记账，
-     * homePath 是文件身份，register 不再传 localPath。登记成功后删除
-     * Java 本地中转（捕获目录语义迁 Home，本地只是临时区）；失败不删、
-     * 不进 registry。预览 URL 指向签名预览入口并带 preview 票
-     * （Java 验票后 302 到 Python 签名 URL），旧 sessionId 公开
-     * 直读与无票登录态放行均已下线。
+     * Home 登记（第三批）：本地工作夹文件流式上传 Python 登记即记账，
+     * homePath 是文件身份，不整包进内存、不传 localPath。本地文件是
+     * Java 临时工作夹产物，登记后由工作夹统一删除，这里不删。
      */
     public static LocalFileRegistrationResult registerHomeFile(AgentContext agentContext,
                                                                String homePath,
@@ -107,35 +105,37 @@ public final class WorkspaceFileRegistration {
             return LocalFileRegistrationResult.failure(REASON_FILE_MISSING);
         }
         try {
-            String ownerId = agentContext.getUserId();
-            byte[] bytes = Files.readAllBytes(localFile);
-            String hash = sha256Hex(bytes);
+            long size = Files.size(localFile);
             String logical = normalizeWorkspaceRelativePath(homePath, localFile);
-            agentContext.getRuntimeDependencies().getHomeFileClient()
-                    .registerArtifact(ownerId, logical, bytes,
-                            StringUtils.defaultIfBlank(captureId, logical),
-                            agentContext.getSessionId(), hash);
-            LocalFileRegistrationResult result = finishRegistration(agentContext, logical,
-                    bytes.length, hash, captureId,
-                    agentContext.getCurrentToolArtifactSource());
-            if (result.isSuccess()) {
-                // 登记拿到确认后删本地中转；本地文件就是 Home 文件本身
-                // （路径以 logical 结尾，同机过渡）时绝不删。
-                try {
-                    String localPosix = localFile.toAbsolutePath().normalize().toString()
-                            .replace('\\', '/');
-                    if (!localPosix.endsWith("/" + logical)) {
-                        Files.deleteIfExists(localFile);
-                    }
-                } catch (Exception ignored) {
-                    // 中转清理失败不影响登记结果，staging 孤儿定期清理兜底
-                }
+            try (java.io.InputStream in = Files.newInputStream(localFile)) {
+                return registerHomeStream(agentContext, logical, in,
+                        StringUtils.defaultIfBlank(captureId, logical),
+                        Math.max(size, 1), false,
+                        agentContext.getCurrentToolArtifactSource());
             }
-            return result;
         } catch (Exception e) {
             log.warn("home file register failed, homePath={}", homePath, e);
             return failureOf(e);
         }
+    }
+
+    /**
+     * 已落 Home 文件的登记（workspace_write/edit 第三批）：内容已由
+     * Home API 写入口落位记账，这里只补 file_record ready、带票
+     * previewUrl 与工具产物关联，不重传字节（防编码/BOM 被改写）。
+     */
+    public static LocalFileRegistrationResult registerExistingHomeFile(
+            AgentContext agentContext, String homePath, long size, String hash) {
+        if (!homeAvailable(agentContext)) {
+            return LocalFileRegistrationResult.failure(REASON_UNAVAILABLE);
+        }
+        String logical = normalizeWorkspaceRelativePath(homePath, null);
+        var source = agentContext.getCurrentToolArtifactSource();
+        String captureId = (source == null ? logical
+                : StringUtils.defaultIfBlank(source.getToolCallId(), logical))
+                + ":" + logical;
+        return finishRegistration(agentContext, logical, size,
+                StringUtils.defaultIfBlank(hash, logical), captureId, source);
     }
 
     /**

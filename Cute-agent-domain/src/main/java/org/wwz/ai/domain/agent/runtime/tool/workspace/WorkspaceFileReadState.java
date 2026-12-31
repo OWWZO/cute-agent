@@ -69,6 +69,12 @@ public class WorkspaceFileReadState {
         if (absolutePath == null || absolutePath.isBlank()) {
             return "";
         }
+        // 第三批：Home 已读登记 key 是逻辑身份 home:<owner>/<相对路径>，
+        // 不是宿主路径，不能过 Path.of（Windows 上冒号非法）。
+        if (absolutePath.startsWith("home:")) {
+            return Normalizer.normalize(
+                    absolutePath.replace('\\', '/').trim(), Normalizer.Form.NFC);
+        }
         String normalized = Path.of(absolutePath).toAbsolutePath().normalize().toString();
         if (normalized.startsWith("\\\\?\\UNC\\")) {
             normalized = "\\\\" + normalized.substring("\\\\?\\UNC\\".length());

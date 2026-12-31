@@ -29,7 +29,6 @@ from cute_tool.util.blocking_executor import run_blocking
 from cute_tool.util.file_util import upload_file_by_path
 from cute_tool.util.log_util import stage_timer
 from cute_tool.util.path_safety import is_path_within_root
-from cute_tool.util.workspace_roots import allowed_workspace_roots
 
 class CodeExecutionRequestError(ValueError):
     """调用方请求不满足 code_execution 契约。"""
@@ -39,7 +38,7 @@ class CodeExecutionRequestError(ValueError):
 
 
 class WorkspaceRootNotAllowedError(CodeExecutionRequestError):
-    """workspaceRoot 不在部署配置允许的目录内。"""
+    """owner 无效或缺失，无法派生 Home 工作区。"""
 
     status_code = 403
     error_code = "WORKSPACE_ROOT_NOT_ALLOWED"
@@ -273,31 +272,32 @@ async def execute_code(request: CodeExecutionRequest) -> dict:
 
 
 def _workspace_path(request: CodeExecutionRequest) -> Path:
-    """工作区必须是调用方显式给出的共享 Home 路径。
+    """工作区 = owner 的 Home（Python 按 owner 派生，Java 不传物理路径）。
 
-    阶段 6 起不再默认落 skilloutput/{sessionId}：无 workspace_root
-    直接报错，visitor/无 Home 身份没有可执行的工作区。
+    owner 来源：ownerId 优先，其次 ownerKey 的 ``user:<id>``。
+    无 owner 时只认运维显式配置 CODE_EXECUTION_WORKSPACE_ROOT
+    （按 session 隔离）；都没有直接报错，无旧会话根默认。
     """
-    if not (request.workspace_root and str(request.workspace_root).strip()):
-        env_root = (os.getenv("CODE_EXECUTION_WORKSPACE_ROOT") or "").strip()
-        if env_root:
-            # 运维/测试显式配置的根：仍按安全 sessionId 隔离。
-            return (Path(env_root).expanduser().resolve()
-                    / _safe_session_id(request.request_id)).resolve()
-        raise WorkspaceRootNotAllowedError(
-            "workspaceRoot is required (shared Home path); "
-            "legacy session workspace default was removed"
-        )
-    # 显式工作区必须位于部署配置允许的根目录内，避免请求体把写入/清理边界指向宿主机任意位置。
-    candidate = Path(str(request.workspace_root).strip()).expanduser().resolve()
-    if not any(
-        is_path_within_root(candidate, root)
-        for root in allowed_workspace_roots()
-    ):
-        raise WorkspaceRootNotAllowedError(
-            "workspaceRoot is outside allowed workspace roots"
-        )
-    return candidate
+    owner = (request.owner_id or "").strip()
+    if not owner and request.owner_key and request.owner_key.startswith("user:"):
+        owner = request.owner_key[len("user:"):].strip()
+    if owner:
+        from cute_tool.home.config import HomeConfig
+        from cute_tool.home.paths import HomePathError, HomeResolver
+
+        try:
+            resolver = HomeResolver.from_config(HomeConfig.from_env())
+            return resolver.home_dir(owner)
+        except HomePathError as exc:
+            raise WorkspaceRootNotAllowedError(str(exc)) from exc
+    env_root = (os.getenv("CODE_EXECUTION_WORKSPACE_ROOT") or "").strip()
+    if env_root:
+        return (Path(env_root).expanduser().resolve()
+                / _safe_session_id(request.request_id)).resolve()
+    raise WorkspaceRootNotAllowedError(
+        "ownerId is required (Python derives Home from owner); "
+        "legacy workspaceRoot physical path was removed"
+    )
 
 
 def _safe_session_id(request_id: str) -> str:

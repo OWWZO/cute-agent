@@ -27,7 +27,8 @@ import java.util.stream.Stream;
  * CLI 文件产物物化的唯一入口。
  * <p>
  * {@code host_cli} / {@code browser} / {@code agent_browser} 三条路径共用本模块：
- * CLI 子进程把文件写进 Agent workspace，Java 侧负责校验、登记、绑定和事件广播，
+ * CLI 子进程把文件写进独立工作夹（镜像 Home 相对结构），Java 侧负责
+ * 校验、按相对路径流式登记落 Home、绑定和事件广播，
  * 调用方不需要知道文件来自宿主机、Browser Relay 还是 Agent Browser CDP。
  */
 public final class CliArtifactMaterializer {
@@ -169,8 +170,8 @@ public final class CliArtifactMaterializer {
     }
 
     /**
-     * 执行前的 workspace 文件快照，用于没有 CLI 报告候选时的兼容兜底。
-     * 并发工具调用共享同一 workspace 时不要使用。
+     * 执行前的工作夹文件快照（路径 + 大小 + mtime 指纹），diff 时
+     * 新增与被修改的文件都算产物，未变的存量/拉取文件不误登记。
      */
     public static Set<String> snapshotWorkspace(String workspaceRoot) {
         Path root = resolveRoot(workspaceRoot);
@@ -180,11 +181,21 @@ public final class CliArtifactMaterializer {
         Set<String> files = new LinkedHashSet<>();
         try (Stream<Path> walk = Files.walk(root, SNAPSHOT_MAX_DEPTH)) {
             walk.filter(Files::isRegularFile)
-                    .forEach(path -> files.add(path.toAbsolutePath().normalize().toString()));
+                    .forEach(path -> files.add(snapshotKey(path)));
         } catch (IOException | RuntimeException ignore) {
             // 快照失败只影响兼容兜底，不阻断 CLI 执行
         }
         return files;
+    }
+
+    private static String snapshotKey(Path path) {
+        Path normalized = path.toAbsolutePath().normalize();
+        try {
+            return normalized + "\0" + Files.size(normalized)
+                    + ":" + Files.getLastModifiedTime(normalized).toMillis();
+        } catch (IOException e) {
+            return normalized.toString();
+        }
     }
 
     private static MaterializedCliArtifact register(AgentContext agentContext,
@@ -255,8 +266,13 @@ public final class CliArtifactMaterializer {
             return candidates;
         }
         try (Stream<Path> walk = Files.walk(scanRoot, SNAPSHOT_MAX_DEPTH)) {
+            Set<String> excluded = command.getExcludedRelativePaths() == null
+                    ? Set.of() : command.getExcludedRelativePaths();
             List<Path> fresh = walk.filter(Files::isRegularFile)
-                    .filter(path -> !baseline.contains(path.toAbsolutePath().normalize().toString()))
+                    .filter(path -> !baseline.contains(snapshotKey(path)))
+                    .filter(path -> !excluded.contains(workspaceRoot
+                            .relativize(path.toAbsolutePath().normalize())
+                            .toString().replace('\\', '/')))
                     .sorted(Comparator.comparing(path -> path.toAbsolutePath().toString()))
                     .toList();
             for (Path path : fresh) {

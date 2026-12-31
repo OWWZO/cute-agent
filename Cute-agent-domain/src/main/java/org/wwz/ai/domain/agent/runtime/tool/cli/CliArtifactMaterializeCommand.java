@@ -47,6 +47,12 @@ public class CliArtifactMaterializeCommand {
     /** capture root 的内部绝对路径，仅用于本地边界校验，不进入对外结果。 */
     String captureRootAbsolute;
 
+    /**
+     * diff 排除的 Home 相对路径：执行前拉进工作夹的已有文件由回同步
+     * 登记，diff 不再重复登记成产物。
+     */
+    Set<String> excludedRelativePaths;
+
     /** 单次调用最多登记的文件数。 */
     int maxFiles;
 

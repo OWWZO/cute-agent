@@ -139,7 +139,9 @@ public class CodeExecutionToolRequestTest {
         }
 
         com.alibaba.fastjson.JSONObject request = JSON.parseObject(capturedBody.get());
-        Assert.assertFalse("技能库目录只能由服务端写入", request.containsKey("skillLibraryRoot"));
+        Assert.assertFalse("技能库目录不再传物理路径", request.containsKey("skillLibraryRoot"));
+        Assert.assertFalse("Home 物理路径不再传给 Python", request.containsKey("workspaceRoot"));
+        Assert.assertEquals("user-code-smuggle", request.getString("ownerId"));
         Assert.assertFalse(request.containsKey("fileNames"));
         Assert.assertFalse(request.containsKey("importTier"));
         Assert.assertFalse(request.containsKey("resetWorkspace"));

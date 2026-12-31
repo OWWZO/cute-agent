@@ -974,10 +974,14 @@ def _tool_params(body: DocgenRequest) -> tuple[str | None, dict]:
     """
     data = body.model_dump(by_alias=False, exclude_none=False)
     request_id = data.pop("request_id", None) or getattr(body, "request_id", None)
-    # request 元数据与响应侧字段不应回流进业务参数；workspace_root 由 docread 适配层单独保留。
+    # request 元数据与响应侧字段不应回流进业务参数；owner_id/cwd 由
+    # docread 适配层单独保留（Java 不再传 Home 物理路径）。
     data.pop("extra", None)
     data.pop("workspace_root", None)
     data.pop("workspaceRoot", None)
+    data.pop("owner_id", None)
+    data.pop("ownerId", None)
+    data.pop("cwd", None)
     return request_id, data
 
 
@@ -1041,7 +1045,7 @@ async def _post_file_tool(
 async def _post_docread(tool_name: str, body: DocgenRequest):
     _, params = _tool_params(body)
     raw = body.model_dump(by_alias=False, exclude_none=False)
-    for key in ("workspace_root", "workspaceRoot"):
+    for key in ("owner_id", "ownerId", "cwd"):
         if raw.get(key):
             params[key] = raw[key]
     return await _post_file_tool("docread", tool_name, body, params)

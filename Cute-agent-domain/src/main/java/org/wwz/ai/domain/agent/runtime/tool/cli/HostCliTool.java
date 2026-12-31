@@ -22,7 +22,7 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * 在会话 workspace 里调用宿主机已装 CLI，不经 shell。
+ * 在镜像 Home 相对结构的独立工作夹里调用宿主机已装 CLI，不经 shell。
  *
  * <p>无状态实现：context 由 {@link #execute(Object, AgentContext)} 显式传入，
  * 只有 {@code availableTools} 是构造期白名单。</p>
@@ -53,8 +53,8 @@ public class HostCliTool implements BaseTool {
 
     @Override
     public String getDescription() {
-        return "在会话 workspace 里调用宿主机已装 CLI，不经 shell。当前可用：" + String.join(", ", availableTools)
-                + "。cwd 固定为会话 workspace；twitter 和 rdt 仅允许只读命令。"
+        return "在镜像 Home 相对结构的独立工作夹里调用宿主机已装 CLI，不经 shell。当前可用：" + String.join(", ", availableTools)
+                + "。cwd 为镜像 Home 根的工作夹，相对路径即 Home 相对路径；twitter 和 rdt 仅允许只读命令。"
                 + ToolCallIntentSchema.descriptionSuffix();
     }
 
@@ -114,30 +114,32 @@ public class HostCliTool implements BaseTool {
         if (cli == null || properties == null || !properties.isEnabled() || !cli.isResolvable(tool)) {
             return ToolResultPayload.failure("CLI 不可用: " + tool, "CLI 不可用: " + tool, null, "host_cli_unavailable");
         }
-        String cwd = context.homePhysicalRoot() == null
-                ? null : context.homePhysicalRoot().toString();
-        if (cwd == null) {
-            return ToolResultPayload.failure("缺少用户 Home，无法执行 CLI", "缺少用户 Home，无法执行 CLI", null, "host_cli_unavailable");
+        // 第三批：子进程 cwd 改 Java 独立临时工作夹（镜像 Home 相对结构），
+        // 不再直读直写用户 Home；引用到的已有文件按需拉取，产物 diff 登记
+        // 后删工作夹。diff 只扫会话 cwd 子树，超出部分靠回同步/对账记账。
+        CliWorkFolder workFolder;
+        try {
+            workFolder = CliWorkFolder.createAndPull(context, TOOL_NAME, args);
+        } catch (CliWorkFolder.CliWorkFolderException e) {
+            return ToolResultPayload.failure(e.getMessage(), e.getMessage(), null,
+                    "cli_work_folder_failed");
         }
-        // 阶段3：diff 只扫当前会话 cwd 子树，超出部分靠 Python 对账记账。
+        String cwd = workFolder.rootString();
         String diffRoot = cwd;
         try {
-            java.nio.file.Path sub = java.nio.file.Path.of(cwd)
+            java.nio.file.Path sub = workFolder.root()
                     .resolve(context.getCwd()).normalize();
-            if (sub.startsWith(java.nio.file.Path.of(cwd).normalize())
+            if (sub.startsWith(workFolder.root())
                     && java.nio.file.Files.isDirectory(sub)) {
                 diffRoot = sub.toString();
             }
         } catch (RuntimeException ignored) {
-            // cwd 不可用时回退 workspace 根
+            // cwd 不可用时回退工作夹根
         }
         long timeoutMs = HostCliPolicy.resolveTimeout(
                 params.get("timeout_ms"), properties.getDefaultTimeoutMs(), properties.getMaxTimeoutMs());
         String proxy = StringUtils.trimToNull(deps.requireCuteConfig().getWebFetchProxy());
-        String captureId = StringUtils.defaultIfBlank(context.getRequestId(), "host-cli");
-        try (CliArtifactCaptureLease ignored =
-                     CliArtifactCaptureCoordinator.acquireWorkspaceDiffLease(cwd, captureId)) {
-            // 前后快照只是 host_cli 的兼容兜底；workspace 级 lease 防止并发调用互相捕获文件。
+        try (workFolder) {
             Set<String> before = CliArtifactMaterializer.snapshotWorkspace(diffRoot);
             CliResult result;
             try {
@@ -152,34 +154,44 @@ public class HostCliTool implements BaseTool {
                         .maxOutputChars(properties.getMaxOutputChars())
                         .build());
             } catch (RuntimeException e) {
-                CliArtifactMaterialization partial = CliArtifactMaterializer.materialize(
-                        CliArtifactMaterializeCommand.builder()
-                                .agentContext(context)
-                                .workspaceRoot(cwd)
-                                .captureRootAbsolute(diffRoot)
-                                .commandLabel("host_cli 执行产物")
-                                .baselineFiles(before)
-                                .build());
-                return cliFailure(partial);
+                return cliFailure(materialize(context, workFolder, cwd, diffRoot,
+                        List.of(), before));
             }
             if (result == null) {
                 return ToolResultPayload.failure("CLI 未返回结果", "CLI 未返回结果", null, "host_cli_execution_failed");
             }
-            // 基线与 materialize 同为 cwd 子树：cwd 外存量
-            // （MEMORY.md/skills 等）不在基线里也不能误登记成产物。
-            CliArtifactMaterialization materialization = CliArtifactMaterializer.materialize(
-                    CliArtifactMaterializeCommand.builder()
-                            .agentContext(context)
-                            .workspaceRoot(cwd)
-                            .captureRootAbsolute(diffRoot)
-                            .reportedArtifacts(result.getArtifacts())
-                            .commandLabel("host_cli 执行产物")
-                            .baselineFiles(before)
-                            .build());
+            CliArtifactMaterialization materialization = materialize(
+                    context, workFolder, cwd, diffRoot, result.getArtifacts(), before);
             return buildResult(tool, result, materialization);
-        } catch (CliArtifactCaptureCoordinator.CliArtifactCaptureException e) {
-            return ToolResultPayload.failure("artifact capture 失败", "artifact capture 失败", null, e.getCode());
         }
+    }
+
+    /** 先回同步拉取的已有文件（改/删），再 diff 登记新产物，失败合并透传。 */
+    private static CliArtifactMaterialization materialize(
+            AgentContext context, CliWorkFolder workFolder, String cwd, String diffRoot,
+            List<org.wwz.ai.domain.agent.adapter.port.cli.CliArtifact> reported,
+            Set<String> before) {
+        List<CliArtifactFailure> syncFailures =
+                workFolder.syncBackPulled("host_cli 执行产物");
+        CliArtifactMaterialization materialization = CliArtifactMaterializer.materialize(
+                CliArtifactMaterializeCommand.builder()
+                        .agentContext(context)
+                        .workspaceRoot(cwd)
+                        .captureRootAbsolute(diffRoot)
+                        .reportedArtifacts(reported)
+                        .commandLabel("host_cli 执行产物")
+                        .baselineFiles(before)
+                        .excludedRelativePaths(workFolder.pulledRelativePaths())
+                        .build());
+        if (syncFailures.isEmpty()) {
+            return materialization;
+        }
+        List<CliArtifactFailure> failures = new java.util.ArrayList<>(syncFailures);
+        failures.addAll(materialization.getFailures());
+        return CliArtifactMaterialization.builder()
+                .artifacts(materialization.getArtifacts())
+                .failures(failures)
+                .build();
     }
 
     private static ToolResultPayload buildResult(String tool,
