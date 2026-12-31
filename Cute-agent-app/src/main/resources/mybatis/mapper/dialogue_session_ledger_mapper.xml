@@ -94,7 +94,7 @@
     <!-- 侧栏列表排序：置顶段在前（段内按置顶时刻倒序），普通段按活跃时间倒序。
          与 ConversationSessionCursor v2 的两段 keyset 条件一一对应，改一处必须改另一处。 -->
     <sql id="recentSessionOrderBy">
-        ORDER BY s.s.pinned_at IS NULL, s.pinned_at DESC, s.last_active_at DESC, s.seq_no DESC
+        ORDER BY s.pinned_at IS NULL, s.pinned_at DESC, s.last_active_at DESC, s.seq_no DESC
     </sql>
 
     <sql id="dialogueSessionHistoryViewColumns">
