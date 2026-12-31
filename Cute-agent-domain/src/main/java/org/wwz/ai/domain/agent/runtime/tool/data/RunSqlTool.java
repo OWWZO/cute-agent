@@ -21,15 +21,11 @@ import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceFileRegistration;
 import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceRuntimeOptions;
 import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceService;
 
-import java.io.BufferedWriter;
 import java.io.IOException;
+import java.io.InputStream;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.LinkOption;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
-import java.nio.file.StandardOpenOption;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
@@ -192,18 +188,12 @@ public class RunSqlTool extends AbstractWorkspacePathTool {
                 return okResult(fields);
             }
 
-            Path root = requireCwdRoot(context);
-            Path target = resolveTarget(root, params.get("outputPath"));
-            // 并发撞名时 writeCsv 会换名重试，必须用真正落盘的那个路径回报给模型。
-            target = writeCsv(target, columns, rows, root.toRealPath());
-            String relativePath = root.relativize(target).toString().replace('\\', '/');
-            try {
-                WorkspaceFileRegistration.registerLocalFile(
-                        context, WorkspaceService.normalizeCwd(context.getCwd()) + "/" + relativePath, target, "取数落盘");
-            } catch (Exception registerError) {
-                log.warn("{} run_sql artifact register failed: {}",
-                        context.getRequestId(), registerError.getMessage());
-            }
+            // CSV 生成即流式上传登记（第二批）：逐行生成直传 Python
+            // 落 Home，Java 不写临时文件、不再写后回读登记往返。
+            // 撞名不静默覆盖：stat 预检 + ifAbsent 登记裁决，撞名换
+            // -2/-3 后缀重试，必须用真正落盘的路径回报给模型。
+            String relativePath = uploadCsv(context, params.get("outputPath"),
+                    columns, rows);
 
             fields.put("csvPath", relativePath);
             fields.put("rows", previewRows(columns, rows));
@@ -348,7 +338,63 @@ public class RunSqlTool extends AbstractWorkspacePathTool {
         return actual == null ? null : row.get(actual);
     }
 
-    private Path resolveTarget(Path root, Object rawOutputPath) throws IOException {
+    /**
+     * CSV 流式上传登记：相对路径口径不变（相对会话 cwd，homePath =
+     * cwd + "/" + relativePath）。无 Home 身份/服务显式报错；
+     * 登记失败（超限等）如实抛给模型，不再吞掉登记错误假装落盘。
+     */
+    private String uploadCsv(AgentContext context, Object rawOutputPath,
+                             List<DataQueryColumn> columns,
+                             List<Map<String, Object>> rows) throws IOException {
+        if (!WorkspaceService.isValidOwnerId(context.getUserId())
+                || context.getRuntimeDependencies() == null
+                || context.getRuntimeDependencies().getHomeFileClient() == null
+                || !context.getRuntimeDependencies().getHomeFileClient().isAvailable()) {
+            throw new IllegalStateException(
+                    "Home file service unavailable; run_sql cannot persist CSV");
+        }
+        String cwd = WorkspaceService.normalizeCwd(context.getCwd());
+        String cwdRel = cwd == null
+                ? org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspacePaths.DEFAULT_CWD
+                : cwd;
+        String relative = resolveRelativePath(rawOutputPath);
+        for (int attempt = 0; attempt < 100; attempt++) {
+            String candidate = attempt == 0 ? relative : appendSuffix(relative, attempt + 1);
+            String homePath = cwdRel + "/" + candidate;
+            if (homePathExists(context, homePath)) {
+                continue;
+            }
+            String captureId = "run-sql:" + java.util.UUID.randomUUID() + ":" + homePath;
+            WorkspaceFileRegistration.LocalFileRegistrationResult registration;
+            try (InputStream csv = new CsvInputStream(columns, rows)) {
+                registration = WorkspaceFileRegistration.registerHomeStream(
+                        context, homePath, csv, captureId,
+                        org.wwz.ai.domain.agent.adapter.port.HomeFileClient
+                                .MAX_ARTIFACT_BYTES,
+                        true, context.getCurrentToolArtifactSource());
+            }
+            if (registration != null && registration.isSuccess()) {
+                return candidate;
+            }
+            if (registration != null
+                    && WorkspaceFileRegistration.REASON_EXISTS.equals(registration.getReason())) {
+                continue;
+            }
+            throw new IOException("CSV 登记失败：" + homePath + "："
+                    + (registration == null ? "登记无响应"
+                    : StringUtils.defaultIfBlank(registration.getMessage(),
+                            registration.getReason())));
+        }
+        throw new IOException("CSV 输出路径持续被并发写入占用：" + relative);
+    }
+
+    private boolean homePathExists(AgentContext context, String homePath) {
+        var stat = context.getRuntimeDependencies().getHomeFileClient()
+                .stat(context.getUserId(), homePath, "");
+        return stat != null && stat.exists();
+    }
+
+    private String resolveRelativePath(Object rawOutputPath) {
         String requested = StringUtils.trimToEmpty(ToolArgs.str(rawOutputPath));
         String fileName = "data-query-" + FILE_TIME.format(LocalDateTime.now())
                 + "-" + String.format(Locale.ROOT, "%04d",
@@ -365,88 +411,82 @@ public class RunSqlTool extends AbstractWorkspacePathTool {
         if (relative.toLowerCase(Locale.ROOT).startsWith("skills")) {
             throw new IllegalArgumentException("outputPath 必须位于会话工作区内");
         }
-        Path realRoot = root.toRealPath();
-        Path target = workspaceService.resolveWritablePath(root, relative)
-                .toAbsolutePath().normalize();
-        if (!isWithinRealRoot(realRoot, target)) {
-            throw new IllegalArgumentException("outputPath 必须位于会话工作区内");
-        }
-        // 显式指定 outputPath 时也不允许静默覆盖：模型按旧路径可能读到别人的结果。
-        return uniqueTarget(target);
+        return relative;
+    }
+
+    /** 撞名后缀：data/result.csv → data/result-2.csv（与迁移前口径一致）。 */
+    private static String appendSuffix(String relative, int index) {
+        String baseName = relative.toLowerCase(Locale.ROOT).endsWith(CSV_EXTENSION)
+                ? relative.substring(0, relative.length() - CSV_EXTENSION.length())
+                : relative;
+        return baseName + "-" + index + CSV_EXTENSION;
     }
 
     /**
-     * 目标已存在时追加 {@code -2}、{@code -3}，保证每次取数都是独立文件。
-     * <p>并发下两个线程可能同时看到「不存在」，所以真正落盘仍用不覆盖的原子移动，
-     * 撞名时由 {@link #writeCsv} 重试。</p>
+     * CSV 生成流：表头与数据行逐行渲染编码，上传时边生成边发送，
+     * 不整表拼字符串、不写临时文件。行数据本身已在查询结果中，
+     * 这里只消除 CSV 全文与文件往返两份拷贝。
      */
-    private Path uniqueTarget(Path target) {
-        if (!Files.exists(target, LinkOption.NOFOLLOW_LINKS)) {
-            return target;
-        }
-        String fileName = target.getFileName().toString();
-        String baseName = fileName.toLowerCase(Locale.ROOT).endsWith(CSV_EXTENSION)
-                ? fileName.substring(0, fileName.length() - CSV_EXTENSION.length())
-                : fileName;
-        for (int index = 2; index < 10_000; index++) {
-            Path candidate = target.resolveSibling(baseName + "-" + index + CSV_EXTENSION);
-            if (!Files.exists(candidate, LinkOption.NOFOLLOW_LINKS)) {
-                return candidate;
-            }
-        }
-        throw new IllegalStateException("无法为 CSV 找到未占用的文件名：" + fileName);
-    }
+    private final class CsvInputStream extends InputStream {
+        private final List<DataQueryColumn> columns;
+        private final java.util.Iterator<Map<String, Object>> rowIterator;
+        private byte[] chunk = new byte[0];
+        private int position;
+        private boolean headerWritten;
 
-    private Path writeCsv(Path target,
-                          List<DataQueryColumn> columns,
-                          List<Map<String, Object>> rows,
-                          Path realRoot) throws IOException {
-        Path parent = target.getParent();
-        if (parent == null) {
-            throw new IOException("CSV 输出路径无效");
+        CsvInputStream(List<DataQueryColumn> columns, List<Map<String, Object>> rows) {
+            this.columns = columns;
+            this.rowIterator = rows.iterator();
         }
-        Files.createDirectories(parent);
-        if (!parent.toRealPath().startsWith(realRoot) || Files.isSymbolicLink(target)) {
-            throw new IOException("CSV 输出路径已不在工作区内");
-        }
-        Path temporary = Files.createTempFile(parent, ".run-sql-", ".tmp");
-        try (BufferedWriter writer = Files.newBufferedWriter(
-                temporary, StandardCharsets.UTF_8, StandardOpenOption.WRITE)) {
-            writer.write(renderCsvRow(columns.stream()
-                    .map(column -> StringUtils.firstNonBlank(
-                            column.getName(), column.getGuid(), column.getCol()))
-                    .toList()));
-            for (Map<String, Object> row : rows) {
+
+        private boolean fill() {
+            if (position < chunk.length) {
+                return true;
+            }
+            String line;
+            if (!headerWritten) {
+                headerWritten = true;
+                line = renderCsvRow(columns.stream()
+                        .map(column -> StringUtils.firstNonBlank(
+                                column.getName(), column.getGuid(), column.getCol()))
+                        .toList());
+            } else if (rowIterator.hasNext()) {
+                Map<String, Object> row = rowIterator.next();
                 Map<String, String> keysByLower = row.keySet().stream()
                         .filter(StringUtils::isNotBlank)
                         .collect(Collectors.toMap(
-                                key -> key.toLowerCase(Locale.ROOT), key -> key, (left, right) -> left));
+                                key -> key.toLowerCase(Locale.ROOT), key -> key,
+                                (left, right) -> left));
                 List<String> cells = new ArrayList<>(columns.size());
                 for (DataQueryColumn column : columns) {
-                    String key = StringUtils.firstNonBlank(column.getGuid(), column.getCol(), column.getName());
+                    String key = StringUtils.firstNonBlank(
+                            column.getGuid(), column.getCol(), column.getName());
                     cells.add(formatCell(valueFor(row, keysByLower, key)));
                 }
-                writer.write(renderCsvRow(cells));
+                line = renderCsvRow(cells);
+            } else {
+                return false;
             }
-        } catch (IOException exception) {
-            Files.deleteIfExists(temporary);
-            throw exception;
+            chunk = line.getBytes(StandardCharsets.UTF_8);
+            position = 0;
+            return chunk.length > 0;
         }
-        Path candidate = uniqueTarget(target);
-        for (int attempt = 0; attempt < 100; attempt++) {
-            try {
-                // 不带 REPLACE_EXISTING：并发下由文件系统裁决，后到者换名重试。
-                Files.move(temporary, candidate, StandardCopyOption.ATOMIC_MOVE);
-                return candidate;
-            } catch (java.nio.file.FileAlreadyExistsException exception) {
-                candidate = uniqueTarget(candidate);
-            } catch (IOException exception) {
-                Files.deleteIfExists(temporary);
-                throw exception;
+
+        @Override
+        public int read() {
+            return fill() ? chunk[position++] & 0xFF : -1;
+        }
+
+        @Override
+        public int read(byte[] buffer, int offset, int length) {
+            if (!fill()) {
+                return -1;
             }
+            int count = Math.min(length, chunk.length - position);
+            System.arraycopy(chunk, position, buffer, offset, count);
+            position += count;
+            return count;
         }
-        Files.deleteIfExists(temporary);
-        throw new IOException("CSV 输出路径持续被并发写入占用：" + target);
     }
 
     private String renderCsvRow(List<String> cells) {
@@ -469,22 +509,6 @@ public class RunSqlTool extends AbstractWorkspacePathTool {
             return decimal.toPlainString();
         }
         return String.valueOf(value);
-    }
-
-    private static boolean isWithinRealRoot(Path realRoot, Path target) {
-        Path ancestor = target;
-        while (ancestor != null && !Files.exists(ancestor, LinkOption.NOFOLLOW_LINKS)) {
-            ancestor = ancestor.getParent();
-        }
-        if (ancestor == null) {
-            return false;
-        }
-        try {
-            Path realAncestor = ancestor.toRealPath();
-            return realAncestor.resolve(ancestor.relativize(target)).normalize().startsWith(realRoot);
-        } catch (IOException exception) {
-            return false;
-        }
     }
 
     private static String normalizeOutputPath(String raw) {

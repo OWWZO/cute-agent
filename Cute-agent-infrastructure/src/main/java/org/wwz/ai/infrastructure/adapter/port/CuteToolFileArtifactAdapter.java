@@ -293,6 +293,94 @@ public class CuteToolFileArtifactAdapter implements FileArtifactPort {
         }
     }
 
+    /**
+     * 真流式下载：响应体逐块交给调用方转发（Home 流式登记），
+     * 不整包进内存。限长在读取阶段执行：Content-Length 预检 +
+     * 边读边计数，超限抛 IOException 且关响应；调用方关流即关响应。
+     * callTimeout 不设总时长（大文件转发时长由登记侧预算管），
+     * 读超时仍按调用方 timeout 防僵死连接。
+     */
+    @Override
+    public InputStream openStream(String url, Long timeoutSeconds, long maxBytes)
+            throws IOException {
+        if (StringUtils.isBlank(url)) {
+            throw new IllegalArgumentException("url must not be blank");
+        }
+        if (maxBytes <= 0) {
+            throw new IllegalArgumentException("maxBytes must be greater than zero");
+        }
+        long timeout = timeoutSeconds == null || timeoutSeconds <= 0 ? 60L : timeoutSeconds;
+        OkHttpClient client = sharedClient.newBuilder()
+                .connectTimeout(timeout, TimeUnit.SECONDS)
+                .readTimeout(timeout, TimeUnit.SECONDS)
+                .writeTimeout(timeout, TimeUnit.SECONDS)
+                .callTimeout(0L, TimeUnit.SECONDS)
+                .followRedirects(true)
+                .followSslRedirects(true)
+                .build();
+        Request request = new Request.Builder().url(url).get().build();
+        Response response = client.newCall(request).execute();
+        ResponseBody body = response.body();
+        if (!response.isSuccessful()) {
+            String err;
+            try {
+                err = body == null ? "" : readTextBody(body, Math.min(maxBytes, 64L * 1024L));
+            } catch (IOException e) {
+                err = e.getMessage();
+            } finally {
+                response.close();
+            }
+            throw new IOException("HTTP download failed, code=" + response.code()
+                    + ", url=" + url + ", body=" + err);
+        }
+        if (body == null) {
+            response.close();
+            return InputStream.nullInputStream();
+        }
+        if (body.contentLength() > maxBytes) {
+            response.close();
+            throw new IOException("HTTP response body exceeds limit, limit=" + maxBytes);
+        }
+        InputStream raw = body.byteStream();
+        return new java.io.FilterInputStream(raw) {
+            private long total;
+
+            @Override
+            public int read() throws IOException {
+                int value = super.read();
+                if (value != -1 && ++total > maxBytes) {
+                    close();
+                    throw new IOException(
+                            "HTTP response body exceeds limit, limit=" + maxBytes);
+                }
+                return value;
+            }
+
+            @Override
+            public int read(byte[] buffer, int offset, int length) throws IOException {
+                int read = super.read(buffer, offset, length);
+                if (read > 0) {
+                    total += read;
+                    if (total > maxBytes) {
+                        close();
+                        throw new IOException(
+                                "HTTP response body exceeds limit, limit=" + maxBytes);
+                    }
+                }
+                return read;
+            }
+
+            @Override
+            public void close() throws IOException {
+                try {
+                    super.close();
+                } finally {
+                    response.close();
+                }
+            }
+        };
+    }
+
     private byte[] readBody(ResponseBody body, long maxBytes) throws IOException {
         long contentLength = body.contentLength();
         if (contentLength > maxBytes) {

@@ -43,6 +43,7 @@ public class RunSqlToolTest {
     private Path workspace;
     private DataAgentQueryService queryService;
     private RunSqlTool tool;
+    private HomeFileClient homeClient;
 
     @Before
     public void setUp() throws Exception {
@@ -58,12 +59,50 @@ public class RunSqlToolTest {
                 new WorkspacePathGuard(),
                 mock(SkillRegistry.class),
                 new SkillVirtualPaths(SkillRuntimeOptions.builder().enabled(false).build()));
-        // 建 cwd 目录走 Home API mkdir（迁移第一批）：替身只确认幂等建目录。
-        HomeFileClient homeClient = mock(HomeFileClient.class);
+        // Home API 替身（第二批）：stat 判重 + 流式登记落临时 Home，
+        // ifAbsent 撞名回 409，与 Python 语义一致。
+        homeClient = mock(HomeFileClient.class);
         when(homeClient.isAvailable()).thenReturn(true);
-        when(homeClient.mkdir(anyString(), anyString(), anyString()))
-                .thenAnswer(inv -> new HomeFileClient.HomeMkdir(
-                        inv.getArgument(0), inv.getArgument(1), false, 0L));
+        Path home = workspace.getParent();
+        when(homeClient.stat(anyString(), anyString(), anyString()))
+                .thenAnswer(inv -> {
+                    Path target = home.resolve((String) inv.getArgument(1));
+                    boolean exists = Files.exists(target);
+                    return new HomeFileClient.HomeStat(inv.getArgument(0),
+                            inv.getArgument(1), exists, "file", false,
+                            exists ? Files.size(target) : null, null, null, null,
+                            false, 0L);
+                });
+        when(homeClient.registerArtifactStream(anyString(), anyString(), any(),
+                anyString(), anyString(),
+                org.mockito.ArgumentMatchers.anyLong(),
+                org.mockito.ArgumentMatchers.anyBoolean()))
+                .thenAnswer(inv -> {
+                    String homePath = inv.getArgument(1);
+                    Path target = home.resolve(homePath);
+                    boolean ifAbsent = inv.getArgument(6);
+                    if (ifAbsent && Files.exists(target)) {
+                        throw new org.wwz.ai.domain.agent.adapter.port
+                                .HomeClientException(409, "HOME_ARTIFACT_EXISTS",
+                                        "artifact already exists: " + homePath);
+                    }
+                    byte[] bytes = ((java.io.InputStream) inv.getArgument(2))
+                            .readAllBytes();
+                    long maxBytes = inv.getArgument(5);
+                    if (bytes.length > maxBytes) {
+                        throw new org.wwz.ai.domain.agent.adapter.port
+                                .HomeClientException(413, "HOME_UPLOAD_TOO_LARGE",
+                                        "artifact exceeds " + maxBytes + " bytes limit");
+                    }
+                    Files.createDirectories(target.getParent());
+                    Files.write(target, bytes);
+                    String hash = java.util.HexFormat.of().formatHex(
+                            java.security.MessageDigest.getInstance("SHA-256")
+                                    .digest(bytes));
+                    return new HomeFileClient.HomeArtifact(homePath,
+                            target.getFileName().toString(), (long) bytes.length,
+                            hash, 1L, 1L, "text/csv", false);
+                });
         workspaceService.setHomeFileClient(homeClient);
         tool = new RunSqlTool(workspaceService, options);
     }
@@ -237,8 +276,49 @@ public class RunSqlToolTest {
                         .dataAgentQueryService(queryService)
                         .chatMetricRepository(metrics)
                         .fileArtifactPort(mock(FileArtifactPort.class))
+                        .homeFileClient(homeClient)
+                        .fileRecordPort(inMemoryFileRecordPort())
+                        .environment(testEnvironment())
                         .build())
                 .build();
+    }
+
+    private static org.springframework.core.env.Environment testEnvironment() {
+        org.springframework.core.env.Environment environment =
+                mock(org.springframework.core.env.Environment.class);
+        when(environment.getProperty("cute.tool.shared-secret"))
+                .thenReturn("test-shared-secret");
+        return environment;
+    }
+
+    private static org.wwz.ai.domain.agent.adapter.port.FileRecordPort
+            inMemoryFileRecordPort() {
+        java.util.Map<String, org.wwz.ai.domain.agent.adapter.port.FileRecordPort
+                .FileRecord> rows = new java.util.concurrent.ConcurrentHashMap<>();
+        return new org.wwz.ai.domain.agent.adapter.port.FileRecordPort() {
+            @Override
+            public boolean insert(FileRecord record) {
+                return rows.putIfAbsent(record.getId(), record) == null;
+            }
+
+            @Override
+            public FileRecord findById(String id) {
+                return rows.get(id);
+            }
+
+            @Override
+            public boolean transitionStatus(String id, String expectedStatus,
+                                            String status, String homePath,
+                                            Long size, String hash, String metaJson) {
+                return false;
+            }
+
+            @Override
+            public List<FileRecord> listPendingBefore(
+                    java.time.LocalDateTime before, int limit) {
+                return List.of();
+            }
+        };
     }
 
     private ChatMetric metric() {

@@ -32,8 +32,6 @@ import org.wwz.ai.domain.agent.ledger.model.tooloutput.DeepSearchStage;
 import org.wwz.ai.domain.agent.ledger.model.tooloutput.DeepSearchToolOutput;
 
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -475,8 +473,12 @@ public class DeepSearchTool implements BaseTool {
     }
 
     /**
-     * 最终报告必须落到当前会话真正的工作区并登记产物；只写文件服务的内部目录
+     * 最终报告必须落到当前会话的 Home 并登记产物；只写文件服务的内部目录
      * 会让 workspace_read 与右侧文件树看不到报告，模型误以为落盘失败后重写简版。
+     * 第二批起报告字节流式直传 Python 登记（边传哈希、原子落位、记账、
+     * 带票 previewUrl），Java 不再本地 writeString 用户 Home。
+     * 路径口径不变：报告名相对 Home 根即 homePath。重试同 captureId，
+     * Python 幂等重放不重复记账；无 Home 身份显式记日志不落盘。
      */
     private void saveFinalReportWithRetry(AgentContext ctx,
                                           ToolArtifactSource artifactSource,
@@ -486,52 +488,88 @@ public class DeepSearchTool implements BaseTool {
         if (uploaded.get() || StringUtils.isBlank(answer)) {
             return;
         }
-        Path workspaceRoot = resolveWorkspaceRoot(ctx);
-        if (workspaceRoot == null) {
-            log.error("{} deep_search final report workspace root unavailable, file={}",
+        if (StringUtils.isBlank(ctx.getUserId())) {
+            log.error("{} deep_search final report no Home identity, file={}",
                     ctx.getRequestId(), fileName);
             return;
         }
-        Path target = workspaceRoot.resolve(fileName).normalize();
-        if (!target.startsWith(workspaceRoot)) {
-            log.error("{} deep_search final report path escapes workspace, file={} root={}",
-                    ctx.getRequestId(), fileName, workspaceRoot);
-            return;
-        }
+        String captureId = (artifactSource == null
+                ? StringUtils.defaultIfBlank(ctx.getSessionId(), "deep-search")
+                : StringUtils.defaultIfBlank(artifactSource.getToolCallId(), "deep-search"))
+                + ":" + fileName;
         for (int attempt = 1; attempt <= 3 && !uploaded.get(); attempt++) {
-            try {
-                Files.createDirectories(target.getParent());
-                Files.writeString(target, answer, StandardCharsets.UTF_8);
-                WorkspaceFileRegistration.LocalFileRegistrationResult registration =
-                        WorkspaceFileRegistration.registerLocalFile(
-                                ctx,
-                                fileName,
-                                target,
-                                "DeepSearch 研究报告",
-                                artifactSource
-                        );
-                if (registration != null && registration.isSuccess()) {
-                    uploaded.set(true);
-                    log.info("{} deep_search final report saved, attempt={} path={} size={}",
-                            ctx.getRequestId(), attempt, target, answer.length());
-                    return;
-                }
-                log.warn("{} deep_search final report register failed, attempt={} reason={}",
+            WorkspaceFileRegistration.LocalFileRegistrationResult registration =
+                    WorkspaceFileRegistration.registerHomeStream(
+                            ctx, fileName, new Utf8InputStream(answer),
+                            captureId,
+                            org.wwz.ai.domain.agent.adapter.port.HomeFileClient
+                                    .MAX_ARTIFACT_BYTES,
+                            false, artifactSource);
+            if (registration != null && registration.isSuccess()) {
+                uploaded.set(true);
+                log.info("{} deep_search final report saved, attempt={} homePath={} size={}",
                         ctx.getRequestId(), attempt,
-                        registration == null ? "null" : registration.getReason());
-            } catch (Exception e) {
-                log.warn("{} deep_search final report save error, attempt={}",
-                        ctx.getRequestId(), attempt, e);
+                        registration.getRelativePath(), registration.getFileSize());
+                return;
             }
+            log.warn("{} deep_search final report register failed, attempt={} reason={} message={}",
+                    ctx.getRequestId(), attempt,
+                    registration == null ? "null" : registration.getReason(),
+                    registration == null ? null : registration.getMessage());
         }
         log.error("{} deep_search final report save exhausted, answerLength={}",
                 ctx.getRequestId(), answer.length());
     }
 
-    private Path resolveWorkspaceRoot(AgentContext ctx) {
-        // 同机本地通道：报告写进用户 Home 物理根后走 Home 登记；
-        // 无 Home 身份返回 null，调用方优雅降级不落盘。
-        return ctx == null ? null : ctx.homePhysicalRoot();
+    /**
+     * 报告正文 UTF-8 编码流：逐块编码产出字节，不整包转 byte[]。
+     * 代理对在块边界由 CharsetEncoder 保留状态，不切坏字符。
+     */
+    private static final class Utf8InputStream extends java.io.InputStream {
+        private final java.nio.CharBuffer chars;
+        private final java.nio.charset.CharsetEncoder encoder =
+                StandardCharsets.UTF_8.newEncoder();
+        private java.nio.ByteBuffer bytes = java.nio.ByteBuffer.allocate(0);
+        private boolean flushed;
+
+        Utf8InputStream(String text) {
+            this.chars = java.nio.CharBuffer.wrap(text);
+        }
+
+        private boolean fill() {
+            if (bytes.hasRemaining()) {
+                return true;
+            }
+            if (flushed) {
+                return false;
+            }
+            bytes = java.nio.ByteBuffer.allocate(64 * 1024);
+            encoder.encode(chars, bytes, false);
+            if (!chars.hasRemaining()) {
+                // flush 前必须先以 endOfInput=true 收尾编码，否则
+                // CharsetEncoder 状态机拒绝 flush（CODING -> FLUSHED）。
+                encoder.encode(chars, bytes, true);
+                encoder.flush(bytes);
+                flushed = true;
+            }
+            bytes.flip();
+            return bytes.hasRemaining();
+        }
+
+        @Override
+        public int read() {
+            return fill() ? bytes.get() & 0xFF : -1;
+        }
+
+        @Override
+        public int read(byte[] buffer, int offset, int length) {
+            if (!fill()) {
+                return -1;
+            }
+            int count = Math.min(length, bytes.remaining());
+            bytes.get(buffer, offset, count);
+            return count;
+        }
     }
 
     /**

@@ -395,9 +395,30 @@ public final class FsHomeClient implements HomeFileClient {
             Files.createDirectories(target.getParent());
             Files.write(target, content);
             long version = bump(logical(ownerId, target));
+            // Python 落位前算哈希并回传；替身同口径，hash 参数为空时自算。
+            String effectiveHash = hash != null ? hash : java.util.HexFormat.of().formatHex(
+                    java.security.MessageDigest.getInstance("SHA-256").digest(content));
             return new HomeArtifact(logical(ownerId, target),
-                    target.getFileName().toString(), (long) content.length, hash,
+                    target.getFileName().toString(), (long) content.length, effectiveHash,
                     version, homeVersion.get(), null, false);
+        } catch (Exception e) {
+            throw new RuntimeException(e);
+        }
+    }
+
+    @Override
+    public Map<String, Object> delete(String ownerId, String homePath, String sessionId) {
+        Path target = resolve(ownerId, homePath, null);
+        if (!Files.exists(target)) {
+            throw new HomeClientException(404, "HOME_NOT_FOUND",
+                    "file not found: " + homePath);
+        }
+        try {
+            // Python 删除进 .cute/trash 并记 delete 日志；替身只删文件本体。
+            Files.delete(target);
+            bump(logical(ownerId, target));
+            return Map.of("homePath", logical(ownerId, target),
+                    "homeVersion", homeVersion.get());
         } catch (Exception e) {
             throw new RuntimeException(e);
         }

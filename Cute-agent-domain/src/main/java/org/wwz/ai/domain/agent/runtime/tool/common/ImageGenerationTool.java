@@ -26,8 +26,8 @@ import org.wwz.ai.domain.agent.ledger.model.tooloutput.ImageGenerationToolOutput
 import org.wwz.ai.domain.agent.ledger.model.tooloutput.ToolFileRefMapper;
 
 import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.*;
 import java.util.Base64;
 import java.util.regex.Pattern;
@@ -130,6 +130,7 @@ public class ImageGenerationTool implements BaseTool {
             File file = File.builder()
                     .fileName(fileInfo.getFileName())
                     .relativePath(fileInfo.getRelativePath())
+                    .homePath(fileInfo.getRelativePath())
                     .fileSize(fileInfo.getFileSize() == null ? null : Math.toIntExact(fileInfo.getFileSize()))
                     .ossUrl(fileInfo.getOssUrl())
                     .domainUrl(fileInfo.getDomainUrl())
@@ -164,8 +165,8 @@ public class ImageGenerationTool implements BaseTool {
      * <ul>
      *   <li>{@code http(s)://} 与 {@code data:}：原样透传，由下游 {@code loadImageReference}
      *       的对应分支处理——网络 URL 走 HTTP GET 下载后转 data URL。</li>
-     *   <li>其余视为工作区相对路径：{@code Files.readAllBytes} 直读本地字节转 data URL，
-     *       跳过 preview URL 那趟自调用 HTTP。</li>
+     *   <li>其余视为 Home 相对路径：经 Home API 分片读转 data URL，
+     *       Java 不直读 Home 物理文件（第二批）。</li>
      * </ul>
      * 解析失败（文件不存在 / 路径越界 / 绝对路径）时保留原值，交由下游报出明确错误。
      */
@@ -189,30 +190,68 @@ public class ImageGenerationTool implements BaseTool {
         return resolved;
     }
 
+    /** 参考图分片大小：3 的倍数保证逐片 base64 拼接不产生中间填充。 */
+    private static final long REFERENCE_READ_CHUNK_BYTES = 12L * 1024 * 1024;
+
     /**
-     * 读工作区内图片文件并转 data URL。
-     * <p>只接受工作区相对路径：绝对路径、越界路径（含 {@code ../}）一律返回 null，
-     * 避免 Agent 借引用读到工作区外的任意文件。相对路径可含子目录（{@code output/cat.png}），
-     * 不做 basename 截断。</p>
+     * 经 Home API 读参考图并转 data URL。路径口径与迁移前一致：
+     * 相对 Home 根（如 {@code output/cat.png}，生成图 relativePath
+     * 可直接回喂）；绝对路径、{@code ..} 越界一律返回 null，
+     * Python 侧再做 Home 边界与符号链接校验。分片 offset 推进，
+     * 单片不超过 Home read 上限；总量超生图上限显式放弃（返回
+     * null 交下游报错），不把超大图整包塞进模型请求。
      */
     private String readWorkspaceImageAsDataUrl(AgentContext context, String relativePath) {
         try {
-            Path root = resolveWorkspaceRoot(context);
-            if (root == null || StringUtils.isBlank(relativePath)) {
+            if (context == null || context.getRuntimeDependencies() == null
+                    || context.getRuntimeDependencies().getHomeFileClient() == null
+                    || !context.getRuntimeDependencies().getHomeFileClient().isAvailable()
+                    || StringUtils.isBlank(context.getUserId())
+                    || StringUtils.isBlank(relativePath)) {
                 return null;
             }
-            Path candidate = Path.of(relativePath.trim());
-            if (candidate.isAbsolute()) {
+            String logical = relativePath.trim().replace('\\', '/');
+            while (logical.startsWith("./")) {
+                logical = logical.substring(2);
+            }
+            if (logical.startsWith("/") || logical.matches("^[A-Za-z]:.*")
+                    || Arrays.asList(logical.split("/")).contains("..")) {
                 return null;
             }
-            Path file = root.resolve(candidate).normalize();
-            if (!file.startsWith(root) || !Files.isRegularFile(file)) {
+            var client = context.getRuntimeDependencies().getHomeFileClient();
+            StringBuilder base64 = new StringBuilder();
+            long offset = 0;
+            while (true) {
+                var read = client.read(context.getUserId(), logical, "",
+                        org.wwz.ai.domain.agent.adapter.port.HomeFileClient.ReadOptions
+                                .bytes(offset, REFERENCE_READ_CHUNK_BYTES));
+                if (read == null || !read.exists()) {
+                    return null;
+                }
+                if (read.size() != null && read.size() > MAX_IMAGE_BYTES) {
+                    log.warn("reference image too large sessionId={} path={} size={}",
+                            context.getSessionId(), relativePath, read.size());
+                    return null;
+                }
+                if (StringUtils.isNotBlank(read.contentBase64())) {
+                    base64.append(read.contentBase64());
+                } else if (read.content() != null) {
+                    base64.append(Base64.getEncoder().encodeToString(
+                            read.content().getBytes(StandardCharsets.UTF_8)));
+                }
+                long bytesRead = read.bytesRead() == null ? 0L : read.bytesRead();
+                offset += bytesRead;
+                if (!read.truncated() || bytesRead == 0) {
+                    break;
+                }
+                if (offset > MAX_IMAGE_BYTES) {
+                    return null;
+                }
+            }
+            if (base64.isEmpty()) {
                 return null;
             }
-            byte[] bytes = Files.readAllBytes(file);
-            String mime = Files.probeContentType(file);
-            return "data:" + (StringUtils.isBlank(mime) ? "image/png" : mime) + ";base64,"
-                    + Base64.getEncoder().encodeToString(bytes);
+            return "data:" + mimeTypeOf(logical) + ";base64," + base64;
         } catch (Exception e) {
             log.warn("read workspace image failed sessionId={} path={}",
                     context == null ? "unknown" : context.getSessionId(), relativePath, e);
@@ -220,13 +259,25 @@ public class ImageGenerationTool implements BaseTool {
         }
     }
 
-    /** 解析并规范化工作区根；未配置或目录不存在时返回 null。 */
-    private Path resolveWorkspaceRoot(AgentContext context) {
-        if (context == null || context.homePhysicalRoot() == null) {
-            return null;
+    /** 参考图 mime 按扩展名判定，未知回退 image/png（与迁移前 probe 失败口径一致）。 */
+    private static String mimeTypeOf(String path) {
+        String lower = path.toLowerCase(Locale.ROOT);
+        if (lower.endsWith(".jpg") || lower.endsWith(".jpeg")) {
+            return "image/jpeg";
         }
-        Path root = context.homePhysicalRoot();
-        return Files.isDirectory(root) ? root : null;
+        if (lower.endsWith(".gif")) {
+            return "image/gif";
+        }
+        if (lower.endsWith(".webp")) {
+            return "image/webp";
+        }
+        if (lower.endsWith(".bmp")) {
+            return "image/bmp";
+        }
+        if (lower.endsWith(".svg")) {
+            return "image/svg+xml";
+        }
+        return "image/png";
     }
 
     private boolean looksLikeDirectUrl(String value) {
@@ -279,6 +330,13 @@ public class ImageGenerationTool implements BaseTool {
         return slash >= 0 ? requestedOutputPath.substring(slash + 1) : requestedOutputPath;
     }
 
+    /**
+     * 生成图字节流式写 Home（第二批）：下载流直传 Python 登记落位
+     * （边传哈希、原子落位、记账），Java 不写临时文件、不整图进内存。
+     * 路径口径不变：fileName 相对 Home 根，relativePath 即 homePath；
+     * 登记返回带票 previewUrl 覆盖展示 URL，历史按 relativePath 重签。
+     * 无 Home 身份/服务、超上限、空内容一律显式报错，不降级本地写。
+     */
     private void writeGeneratedImageToWorkspace(ImageGenerationExecutionResult result,
                                                 String requestedOutputPath,
                                                 AgentContext context) {
@@ -286,19 +344,14 @@ public class ImageGenerationTool implements BaseTool {
         if (generatedFile == null) {
             throw new IllegalStateException("图片生成未返回文件，无法写入工作区路径：" + requestedOutputPath);
         }
-        Path workspaceRoot = resolveWritableWorkspaceRoot(context);
-        if (workspaceRoot == null) {
-            throw new IllegalStateException("当前会话未配置工作区，无法写入 fileName：" + requestedOutputPath);
+        if (context == null || StringUtils.isBlank(context.getUserId())) {
+            throw new IllegalStateException("当前会话无 Home 身份，无法写入工作区 fileName：" + requestedOutputPath);
         }
         String resultFileName = requireResultFileName(generatedFile);
         int slash = requestedOutputPath.lastIndexOf('/');
         String relativePath = slash >= 0
                 ? requestedOutputPath.substring(0, slash + 1) + resultFileName
                 : resultFileName;
-        Path target = workspaceRoot.resolve(relativePath).normalize();
-        if (!target.startsWith(workspaceRoot) || target.equals(workspaceRoot)) {
-            throw new IllegalArgumentException("fileName 解析后超出工作区：" + requestedOutputPath);
-        }
         String downloadUrl = StringUtil.firstNonBlank(
                 generatedFile.getDownloadUrl(),
                 generatedFile.getOssUrl(),
@@ -307,28 +360,40 @@ public class ImageGenerationTool implements BaseTool {
         if (StringUtils.isBlank(downloadUrl)) {
             throw new IllegalStateException("图片生成结果缺少可下载地址，无法写入工作区：" + relativePath);
         }
-        byte[] bytes;
-        try {
-            bytes = context.requireRuntimeDependencies().requireFileArtifactPort()
-                    .readBytes(downloadUrl, WORKSPACE_WRITE_TIMEOUT_SECONDS, MAX_IMAGE_BYTES);
+        ToolArtifactSource source = context.getCurrentToolArtifactSource();
+        String captureId = (source == null
+                ? StringUtils.defaultIfBlank(context.getSessionId(), "image")
+                : StringUtils.defaultIfBlank(source.getToolCallId(), "image"))
+                + ":" + relativePath;
+        org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceFileRegistration
+                .LocalFileRegistrationResult registration;
+        try (InputStream content = context.requireRuntimeDependencies()
+                .requireFileArtifactPort()
+                .openStream(downloadUrl, WORKSPACE_WRITE_TIMEOUT_SECONDS, MAX_IMAGE_BYTES)) {
+            registration = org.wwz.ai.domain.agent.runtime.tool.workspace
+                    .WorkspaceFileRegistration.registerHomeStream(
+                            context, relativePath, content, captureId,
+                            MAX_IMAGE_BYTES, false, null);
         } catch (IOException e) {
-            throw new IllegalStateException("下载生成图片失败，无法写入工作区：" + relativePath, e);
+            throw new IllegalStateException("下载生成图片失败，无法写入工作区："
+                    + relativePath + "：" + e.getMessage(), e);
         }
-        if (bytes == null || bytes.length == 0) {
-            throw new IllegalStateException("生成图片内容为空，无法写入工作区：" + relativePath);
-        }
-        try {
-            Path parent = target.getParent();
-            if (parent != null) {
-                Files.createDirectories(parent);
-            }
-            Files.write(target, bytes);
-        } catch (IOException e) {
-            throw new IllegalStateException("写入工作区图片失败：" + relativePath, e);
+        if (registration == null || !registration.isSuccess()) {
+            throw new IllegalStateException("写入工作区图片失败：" + relativePath + "："
+                    + (registration == null ? "登记无响应"
+                    : StringUtils.defaultIfBlank(registration.getMessage(),
+                            registration.getReason())));
         }
         generatedFile.setFileName(resultFileName);
-        generatedFile.setRelativePath(relativePath);
-        generatedFile.setFileSize((long) bytes.length);
+        generatedFile.setRelativePath(registration.getRelativePath());
+        generatedFile.setFileSize(registration.getFileSize());
+        String previewUrl = registration.getResponse() == null
+                ? null : registration.getResponse().getOssUrl();
+        if (StringUtils.isNotBlank(previewUrl)) {
+            generatedFile.setPreviewUrl(previewUrl);
+            generatedFile.setDomainUrl(previewUrl);
+            generatedFile.setOssUrl(previewUrl);
+        }
     }
 
     private WorkspaceImageFile firstGeneratedFile(ImageGenerationExecutionResult result) {
@@ -353,19 +418,6 @@ public class ImageGenerationTool implements BaseTool {
             throw new IllegalStateException("图片生成结果缺少文件名，无法写入工作区");
         }
         return value;
-    }
-
-    private Path resolveWritableWorkspaceRoot(AgentContext context) {
-        if (context == null || context.homePhysicalRoot() == null) {
-            return null;
-        }
-        try {
-            Path root = context.homePhysicalRoot();
-            Files.createDirectories(root);
-            return root;
-        } catch (Exception e) {
-            throw new IllegalStateException("无法准备当前会话工作区：" + context.homePhysicalRoot(), e);
-        }
     }
 
     private String resolveOutputDescription(Object rawValue, String prompt) {

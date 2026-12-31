@@ -263,6 +263,37 @@ public class CuteToolHomeFileClientTest {
     }
 
     @Test
+    public void registerArtifactInputStreamSendsChunkedWithIfAbsent() {
+        byte[] payload = "streamed-csv-content".getBytes(StandardCharsets.UTF_8);
+        HomeFileClient.HomeArtifact artifact = client.registerArtifactStream(
+                "user-1", "workspace/data/result.csv",
+                new java.io.ByteArrayInputStream(payload),
+                "capture-stream", "session-1", 1024L, true);
+        Assert.assertEquals("/v1/home/transfer/artifact", lastPath.get());
+        Assert.assertTrue(lastQuery.get().contains("homePath=workspace%2Fdata%2Fresult.csv"));
+        Assert.assertTrue(lastQuery.get().contains("maxBytes=1024"));
+        Assert.assertTrue(lastQuery.get().contains("ifAbsent=true"));
+        Assert.assertEquals(payload.length, lastBodyBytes.get());
+        Assert.assertEquals("streamed-csv-content", lastBody.get());
+        Assert.assertEquals(Long.valueOf(payload.length), artifact.size());
+    }
+
+    @Test
+    public void registerArtifactInputStreamOversizeFailsExplicitly() {
+        try {
+            client.registerArtifactStream(
+                    "user-1", "workspace/data/big.csv",
+                    new java.io.ByteArrayInputStream(new byte[2048]),
+                    "capture-big", null, 1024L, false);
+            Assert.fail("expected 413");
+        } catch (HomeClientException e) {
+            Assert.assertEquals(413, e.getStatus());
+            Assert.assertEquals("HOME_UPLOAD_TOO_LARGE", e.getErrorCode());
+            Assert.assertTrue(e.getMessage().contains("exceeds 1024 bytes limit"));
+        }
+    }
+
+    @Test
     public void invalidOwnerRejectedBeforeRequest() {
         try {
             client.stat("user@example.com", "note.txt", "workspace");

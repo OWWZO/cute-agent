@@ -9,8 +9,8 @@ import org.wwz.ai.domain.agent.runtime.artifact.WorkspaceRelativePath;
 import org.wwz.ai.domain.agent.runtime.command.AgentExecutionFile;
 import org.wwz.ai.domain.agent.runtime.agent.AgentContext;
 
-import java.nio.file.Files;
-import java.nio.file.Path;
+import java.io.InputStream;
+import java.io.PushbackInputStream;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -19,10 +19,13 @@ import java.util.Objects;
 import java.util.Set;
 
 /**
- * 将会话上传附件物化到 workspace 本地目录，使 agent 能通过 workspace_* 工具读取。
+ * 将会话上传附件物化到 Home 的 workspace 目录，使 agent 能通过 workspace_* 工具读取。
  * 失败只记日志，不阻断主链路。
  * <p>
- * 必须按二进制下载写入：xlsx/pdf/图片等不能用 UTF-8 文本读写，否则 ZIP 包会损坏。
+ * 第二批起附件下载流直传 Python 落 Home（cwd + 原相对路径，
+ * 如 workspace/uploads/...），Java 不写临时文件、不整包进内存、
+ * 不直写 Home 物理目录。必须按二进制流转发：xlsx/pdf/图片等
+ * 不能用 UTF-8 文本读写，否则 ZIP 包会损坏。
  */
 @Slf4j
 @Component
@@ -50,22 +53,13 @@ public class WorkspaceSessionFileMaterializer {
         if (!workspaceService.isEnabled()) {
             return workspaceUnavailable(files, "workspace_disabled");
         }
-        Path workspaceRoot;
-        try {
-            String cwd = WorkspaceService.normalizeCwd(agentContext.getCwd());
-            workspaceRoot = workspaceService.resolveSessionHomeRoot(
-                            agentContext.getSessionId(), agentContext.getUserId())
-                    .resolve(cwd == null ? WorkspacePaths.DEFAULT_CWD : cwd)
-                    .toAbsolutePath().normalize();
-        } catch (WorkspaceAccessException e) {
-            return workspaceUnavailable(files, "workspace_root_missing");
+        var homeFileClient = workspaceService.getHomeFileClient();
+        if (!WorkspaceService.isValidOwnerId(agentContext.getUserId())
+                || homeFileClient == null || !homeFileClient.isAvailable()) {
+            return workspaceUnavailable(files, "home_unavailable");
         }
-        try {
-            Files.createDirectories(workspaceRoot);
-        } catch (Exception e) {
-            log.warn("{} create workspace root failed: {}", agentContext.getRequestId(), workspaceRoot, e);
-            return workspaceUnavailable(files, "workspace_root_create_failed");
-        }
+        String cwd = WorkspaceService.normalizeCwd(agentContext.getCwd());
+        String cwdRel = cwd == null ? WorkspacePaths.DEFAULT_CWD : cwd;
 
         Set<String> usedPaths = new HashSet<>();
         for (AgentExecutionFile sessionFile : files) {
@@ -100,65 +94,67 @@ public class WorkspaceSessionFileMaterializer {
                         declaredSize, MaterializedSessionFile.Status.OVERSIZED, "file_too_large"));
                 continue;
             }
-            byte[] bytes;
+            String homePath = cwdRel + "/" + relativePath;
+            long materializedSize;
+            InputStream download;
             try {
-                // 始终二进制下载，避免 xlsx/pdf/png 被当文本 UTF-8 转码损坏
-                // relativePath 是逻辑身份；目录层级必须保留，否则 HTML/CSS 相对引用会失效。
-                bytes = fileArtifactPort.readBytes(sourceUrl, READ_TIMEOUT_SECONDS, MAX_FILE_BYTES);
+                // 始终二进制下载流，避免 xlsx/pdf/png 被当文本 UTF-8 转码损坏；
+                // relativePath 是逻辑身份，目录层级必须保留，否则 HTML/CSS 相对引用会失效。
+                download = fileArtifactPort.openStream(
+                        sourceUrl, READ_TIMEOUT_SECONDS, MAX_FILE_BYTES);
             } catch (Exception e) {
-                log.warn("{} materialize session file failed, relativePath={}",
-                        agentContext.getRequestId(), relativePath, e);
+                boolean oversized = e.getMessage() != null
+                        && e.getMessage().contains("exceeds limit");
+                log.warn("{} materialize session file {} failed, relativePath={}",
+                        agentContext.getRequestId(),
+                        oversized ? "oversized" : "download", relativePath, e);
                 reports.add(report(sessionFile, displayName, null, resolveMimeType(sessionFile),
-                        declaredSize, MaterializedSessionFile.Status.DOWNLOAD_FAILED, "download_failed"));
+                        declaredSize,
+                        oversized ? MaterializedSessionFile.Status.OVERSIZED
+                                : MaterializedSessionFile.Status.DOWNLOAD_FAILED,
+                        oversized ? "file_too_large" : "download_failed"));
                 continue;
             }
-            if (bytes == null || bytes.length == 0) {
-                log.warn("{} materialize empty content, relativePath={}",
-                        agentContext.getRequestId(), relativePath);
-                reports.add(report(sessionFile, displayName, null, resolveMimeType(sessionFile),
-                        declaredSize, MaterializedSessionFile.Status.EMPTY_CONTENT, "empty_content"));
-                continue;
-            }
-            if (bytes.length > MAX_FILE_BYTES) {
-                log.warn("{} materialize skip oversized file, relativePath={}, size={}",
-                        agentContext.getRequestId(), relativePath, bytes.length);
-                reports.add(report(sessionFile, displayName, null, resolveMimeType(sessionFile),
-                        (long) bytes.length, MaterializedSessionFile.Status.OVERSIZED, "file_too_large"));
-                continue;
-            }
-
-            Path target = workspaceRoot.resolve(relativePath).normalize();
-            if (!target.startsWith(workspaceRoot)) {
-                log.warn("{} reject materialize path outside workspace, relativePath={}",
-                        agentContext.getRequestId(), relativePath);
-                reports.add(failed(sessionFile, MaterializedSessionFile.Status.INVALID_PATH,
-                        "path_outside_workspace"));
-                continue;
-            }
-            try {
-                Path parent = target.getParent();
-                if (parent != null) {
-                    Files.createDirectories(parent);
+            try (PushbackInputStream content = new PushbackInputStream(download, 1)) {
+                int first = content.read();
+                if (first == -1) {
+                    log.warn("{} materialize empty content, relativePath={}",
+                            agentContext.getRequestId(), relativePath);
+                    reports.add(report(sessionFile, displayName, null, resolveMimeType(sessionFile),
+                            declaredSize, MaterializedSessionFile.Status.EMPTY_CONTENT,
+                            "empty_content"));
+                    continue;
                 }
-                Files.write(target, bytes);
+                content.unread(first);
+                // captureId 每次唯一：同路径重物化必须覆盖新内容，
+                // 不能被 Python 幂等重放吞掉。附件已有上传侧 file_record，
+                // 这里只落 Home 记账，不再重复登记产物记录。
+                var artifact = homeFileClient.registerArtifactStream(
+                        agentContext.getUserId(), homePath, content,
+                        "materialize:" + java.util.UUID.randomUUID() + ":" + homePath,
+                        agentContext.getSessionId(), MAX_FILE_BYTES, false);
+                materializedSize = artifact.size() == null ? 0L : artifact.size();
             } catch (Exception writeFailure) {
-                try {
-                    Files.deleteIfExists(target);
-                } catch (Exception ignored) {
-                    // 清理失败不能覆盖真正的写入失败原因。
-                }
+                boolean oversized = writeFailure instanceof
+                        org.wwz.ai.domain.agent.adapter.port.HomeClientException home
+                        && "HOME_UPLOAD_TOO_LARGE".equals(home.getErrorCode())
+                        || writeFailure.getMessage() != null
+                        && writeFailure.getMessage().contains("exceeds limit");
                 log.warn("{} write session file failed, relativePath={}",
                         agentContext.getRequestId(), relativePath, writeFailure);
                 reports.add(report(sessionFile, displayName, null, resolveMimeType(sessionFile),
-                        (long) bytes.length, MaterializedSessionFile.Status.WRITE_FAILED, "write_failed"));
+                        declaredSize,
+                        oversized ? MaterializedSessionFile.Status.OVERSIZED
+                                : MaterializedSessionFile.Status.WRITE_FAILED,
+                        oversized ? "file_too_large" : "write_failed"));
                 continue;
             }
 
             usedPaths.add(relativePath.toLowerCase(Locale.ROOT));
             reports.add(report(sessionFile, displayName, relativePath, resolveMimeType(sessionFile),
-                    (long) bytes.length, MaterializedSessionFile.Status.READY, null));
-            log.info("{} materialize session file ok, relativePath={}, bytes={}, magic={}",
-                    agentContext.getRequestId(), relativePath, bytes.length, magicHint(bytes));
+                    materializedSize, MaterializedSessionFile.Status.READY, null));
+            log.info("{} materialize session file ok, relativePath={}, homePath={}, bytes={}",
+                    agentContext.getRequestId(), relativePath, homePath, materializedSize);
         }
 
         return reports;
@@ -302,18 +298,6 @@ public class WorkspaceSessionFileMaterializer {
             }
         }
         return null;
-    }
-
-    private static String magicHint(byte[] bytes) {
-        if (bytes == null || bytes.length == 0) {
-            return "empty";
-        }
-        int n = Math.min(4, bytes.length);
-        StringBuilder sb = new StringBuilder(n * 2);
-        for (int i = 0; i < n; i++) {
-            sb.append(String.format("%02x", bytes[i]));
-        }
-        return sb.toString();
     }
 
     private record PathResolution(String relativePath,

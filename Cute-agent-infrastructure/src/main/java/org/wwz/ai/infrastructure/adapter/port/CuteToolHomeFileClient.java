@@ -377,6 +377,58 @@ public class CuteToolHomeFileClient implements HomeFileClient {
         return parseArtifact(data);
     }
 
+    /**
+     * 流式登记（第二批）：InputStream 逐块直传，不写临时文件、不整包进内存。
+     * body one-shot（理由同 spool 版）；长度未知走 chunked，Java 侧边传边计数，
+     * 超 maxBytes 立即断流报错，Python 侧同上限 413 并删 staging 残片双保险。
+     * 哈希由 Python 落位前计算并回传，Java 不预读内容算哈希。
+     */
+    @Override
+    public HomeArtifact registerArtifactStream(String ownerId, String homePath,
+                                               java.io.InputStream content,
+                                               String captureId, String sessionId,
+                                               long maxBytes, boolean ifAbsent) {
+        if (content == null) {
+            throw new HomeClientException(400, "HOME_PATH_INVALID",
+                    "artifact content must not be null: " + homePath);
+        }
+        if (maxBytes <= 0 || maxBytes > MAX_ARTIFACT_BYTES) {
+            throw new HomeClientException(413, "HOME_UPLOAD_TOO_LARGE",
+                    "maxBytes " + maxBytes + " exceeds max " + MAX_ARTIFACT_BYTES);
+        }
+        RequestBody body = new RequestBody() {
+            @Override
+            public MediaType contentType() {
+                return MediaType.parse("application/octet-stream");
+            }
+
+            @Override
+            public boolean isOneShot() {
+                return true;
+            }
+
+            @Override
+            public void writeTo(BufferedSink sink) throws IOException {
+                byte[] buffer = new byte[64 * 1024];
+                long total = 0;
+                int read;
+                while ((read = content.read(buffer)) != -1) {
+                    total += read;
+                    if (total > maxBytes) {
+                        throw new ArtifactTooLargeException("artifact exceeds " + maxBytes
+                                + " bytes limit: " + homePath);
+                    }
+                    sink.write(buffer, 0, read);
+                }
+            }
+        };
+        JSONObject data = postRawBody(
+                artifactRoute(ownerId, homePath, captureId, sessionId, null, maxBytes)
+                        + (ifAbsent ? "&ifAbsent=true" : ""),
+                body, true);
+        return parseArtifact(data);
+    }
+
     private static String artifactRoute(String ownerId, String homePath, String captureId,
                                         String sessionId, String hash, Long maxBytes) {
         return "/v1/home/transfer/artifact?ownerId=" + enc(ownerId)
@@ -549,9 +601,20 @@ public class CuteToolHomeFileClient implements HomeFileClient {
                         "home response missing data: " + route);
             }
             return data;
+        } catch (ArtifactTooLargeException e) {
+            // 本地限长断流：显式 413，不伪装成服务不可用；Python 侧
+            // staging 残片随连接断开清理，不留半成品文件。
+            throw new HomeClientException(413, "HOME_UPLOAD_TOO_LARGE", e.getMessage(), e);
         } catch (IOException e) {
             throw new HomeClientException(0, "HOME_UNAVAILABLE",
                     "home service unavailable: " + e.getMessage(), e);
+        }
+    }
+
+    /** 流式登记本地限长标记：与网络 IOException 区分，映射 413。 */
+    private static final class ArtifactTooLargeException extends IOException {
+        ArtifactTooLargeException(String message) {
+            super(message);
         }
     }
 

@@ -117,7 +117,7 @@ public abstract class AbstractWorkspacePathTool implements BaseTool {
         String cwdRel = cwd == null ? WorkspacePaths.DEFAULT_CWD : cwd;
         // 建 cwd 目录走 Python Home API mkdir（幂等），Java 不再
         // 本地 createDirectories 用户 Home（迁移第一批）；物理
-        // 路径返回值只供尚未迁移的同机消费方（RunSql，第二批）。
+        // 路径返回值只供尚未迁移的同机消费方（CLI 等第三批）。
         if (homeFileClient == null || !homeFileClient.isAvailable()) {
             throw new WorkspaceAccessException(
                     "Home file service unavailable; cannot ensure cwd directory "

@@ -361,8 +361,14 @@ class HomeTransferService:
     def _place_and_record(
         self, owner_id: str, logical: str, target: Path, staged: Path,
         *, session_id: Optional[str], expected_hash: Optional[str] = None,
+        if_absent: bool = False,
     ) -> dict[str, Any]:
-        """原子落位 + 恰好一条 upsert 日志；同哈希重放不重复记账。"""
+        """原子落位 + 恰好一条 upsert 日志；同哈希重放不重复记账。
+
+        if_absent（第二批 RunSql 等不覆盖语义）：目标已存在且内容
+        不同回 409 HOME_ARTIFACT_EXISTS 不静默覆盖，同哈希重放仍成功；
+        调用方换名重试。检查与落位同临界区语义靠单 worker 串行请求，
+        并发双写仍由 os.replace 原子裁决不产生半成品。"""
         file_hash = _sha256_file(staged)
         if expected_hash and expected_hash.lower() != file_hash:
             staged.unlink(missing_ok=True)
@@ -375,6 +381,11 @@ class HomeTransferService:
         ):
             staged.unlink(missing_ok=True)
             return self._result(owner_id, logical, target, file_hash, existing, replay=True)
+        if if_absent and target.exists():
+            staged.unlink(missing_ok=True)
+            raise HomeSemanticError(
+                "HOME_ARTIFACT_EXISTS",
+                f"artifact already exists: {logical}", status_code=409)
         target.parent.mkdir(parents=True, exist_ok=True)
         os.replace(staged, target)
         stat = target.stat()
@@ -649,19 +660,22 @@ class HomeTransferService:
     def register_artifact(self, owner_id: str, home_path: str, chunks: Iterable[bytes],
                           *, capture_id: str, session_id: Optional[str] = None,
                           expected_hash: Optional[str] = None,
-                          max_bytes: int = MAX_UPLOAD_BYTES) -> dict[str, Any]:
+                          max_bytes: int = MAX_UPLOAD_BYTES,
+                          if_absent: bool = False) -> dict[str, Any]:
         owner_id = validate_owner_id(owner_id)
         staged, _ = self._stage_stream(
             owner_id, capture_id, chunks,
             max_bytes=max(0, min(int(max_bytes), MAX_UPLOAD_BYTES)))
         return self.register_artifact_staged(
             owner_id, home_path, staged, capture_id=capture_id,
-            session_id=session_id, expected_hash=expected_hash)
+            session_id=session_id, expected_hash=expected_hash,
+            if_absent=if_absent)
 
     def register_artifact_staged(self, owner_id: str, home_path: str,
                                  staged: Path, *, capture_id: str,
                                  session_id: Optional[str] = None,
-                                 expected_hash: Optional[str] = None) -> dict[str, Any]:
+                                 expected_hash: Optional[str] = None,
+                                 if_absent: bool = False) -> dict[str, Any]:
         owner_id = validate_owner_id(owner_id)
         logical, target = self._resolve_write(owner_id, home_path)
         idem_key = f"artifact:{capture_id}:{expected_hash or ''}:{logical}"
@@ -675,6 +689,7 @@ class HomeTransferService:
             result = self._place_and_record(
                 owner_id, logical, target, staged,
                 session_id=session_id, expected_hash=expected_hash,
+                if_absent=if_absent,
             )
             self.store.record_idempotency(
                 owner_id, idem_key, op="artifact", path=logical, result=result)

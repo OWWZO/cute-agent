@@ -54,8 +54,8 @@ public class WorkspaceSessionFileMaterializerTest {
     @Test
     public void shouldMaterializeSessionFilesIntoWorkspace() throws Exception {
         byte[] textBytes = "# notes\nhello workspace".getBytes(StandardCharsets.UTF_8);
-        Mockito.when(fileArtifactPort.readBytes("https://file.example.com/notes.md", 60L, 32L * 1024 * 1024))
-                .thenReturn(textBytes);
+        Mockito.when(fileArtifactPort.openStream("https://file.example.com/notes.md", 60L, 32L * 1024 * 1024))
+                .thenAnswer(inv -> new java.io.ByteArrayInputStream(textBytes));
 
         List<MaterializedSessionFile> reports = materializer.materialize(agentContext, List.of(
                 AgentExecutionFile.builder()
@@ -82,8 +82,8 @@ public class WorkspaceSessionFileMaterializerTest {
     public void shouldMaterializeBinaryXlsxWithoutUtf8Corruption() throws Exception {
         // minimal ZIP local file header magic used by real .xlsx
         byte[] xlsxMagic = new byte[]{0x50, 0x4B, 0x03, 0x04, 0x14, 0x00, 0x06, 0x00};
-        Mockito.when(fileArtifactPort.readBytes("https://file.example.com/data.xlsx", 60L, 32L * 1024 * 1024))
-                .thenReturn(xlsxMagic);
+        Mockito.when(fileArtifactPort.openStream("https://file.example.com/data.xlsx", 60L, 32L * 1024 * 1024))
+                .thenAnswer(inv -> new java.io.ByteArrayInputStream(xlsxMagic));
 
         List<MaterializedSessionFile> reports = materializer.materialize(agentContext, List.of(
                 AgentExecutionFile.builder()
@@ -115,9 +115,9 @@ public class WorkspaceSessionFileMaterializerTest {
     @Test
     public void shouldPreserveNestedRelativePathAcrossMaterialization() throws Exception {
         byte[] pngBytes = new byte[]{(byte) 0x89, 0x50, 0x4E, 0x47};
-        Mockito.when(fileArtifactPort.readBytes(
+        Mockito.when(fileArtifactPort.openStream(
                         "https://file.example.com/desktop.png", 60L, 32L * 1024 * 1024))
-                .thenReturn(pngBytes);
+                .thenAnswer(inv -> new java.io.ByteArrayInputStream(pngBytes));
 
         List<MaterializedSessionFile> reports = materializer.materialize(agentContext, List.of(
                 AgentExecutionFile.builder()
@@ -136,12 +136,12 @@ public class WorkspaceSessionFileMaterializerTest {
 
     @Test
     public void shouldKeepSameNamedFilesInDifferentDirectories() throws Exception {
-        Mockito.when(fileArtifactPort.readBytes(
+        Mockito.when(fileArtifactPort.openStream(
                         "https://file.example.com/root-index", 60L, 32L * 1024 * 1024))
-                .thenReturn("<html>root</html>".getBytes(StandardCharsets.UTF_8));
-        Mockito.when(fileArtifactPort.readBytes(
+                .thenAnswer(inv -> new java.io.ByteArrayInputStream("<html>root</html>".getBytes(StandardCharsets.UTF_8)));
+        Mockito.when(fileArtifactPort.openStream(
                         "https://file.example.com/cover-index", 60L, 32L * 1024 * 1024))
-                .thenReturn("<html>cover</html>".getBytes(StandardCharsets.UTF_8));
+                .thenAnswer(inv -> new java.io.ByteArrayInputStream("<html>cover</html>".getBytes(StandardCharsets.UTF_8)));
 
         List<MaterializedSessionFile> reports = materializer.materialize(agentContext, List.of(
                 AgentExecutionFile.builder()
@@ -169,9 +169,9 @@ public class WorkspaceSessionFileMaterializerTest {
 
     @Test
     public void shouldRejectTraversalFromRelativePathEvenWhenDisplayNameIsSafe() throws Exception {
-        Mockito.when(fileArtifactPort.readBytes(
+        Mockito.when(fileArtifactPort.openStream(
                         "https://file.example.com/secret", 60L, 32L * 1024 * 1024))
-                .thenReturn("secret".getBytes(StandardCharsets.UTF_8));
+                .thenAnswer(inv -> new java.io.ByteArrayInputStream("secret".getBytes(StandardCharsets.UTF_8)));
 
         List<MaterializedSessionFile> reports = materializer.materialize(agentContext, List.of(
                 AgentExecutionFile.builder()
@@ -214,7 +214,7 @@ public class WorkspaceSessionFileMaterializerTest {
 
     @Test
     public void shouldReportDownloadFailure() throws Exception {
-        Mockito.when(fileArtifactPort.readBytes(
+        Mockito.when(fileArtifactPort.openStream(
                         "https://file.example.com/broken.pdf", 60L, 32L * 1024 * 1024))
                 .thenThrow(new IOException("network down"));
 
@@ -250,9 +250,9 @@ public class WorkspaceSessionFileMaterializerTest {
 
     @Test
     public void shouldReportEmptyContent() throws Exception {
-        Mockito.when(fileArtifactPort.readBytes(
+        Mockito.when(fileArtifactPort.openStream(
                         "https://file.example.com/empty.txt", 60L, 32L * 1024 * 1024))
-                .thenReturn(new byte[0]);
+                .thenAnswer(inv -> new java.io.ByteArrayInputStream(new byte[0]));
 
         List<MaterializedSessionFile> reports = materializer.materialize(agentContext, List.of(
                 AgentExecutionFile.builder()
@@ -268,12 +268,12 @@ public class WorkspaceSessionFileMaterializerTest {
 
     @Test
     public void shouldAddStableSuffixForDuplicateRelativePathWithinBatch() throws Exception {
-        Mockito.when(fileArtifactPort.readBytes(
+        Mockito.when(fileArtifactPort.openStream(
                         "https://file.example.com/first.txt", 60L, 32L * 1024 * 1024))
-                .thenReturn("first".getBytes(StandardCharsets.UTF_8));
-        Mockito.when(fileArtifactPort.readBytes(
+                .thenAnswer(inv -> new java.io.ByteArrayInputStream("first".getBytes(StandardCharsets.UTF_8)));
+        Mockito.when(fileArtifactPort.openStream(
                         "https://file.example.com/second.txt", 60L, 32L * 1024 * 1024))
-                .thenReturn("second".getBytes(StandardCharsets.UTF_8));
+                .thenAnswer(inv -> new java.io.ByteArrayInputStream("second".getBytes(StandardCharsets.UTF_8)));
 
         List<MaterializedSessionFile> reports = materializer.materialize(agentContext, List.of(
                 AgentExecutionFile.builder()
@@ -304,9 +304,9 @@ public class WorkspaceSessionFileMaterializerTest {
     @Test
     public void shouldReportWriteFailure() throws Exception {
         Files.createDirectories(workspaceRoot.resolve("blocked.txt"));
-        Mockito.when(fileArtifactPort.readBytes(
+        Mockito.when(fileArtifactPort.openStream(
                         "https://file.example.com/blocked.txt", 60L, 32L * 1024 * 1024))
-                .thenReturn("blocked".getBytes(StandardCharsets.UTF_8));
+                .thenAnswer(inv -> new java.io.ByteArrayInputStream("blocked".getBytes(StandardCharsets.UTF_8)));
 
         List<MaterializedSessionFile> reports = materializer.materialize(agentContext, List.of(
                 AgentExecutionFile.builder()

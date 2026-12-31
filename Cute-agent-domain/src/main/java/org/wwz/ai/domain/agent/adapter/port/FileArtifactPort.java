@@ -66,4 +66,16 @@ public interface FileArtifactPort {
 
     /** 读取原始字节，并在流式读取阶段限制最大响应大小。 */
     byte[] readBytes(String url, Long timeoutSeconds, long maxBytes) throws IOException;
+
+    /**
+     * 打开远端文件下载流（Java 直读 Home 迁移第二批）：调用方逐块转发
+     * 给 Home 流式登记，不整包进内存、不写临时文件。超 {@code maxBytes}
+     * 在读取阶段抛 {@link IOException}（消息含 exceeds limit）；
+     * 调用方必须关闭返回流（连带关闭底层响应）。
+     * 默认实现只作测试替身兜底（整读转流），生产适配器必须覆盖为真流式。
+     */
+    default java.io.InputStream openStream(String url, Long timeoutSeconds,
+                                           long maxBytes) throws IOException {
+        return new java.io.ByteArrayInputStream(readBytes(url, timeoutSeconds, maxBytes));
+    }
 }

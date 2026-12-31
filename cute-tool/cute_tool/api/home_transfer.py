@@ -191,7 +191,8 @@ def transfer_verify(body: VerifyRequest):
 async def transfer_artifact(request: Request, ownerId: str, homePath: str,
                             captureId: str, sessionId: Optional[str] = None,
                             hash: Optional[str] = None,
-                            maxBytes: Optional[int] = None):
+                            maxBytes: Optional[int] = None,
+                            ifAbsent: bool = False):
     # 内部登记上限：调用方声明的上限硬顶 MAX_ARTIFACT_BYTES
     # （300MiB，CodeMode 单文件上限）；不传保持历史 500MiB。
     # 上传/预览票不受影响。
@@ -210,7 +211,8 @@ async def transfer_artifact(request: Request, ownerId: str, homePath: str,
             request, service, ownerId, captureId, limit)
         return _ok(service.register_artifact_staged(
             ownerId, homePath, staged, capture_id=captureId,
-            session_id=sessionId, expected_hash=hash))
+            session_id=sessionId, expected_hash=hash,
+            if_absent=ifAbsent))
     except HomeError as error:
         return _error(error)
     except Exception:

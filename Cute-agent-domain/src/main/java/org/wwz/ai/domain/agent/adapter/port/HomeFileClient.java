@@ -210,6 +210,47 @@ public interface HomeFileClient {
         }
     }
 
+    /**
+     * 流式 artifact 登记（owner + Home 相对路径，Java 直读 Home 迁移第二批）：
+     * 内容以 {@link java.io.InputStream} 逐块直传 Python，Java 不写临时文件、
+     * 不整包进内存；Python 边收边落 staging、算哈希、原子落位并记账
+     * {@code home_file}/{@code home_change}，返回 homePath/size/hash。
+     * {@code maxBytes} 为本次上限（不超过 {@link #MAX_ARTIFACT_BYTES}），
+     * 超限显式 413（{@code HOME_UPLOAD_TOO_LARGE}）且不留半成品文件。
+     * {@code ifAbsent=true} 时目标已存在且内容不同回 409
+     * （{@code HOME_ARTIFACT_EXISTS}）不静默覆盖，同哈希重放仍成功。
+     * 调用方负责关闭 {@code content}。默认实现只作测试替身兜底
+     * （限长整读转调 {@link #registerArtifact}），生产实现必须覆盖为真流式。
+     */
+    default HomeArtifact registerArtifactStream(String ownerId, String homePath,
+                                                java.io.InputStream content,
+                                                String captureId, String sessionId,
+                                                long maxBytes, boolean ifAbsent) {
+        if (maxBytes <= 0 || maxBytes > MAX_ARTIFACT_BYTES) {
+            throw new HomeClientException(413, "HOME_UPLOAD_TOO_LARGE",
+                    "maxBytes " + maxBytes + " exceeds max " + MAX_ARTIFACT_BYTES);
+        }
+        if (ifAbsent) {
+            HomeStat existing = stat(ownerId, homePath, "");
+            if (existing != null && existing.exists()) {
+                throw new HomeClientException(409, "HOME_ARTIFACT_EXISTS",
+                        "artifact already exists: " + homePath);
+            }
+        }
+        try {
+            byte[] bytes = content.readNBytes((int) Math.min(maxBytes + 1, Integer.MAX_VALUE));
+            if (bytes.length > maxBytes) {
+                throw new HomeClientException(413, "HOME_UPLOAD_TOO_LARGE",
+                        "artifact exceeds " + maxBytes + " bytes limit: " + homePath);
+            }
+            String hash = java.util.HexFormat.of().formatHex(
+                    java.security.MessageDigest.getInstance("SHA-256").digest(bytes));
+            return registerArtifact(ownerId, homePath, bytes, captureId, sessionId, hash);
+        } catch (java.io.IOException | java.security.NoSuchAlgorithmException e) {
+            throw new IllegalStateException("read artifact stream failed: " + homePath, e);
+        }
+    }
+
     /** Java 确认核实：查 Python 索引与磁盘哈希，不信前端。 */
     default HomeVerify verify(String ownerId, String homePath, String hash) {
         throw new UnsupportedOperationException("verify not implemented");

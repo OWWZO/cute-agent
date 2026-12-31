@@ -12,18 +12,20 @@ import org.wwz.ai.domain.agent.runtime.llm.content.VideoBlock;
 import org.wwz.ai.domain.agent.runtime.tool.contract.ToolResultBudgetPolicy;
 import org.wwz.ai.domain.agent.runtime.tool.contract.ToolContractRegistry;
 
+import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Set;
 
 /**
- * 单工具 observation 预算：超限把完整内容落到工作区，只回一个可续读的信封。
+ * 单工具 observation 预算：超限把完整内容落到 Home，只回一个可续读的信封。
  * <p>
- * 对齐 zCode 的 {@code resultBudget} + {@code <persisted-output>}。落本地工作区而不是上传文件服务，
- * 是因为模型有 {@code workspace_read}，可以直接续读 —— 这才是“可执行的续读指令”。
+ * 对齐 zCode 的 {@code resultBudget} + {@code <persisted-output>}。落 Home
+ * {@code .cute/observations} 而不是文件服务，是因为模型有 {@code workspace_read}，
+ * 可以直接续读 —— 这才是“可执行的续读指令”。第二批起经 Home API 流式
+ * 登记写入、list/delete 清旧，Java 不直写 Home 物理目录。
  * 落盘失败一律退回截断，绝不丢内容。
  */
 @Slf4j
@@ -101,12 +103,10 @@ public final class ToolObservationBudget {
         }
         boolean artifactEnabled = budget.isArtifactEnabled()
                 && budget.getStrategy() == ToolResultBudgetPolicy.Strategy.ARTIFACT;
-        Path file = artifactEnabled ? persist(context, toolName, observation) : null;
-        if (file == null) {
+        String relative = artifactEnabled ? persist(context, toolName, observation) : null;
+        if (relative == null) {
             return truncateTextBlocks(boundedMedia, cap);
         }
-        // persist() 仅在 workspaceRoot 非空白时返回文件，这里直接相对化。
-        String relative = relativize(context.homePhysicalRoot(), file);
         int previewChars = Math.min(budget.getPreviewChars(), observation.length());
         return replaceTextWithEnvelope(
                 boundedMedia,
@@ -284,23 +284,33 @@ public final class ToolObservationBudget {
                 + ", " + reason + "]";
     }
 
-    private static Path persist(AgentContext context, String toolName, String observation) {
-        if (context.homePhysicalRoot() == null) {
+    /**
+     * 观察内容流式写 Home {@code .cute/observations} 并返回 Home 相对
+     * 路径（信封口径不变，模型拿它 workspace_read 续读）。无 Home
+     * 身份/服务或登记失败返回 null，调用方退回截断不丢内容。
+     * 内容已在内存（observation 本身），这里以字节流登记避免再拼
+     * 临时文件；超 artifact 上限显式失败退截断。
+     */
+    private static String persist(AgentContext context, String toolName, String observation) {
+        if (context.getRuntimeDependencies() == null
+                || context.getRuntimeDependencies().getHomeFileClient() == null
+                || !context.getRuntimeDependencies().getHomeFileClient().isAvailable()
+                || StringUtils.isBlank(context.getUserId())) {
             return null;
         }
+        String fileName = safeToolName(toolName) + "-" + System.currentTimeMillis()
+                + "-" + PERSIST_SEQ.incrementAndGet() + ".txt";
+        String homePath = OBSERVATION_DIR + "/" + fileName;
         try {
-            Path dir = context.homePhysicalRoot().resolve(OBSERVATION_DIR).normalize();
-            Files.createDirectories(dir);
-            Path file = dir.resolve(safeToolName(toolName) + "-" + System.currentTimeMillis()
-                    + "-" + PERSIST_SEQ.incrementAndGet() + ".txt").normalize();
-            // 纵深防御：即使上面的清洗未来被放宽，也不允许最终路径逃出 observation 目录。
-            if (!file.startsWith(dir)) {
-                log.warn("persist oversized observation rejected: path escapes observation dir, tool={}", toolName);
-                return null;
-            }
-            Files.writeString(file, observation, StandardCharsets.UTF_8);
-            pruneOldObservations(dir, file);
-            return file;
+            byte[] bytes = observation.getBytes(StandardCharsets.UTF_8);
+            var client = context.getRuntimeDependencies().getHomeFileClient();
+            client.registerArtifactStream(context.getUserId(), homePath,
+                    new ByteArrayInputStream(bytes),
+                    "observation:" + fileName, context.getSessionId(),
+                    org.wwz.ai.domain.agent.adapter.port.HomeFileClient.MAX_ARTIFACT_BYTES,
+                    false);
+            pruneOldObservations(context, homePath);
+            return homePath;
         } catch (Exception e) {
             log.warn("persist oversized observation failed, tool={}", toolName, e);
             return null;
@@ -321,32 +331,41 @@ public final class ToolObservationBudget {
     }
 
     /**
-     * 保留最新的 {@link #MAX_PERSISTED_FILES} 个观测文件。
-     * <p>清理失败不影响本次落盘（内容已在盘上、信封已可续读），仅记录日志。</p>
+     * 保留最新的 {@link #MAX_PERSISTED_FILES} 个观测文件：经 Home API
+     * list 按修改时间排序、delete 进回收站并记账，Java 不本地 list/删。
+     * 清理失败不影响本次落盘（内容已落 Home、信封已可续读），仅记录日志。
      */
-    private static void pruneOldObservations(Path dir, Path keep) {
-        try (java.util.stream.Stream<Path> files = Files.list(dir)) {
-            java.util.List<Path> sorted = files
-                    .filter(Files::isRegularFile)
-                    .sorted(java.util.Comparator.comparingLong(ToolObservationBudget::lastModified))
-                    .collect(java.util.stream.Collectors.toList());
-            int excess = sorted.size() - MAX_PERSISTED_FILES;
+    private static void pruneOldObservations(AgentContext context, String keepHomePath) {
+        try {
+            var client = context.getRuntimeDependencies().getHomeFileClient();
+            java.util.List<org.wwz.ai.domain.agent.adapter.port.HomeFileClient.Entry> all =
+                    new ArrayList<>();
+            String cursor = null;
+            do {
+                var listing = client.list(context.getUserId(), OBSERVATION_DIR, "",
+                        cursor, MAX_PERSISTED_FILES + 100);
+                if (listing == null || listing.entries() == null) {
+                    return;
+                }
+                all.addAll(listing.entries());
+                cursor = listing.nextCursor();
+            } while (StringUtils.isNotBlank(cursor));
+            java.util.List<org.wwz.ai.domain.agent.adapter.port.HomeFileClient.Entry> files =
+                    all.stream()
+                            .filter(entry -> !entry.isDir())
+                            .sorted(Comparator.comparingLong(
+                                    entry -> entry.mtimeMs() == null
+                                            ? Long.MAX_VALUE : entry.mtimeMs()))
+                            .collect(java.util.stream.Collectors.toList());
+            int excess = files.size() - MAX_PERSISTED_FILES;
             for (int i = 0; i < excess; i++) {
-                Path candidate = sorted.get(i);
-                if (!candidate.equals(keep)) {
-                    Files.deleteIfExists(candidate);
+                String candidate = files.get(i).path();
+                if (candidate != null && !candidate.equals(keepHomePath)) {
+                    client.delete(context.getUserId(), candidate, context.getSessionId());
                 }
             }
         } catch (Exception e) {
-            log.warn("prune persisted observations failed, dir={}", dir, e);
-        }
-    }
-
-    private static long lastModified(Path path) {
-        try {
-            return Files.getLastModifiedTime(path).toMillis();
-        } catch (Exception e) {
-            return Long.MAX_VALUE;
+            log.warn("prune persisted observations failed", e);
         }
     }
 
@@ -360,14 +379,4 @@ public final class ToolObservationBudget {
                 + "</persisted-output>";
     }
 
-    private static String relativize(Path root, Path file) {
-        try {
-            return root.toAbsolutePath().normalize()
-                    .relativize(file.toAbsolutePath().normalize())
-                    .toString()
-                    .replace('\\', '/');
-        } catch (Exception e) {
-            return file.toString();
-        }
-    }
 }

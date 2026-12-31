@@ -232,6 +232,39 @@ class HomeTransferTest(unittest.TestCase):
         self.assertEqual(200, resp.status_code, resp.text)
         self.assertEqual(data, (self.home / "workspace/outputs/big.bin").read_bytes())
 
+    def test_artifact_if_absent_conflict_and_same_hash_replay(self):
+        # 第二批 ifAbsent（RunSql 不覆盖语义）：撞名不同内容 409 不覆盖，
+        # 同哈希重放成功；不带 ifAbsent 保持覆盖登记口径。
+        data = b"a,b\n1,2\n"
+        params = {"ownerId": "u1", "homePath": "workspace/data/result.csv",
+                  "captureId": "cap-csv-1", "sessionId": "s1",
+                  "maxBytes": 1024, "ifAbsent": True}
+        resp = self.client.post("/v1/home/transfer/artifact",
+                                params=params, content=data)
+        self.assertEqual(200, resp.status_code, resp.text)
+        self.assertEqual(hashlib.sha256(data).hexdigest(),
+                         resp.json()["data"]["hash"])
+        other = b"a,b\n3,4\n"
+        params["captureId"] = "cap-csv-2"
+        resp = self.client.post("/v1/home/transfer/artifact",
+                                params=params, content=other)
+        self.assertEqual(409, resp.status_code, resp.text)
+        self.assertEqual("HOME_ARTIFACT_EXISTS", resp.json()["errorCode"])
+        self.assertEqual(data,
+                         (self.home / "workspace/data/result.csv").read_bytes())
+        params["captureId"] = "cap-csv-3"
+        resp = self.client.post("/v1/home/transfer/artifact",
+                                params=params, content=data)
+        self.assertEqual(200, resp.status_code, resp.text)
+        self.assertTrue(resp.json()["data"]["idempotentReplay"])
+        params["captureId"] = "cap-csv-4"
+        params.pop("ifAbsent")
+        resp = self.client.post("/v1/home/transfer/artifact",
+                                params=params, content=other)
+        self.assertEqual(200, resp.status_code, resp.text)
+        self.assertEqual(other,
+                         (self.home / "workspace/data/result.csv").read_bytes())
+
     def test_artifact_idempotent_delete_move_reconcile(self):
         data = b"\x89PNG\r\n\x1a\nshot"
         params = {"ownerId": "u1", "homePath": ".cute/artifacts/bsk/c1/shot.png",

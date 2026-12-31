@@ -25,7 +25,7 @@ public class ToolObservationBudgetTest {
     @Test
     public void oversizedOutputIsPersistedAsEnvelope() throws Exception {
         Path root = folder.newFolder("ws").toPath();
-        AgentContext context = AgentContext.builder().workspaceRoot(root.toString()).build();
+        AgentContext context = homeContext(root);
         String body = "x".repeat(40_000);
 
         String result = apply(context, "workspace_grep", body);
@@ -47,7 +47,7 @@ public class ToolObservationBudgetTest {
     @Test
     public void withinBudgetPassesThrough() throws Exception {
         Path root = folder.newFolder("ws").toPath();
-        AgentContext context = AgentContext.builder().workspaceRoot(root.toString()).build();
+        AgentContext context = homeContext(root);
         String body = "y".repeat(100);
 
         Assert.assertEquals(body, apply(context, "workspace_grep", body));
@@ -56,7 +56,7 @@ public class ToolObservationBudgetTest {
     @Test
     public void chineseTextIsMeasuredInUtf8BytesNotChars() throws Exception {
         Path root = folder.newFolder("ws-cjk").toPath();
-        AgentContext context = AgentContext.builder().workspaceRoot(root.toString()).build();
+        AgentContext context = homeContext(root);
         // 30,000 个汉字 = 90,000 字节，名义上限 30,000 字节必须落盘。
         String body = "中".repeat(30_000);
 
@@ -72,7 +72,7 @@ public class ToolObservationBudgetTest {
     @Test
     public void envelopeReportsActualByteSize() throws Exception {
         Path root = folder.newFolder("ws-cjk-kb").toPath();
-        AgentContext context = AgentContext.builder().workspaceRoot(root.toString()).build();
+        AgentContext context = homeContext(root);
         String body = "中".repeat(20_000);
 
         String result = apply(context, "workspace_grep", body);
@@ -135,7 +135,7 @@ public class ToolObservationBudgetTest {
     @Test
     public void unregisteredToolUsesDefaultCap() throws Exception {
         Path root = folder.newFolder("ws").toPath();
-        AgentContext context = AgentContext.builder().workspaceRoot(root.toString()).build();
+        AgentContext context = homeContext(root);
         String body = "z".repeat(ToolObservationBudget.DEFAULT_CAP + 5_000);
 
         String result = apply(context, "some_other_tool", body);
@@ -159,7 +159,7 @@ public class ToolObservationBudgetTest {
     @Test
     public void concurrentPersistDoesNotOverwrite() throws Exception {
         Path root = folder.newFolder("ws").toPath();
-        AgentContext context = AgentContext.builder().workspaceRoot(root.toString()).build();
+        AgentContext context = homeContext(root);
         String first = "a".repeat(40_000);
         String second = "b".repeat(40_000);
 
@@ -186,7 +186,7 @@ public class ToolObservationBudgetTest {
     @Test
     public void readHasLargerBudgetThanGrep() throws Exception {
         Path root = folder.newFolder("ws").toPath();
-        AgentContext context = AgentContext.builder().workspaceRoot(root.toString()).build();
+        AgentContext context = homeContext(root);
         String body = "r".repeat(25_000);
 
         Assert.assertEquals(body, apply(context, "workspace_read", body));
@@ -201,7 +201,7 @@ public class ToolObservationBudgetTest {
     @Test
     public void maliciousToolNameCannotEscapeObservationDir() throws Exception {
         Path root = folder.newFolder("ws-escape").toPath();
-        AgentContext context = AgentContext.builder().workspaceRoot(root.toString()).build();
+        AgentContext context = homeContext(root);
         String body = "e".repeat(40_000);
 
         String result = apply(context, "../../escape", body);
@@ -217,6 +217,117 @@ public class ToolObservationBudgetTest {
         // 工作区之外不应出现以工具名命名的文件。
         Assert.assertFalse(Files.exists(root.getParent().resolve("escape.txt")));
         Assert.assertFalse(Files.exists(root.getParent().getParent().resolve("escape.txt")));
+    }
+
+    /** Home 模式上下文：观察经 Home API 落 root/.cute/observations。 */
+    private static AgentContext homeContext(Path root) {
+        return AgentContext.builder()
+                .userId("1").workspaceRoot("home:1")
+                .runtimeDependencies(
+                        org.wwz.ai.domain.agent.runtime.CuteRuntimeDependencies.builder()
+                                .homeFileClient(new FakeHome(root))
+                                .build())
+                .build();
+    }
+
+    /** 测试用 Home 替身：registerArtifact/list/delete 落临时目录，语义对齐 Python。 */
+    private static final class FakeHome
+            implements org.wwz.ai.domain.agent.adapter.port.HomeFileClient {
+        private final Path root;
+
+        FakeHome(Path root) {
+            this.root = root;
+        }
+
+        @Override
+        public HomeArtifact registerArtifact(String ownerId, String homePath,
+                                             byte[] content, String captureId,
+                                             String sessionId, String hash) {
+            try {
+                Path target = root.resolve(homePath);
+                Files.createDirectories(target.getParent());
+                Files.write(target, content);
+                return new HomeArtifact(homePath, target.getFileName().toString(),
+                        (long) content.length, hash, 1L, 1L, "text/plain", false);
+            } catch (Exception e) {
+                throw new RuntimeException(e);
+            }
+        }
+
+        @Override
+        public HomeList list(String ownerId, String path, String cwd,
+                             String cursor, int limit) {
+            try {
+                Path dir = root.resolve(path);
+                java.util.List<Entry> entries = new java.util.ArrayList<>();
+                if (Files.isDirectory(dir)) {
+                    try (Stream<Path> files = Files.list(dir)) {
+                        for (Path file : files.toList()) {
+                            entries.add(new Entry(file.getFileName().toString(),
+                                    path + "/" + file.getFileName(), "file",
+                                    Files.isDirectory(file), Files.size(file),
+                                    Files.getLastModifiedTime(file).toMillis(),
+                                    null, null, null, false, 1));
+                        }
+                    }
+                }
+                return new HomeList(ownerId, path, false, entries, null, 1L);
+            } catch (Exception e) {
+                throw new RuntimeException(e);
+            }
+        }
+
+        @Override
+        public java.util.Map<String, Object> delete(String ownerId, String homePath,
+                                                    String sessionId) {
+            try {
+                Files.deleteIfExists(root.resolve(homePath));
+                return java.util.Map.of("homePath", homePath);
+            } catch (Exception e) {
+                throw new RuntimeException(e);
+            }
+        }
+
+        @Override
+        public HomeStat stat(String ownerId, String path, String cwd) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public HomeTree tree(String ownerId, String path, String cwd,
+                             Integer maxDepth, int maxEntries, Long knownVersion) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public HomeRead read(String ownerId, String path, String cwd,
+                             ReadOptions options) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public HomeWrite write(String ownerId, String path, String cwd,
+                               WriteOptions options) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public HomeEdit edit(String ownerId, String path, String cwd,
+                             EditOptions options) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public HomeGlob glob(String ownerId, String pattern, String path,
+                             String cwd, int maxResults) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public HomeGrep grep(String ownerId, String pattern, String path,
+                             String cwd, GrepOptions options) {
+            throw new UnsupportedOperationException();
+        }
     }
 
     private static String apply(AgentContext context, String toolName, String text) {
