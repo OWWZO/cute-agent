@@ -458,7 +458,9 @@ public class ImageGenerationTool implements BaseTool {
      */
     private ToolResultPayload buildSuccessPayload(ImageGenerationExecutionResult result) {
         // 返回结构同时保留摘要、生成参数和稳定文件引用：摘要给模型继续推理，
-        // fileRefs/produced_files 给 ledger、replay 及后续步骤复用。
+        // fileRefs（带签名 previewUrl）给 ledger、replay 及前端展示复用；
+        // produced_files / modelContent 是模型通道，只给 Home 相对路径，
+        // 签名 URL 一旦进模型上下文就会被原样贴进终答正文。
         String summary = normalizeSummary(result);
         ImageGenerationToolOutput structuredOutput = ImageGenerationToolOutput.builder()
                 .prompt(result.getPrompt())
@@ -493,19 +495,10 @@ public class ImageGenerationTool implements BaseTool {
                     row.put("relative_path", file.getRelativePath());
                 }
                 row.put("mimeType", file.getMimeType());
-                String url = StringUtil.firstNonBlank(
-                        file.getPreviewUrl(), file.getDomainUrl(), file.getDownloadUrl(), file.getOssUrl());
-                if (StringUtils.isNotBlank(url)) {
-                    row.put("url", url);
-                }
                 produced.add(row);
             }
             data.put("produced_files", produced);
-            boolean hasWorkspacePath = result.getFiles().stream()
-                    .anyMatch(file -> file != null && StringUtils.isNotBlank(file.getRelativePath()));
-            data.put("hint", hasWorkspacePath
-                    ? "Use produced_files.relative_path (workspace path) with workspace_read or fileNames when the generated image is needed downstream."
-                    : "Use produced_files.url when the generated image is needed downstream.");
+            data.put("hint", "Use produced_files.relative_path (Home-relative path) with workspace_read or fileNames when the generated image is needed downstream; reference it by that relative path in the final reply, never by a preview/download URL.");
         }
         ToolResultPayload payload = ToolResultPayload.fromData(data, structuredOutput);
         ModelContent base = ToolObservationFormatter.formatContent(getName(), data, false);
@@ -518,10 +511,11 @@ public class ImageGenerationTool implements BaseTool {
                 if (file == null) {
                     continue;
                 }
-                String url = StringUtil.firstNonBlank(
-                        file.getPreviewUrl(), file.getDomainUrl(), file.getDownloadUrl(), file.getOssUrl());
-                if (StringUtils.isNotBlank(url)) {
-                    blocks.add(new ResourceLinkBlock(url, file.getFileName(), "Generated image"));
+                // uri 只放 Home 相对路径：ResourceLinkBlock 会被拼进模型文本，
+                // 放签名 previewUrl 等于把长 URL 递给模型贴进正文。
+                String uri = StringUtils.defaultIfBlank(file.getRelativePath(), file.getFileName());
+                if (StringUtils.isNotBlank(uri)) {
+                    blocks.add(new ResourceLinkBlock(uri, file.getFileName(), "Generated image"));
                 }
             }
         }

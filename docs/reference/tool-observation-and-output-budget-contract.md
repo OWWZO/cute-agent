@@ -143,7 +143,7 @@ superseded_by:
 
 `web_search` 投影（`ToolObservationFormatter.projectWebSearch`）：整次搜索开头最多出现一次 `Time filter: <start>..<end> (<applied by provider | query hint only | not applied>)` 与 `Image results: returned as URLs | not supported by provider`；每条 hit 只输出标题、URL、截断到 300 字符的 snippet、`Published`（缺失写 `unknown`）、有值时的 `Author`、最多 6 条图片 URL；`timeFilter` / `imageResult` 不在每条 hit 重复，`faviconUrl` / `canonicalUrl` / `normalizedUrl` 不进入模型文本。DeepSearch observation 的 `## Sources` 在来源标题后只附有效短年份（`unknown` 不附）；报告正文后若存在 `reportFileName`，追加 `## Output File`：`reportSaved=true`（报告已写入当前会话工作区并完成产物登记）时提示“报告已保存到工作区：<name>。直接引用该文件，无需重复写入。”，否则提示“报告文件：<name>（上传状态未确认，请勿声称已落盘）。”，避免模型在已落盘后重复写入或把未确认上传说成已保存。
 
-产物类工具（`code_execution` / `data_analysis` / `image_generation`）的 `files:` 只保留相对路径；`produced_files[].url` 仍保留在 `tool_result` 给前端/账本使用，不再进入模型观察文本，避免把文件服务 URL 塞回上下文。
+产物类工具（`code_execution` / `data_analysis` / `image_generation`）的 `files:` 只保留相对路径，不再进入模型观察文本，避免把文件服务 URL 塞回上下文。其中 `image_generation` 更进一步：`produced_files` 不再带 `url`、`ResourceLinkBlock.uri` 只放 Home 相对路径、hint 只教 `produced_files.relative_path`，签名 previewUrl 只留在账本通道（`structuredOutput.fileRefs`、artifact 登记、SSE file 事件）给前端/回放使用，模型通道（llmData/modelContent）不含 `ticket=`。
 
 ## 前端展示
 

@@ -116,12 +116,17 @@ public class ImageGenerationToolTest {
         Assert.assertTrue(String.valueOf(payload.getLlmData()).contains("poster.png"));
         Assert.assertNotNull(payload.getModelContent());
         Assert.assertTrue(payload.getModelContent().text().contains("已生成图片文件"));
+        // 模型通道只给 Home 相对路径：签名 URL 不进 modelContent / llmData，
+        // 否则模型会把长签名 URL 原样贴进终答正文。
         Assert.assertTrue(payload.getModelContent().blocks().stream()
                 .filter(ResourceLinkBlock.class::isInstance)
                 .map(ResourceLinkBlock.class::cast)
-                .anyMatch(link -> link.getUri().contains("/content?path=output%2Fposter.png")
-                        && link.getUri().contains("&ticket=")
+                .anyMatch(link -> "output/poster.png".equals(link.getUri())
                         && "poster.png".equals(link.getName())));
+        Assert.assertFalse(payload.getModelContent().toJson().contains("ticket="));
+        Assert.assertFalse(String.valueOf(payload.getLlmData()).contains("ticket="));
+        // 账本/前端通道不变：structuredOutput.fileRefs 仍带签名 previewUrl。
+        Assert.assertTrue(structuredOutput.getFileRefs().get(0).getPreviewUrl().contains("ticket="));
         Assert.assertNotNull(structuredOutput);
         Assert.assertFalse(payload.getFailed());
         Assert.assertEquals("生成活动海报", structuredOutput.getPrompt());
@@ -198,6 +203,7 @@ public class ImageGenerationToolTest {
         List<Map<String, Object>> produced = (List<Map<String, Object>>) llmData.get("produced_files");
         Assert.assertEquals("output/design/poster.png", produced.get(0).get("relative_path"));
         Assert.assertEquals("poster.png", produced.get(0).get("file_name"));
+        Assert.assertFalse("produced_files 不得带签名 URL 给模型", produced.get(0).containsKey("url"));
         Assert.assertTrue(String.valueOf(llmData.get("hint")).contains("relative_path"));
         Assert.assertTrue(outcome.payload().getModelContent().text().contains("output/design/poster.png"));
 
