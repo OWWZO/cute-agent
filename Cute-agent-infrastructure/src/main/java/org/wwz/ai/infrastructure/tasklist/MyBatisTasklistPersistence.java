@@ -11,7 +11,9 @@ import org.wwz.ai.domain.agent.runtime.tasklist.TasklistPersistencePort;
 import org.wwz.ai.infrastructure.dao.cute.IBackgroundTaskDao;
 import org.wwz.ai.infrastructure.dao.cute.ISessionTodoDao;
 import org.wwz.ai.infrastructure.dao.cute.po.BackgroundTaskPO;
-import org.wwz.ai.infrastructure.dao.cute.po.SessionTodoPO;
+
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -28,23 +30,25 @@ public class MyBatisTasklistPersistence implements TasklistPersistencePort {
     private final ISessionTodoDao sessionTodoDao;
     private final IBackgroundTaskDao backgroundTaskDao;
 
+    private static final ObjectMapper TODO_MAPPER = new ObjectMapper();
+
     @Override
     public List<SessionTaskItem> loadTodos(String sessionId) {
         if (StringUtils.isBlank(sessionId)) {
             return List.of();
         }
-        List<SessionTodoPO> rows = sessionTodoDao.selectBySessionId(sessionId.trim());
-        if (rows == null || rows.isEmpty()) {
+        String json = sessionTodoDao.selectLatestTodoJson(sessionId.trim());
+        if (StringUtils.isBlank(json)) {
             return List.of();
         }
-        List<SessionTaskItem> items = new ArrayList<>();
-        for (SessionTodoPO row : rows) {
-            SessionTaskItem item = toTodoItem(row);
-            if (item != null) {
-                items.add(item);
-            }
+        try {
+            List<SessionTaskItem> items = TODO_MAPPER.readValue(json,
+                    new TypeReference<List<SessionTaskItem>>() {});
+            return items == null ? List.of() : items;
+        } catch (Exception e) {
+            log.warn("parse todo snapshot failed sessionId={}: {}", sessionId, e.getMessage());
+            return List.of();
         }
-        return items;
     }
 
     @Override
@@ -54,17 +58,13 @@ public class MyBatisTasklistPersistence implements TasklistPersistencePort {
             return;
         }
         String sid = sessionId.trim();
-        // 物理删除 + 重插必须原子化：中途失败（如 subject 超长）若先删后抛，
-        // 旧列表已经没了，会话刷新会直接变成空 Todo。
-        sessionTodoDao.deleteAllBySessionId(sid);
-        if (items == null || items.isEmpty()) {
-            return;
-        }
-        for (SessionTaskItem item : items) {
-            if (item == null || StringUtils.isBlank(item.getId())) {
-                continue;
-            }
-            sessionTodoDao.upsert(toTodoPo(sid, item));
+        List<SessionTaskItem> safe = items == null ? List.of()
+                : items.stream().filter(i -> i != null && StringUtils.isNotBlank(i.getId())).toList();
+        try {
+            // 整表替换 = 追加一条快照；失败抛异常交事务回滚，不吞。
+            sessionTodoDao.insertSnapshot(sid, TODO_MAPPER.writeValueAsString(safe));
+        } catch (Exception e) {
+            throw new IllegalStateException("write todo snapshot failed sessionId=" + sid, e);
         }
     }
 
@@ -227,37 +227,6 @@ public class MyBatisTasklistPersistence implements TasklistPersistencePort {
             return;
         }
         backgroundTaskDao.deleteBySessionAndTaskId(sessionId.trim(), taskId.trim());
-    }
-
-    private static SessionTaskItem toTodoItem(SessionTodoPO row) {
-        if (row == null) {
-            return null;
-        }
-        return SessionTaskItem.builder()
-                .id(row.getTaskId())
-                .subject(row.getSubject())
-                .description(row.getDescription())
-                .activeForm(row.getActiveForm())
-                .status(row.getStatus())
-                .build();
-    }
-
-    private static SessionTodoPO toTodoPo(String sessionId, SessionTaskItem item) {
-        SessionTodoPO po = new SessionTodoPO();
-        po.setSessionId(sessionId);
-        po.setTaskId(item.getId());
-        po.setSubject(item.getSubject());
-        po.setDescription(item.getDescription());
-        po.setActiveForm(item.getActiveForm());
-        po.setStatus(item.getStatus());
-        int seq = 0;
-        try {
-            seq = Integer.parseInt(item.getId());
-        } catch (NumberFormatException ignored) {
-            seq = 0;
-        }
-        po.setSeqNo(seq);
-        return po;
     }
 
     /**

@@ -22,100 +22,102 @@
         <result column="deleted" property="deleted"/>
     </resultMap>
 
-    <!-- 由 uk_user_question_open 唯一索引兜底并发写入，重复键在仓储层转成业务错误。 -->
-    <insert id="insert" parameterType="org.wwz.ai.infrastructure.dao.cute.po.UserQuestionPO" useGeneratedKeys="true" keyProperty="id">
-        INSERT INTO ai_agent_user_question (
-            question_id, user_id, session_id, source_run_id, source_request_id,
-            tool_invocation_id, tool_call_id, questions_json, answers_json, status,
+    <!-- 由 uk_interactions_open_only 唯一索引兜底并发写入，重复键在仓储层转成业务错误。 -->
+    <insert id="insert" parameterType="org.wwz.ai.infrastructure.dao.cute.po.UserQuestionPO" useGeneratedKeys="true" keyProperty="id" keyColumn="legacy_id">
+        INSERT INTO runtime_interactions (
+            interaction_id, kind, owner_user_id, agent_id, session_id, source_run_id, request_id,
+            tool_invocation_id, tool_call_id, questions_json, answers_json, state,
             expires_at, resume_request_id, resume_context_json, create_time, update_time, deleted
         ) VALUES (
-            #{questionId}, #{userId}, #{sessionId}, #{sourceRunId}, #{sourceRequestId},
+            #{questionId}, 'user_question', #{userId}, #{sessionId}, #{sessionId}, #{sourceRunId}, #{sourceRequestId},
             #{toolInvocationId}, #{toolCallId}, #{questionsJson}, #{answersJson}, #{status},
             #{expiresAt}, #{resumeRequestId}, #{resumeContextJson}, NOW(), NOW(), 0
         )
     </insert>
 
     <select id="selectByQuestionId" resultMap="UserQuestionMap">
-        SELECT *
-        FROM ai_agent_user_question
-        WHERE question_id = #{questionId}
+        SELECT legacy_id AS id, interaction_id AS question_id, owner_user_id AS user_id, session_id, source_run_id, request_id AS source_request_id, tool_invocation_id, tool_call_id, questions_json, answers_json, state AS status, expires_at, resume_request_id, resume_context_json, create_time, update_time, deleted
+        FROM runtime_interactions
+        WHERE interaction_id = #{questionId}
           AND deleted = 0
         LIMIT 1
     </select>
 
     <select id="selectByResumeRequestId" resultMap="UserQuestionMap">
-        SELECT *
-        FROM ai_agent_user_question
+        SELECT legacy_id AS id, interaction_id AS question_id, owner_user_id AS user_id, session_id, source_run_id, request_id AS source_request_id, tool_invocation_id, tool_call_id, questions_json, answers_json, state AS status, expires_at, resume_request_id, resume_context_json, create_time, update_time, deleted
+        FROM runtime_interactions
         WHERE resume_request_id = #{resumeRequestId}
           AND deleted = 0
         LIMIT 1
     </select>
 
     <select id="selectOpenBySessionId" resultMap="UserQuestionMap">
-        SELECT *
-        FROM ai_agent_user_question
+        SELECT legacy_id AS id, interaction_id AS question_id, owner_user_id AS user_id, session_id, source_run_id, request_id AS source_request_id, tool_invocation_id, tool_call_id, questions_json, answers_json, state AS status, expires_at, resume_request_id, resume_context_json, create_time, update_time, deleted
+        FROM runtime_interactions
         WHERE session_id = #{sessionId}
+          AND kind = 'user_question'
           AND deleted = 0
-          AND status IN ('PENDING', 'RESUME_PENDING', 'RESUMING', 'ANSWERED')
-        ORDER BY create_time DESC, id DESC
+          AND state IN ('PENDING', 'RESUME_PENDING', 'RESUMING', 'ANSWERED')
+        ORDER BY create_time DESC, legacy_id DESC
     </select>
 
     <select id="countOpenBySessionId" resultType="int">
         SELECT COUNT(1)
-        FROM ai_agent_user_question
+        FROM runtime_interactions
         WHERE session_id = #{sessionId}
+          AND kind = 'user_question'
           AND deleted = 0
-          AND status IN ('PENDING', 'RESUME_PENDING', 'RESUMING')
+          AND state IN ('PENDING', 'RESUME_PENDING', 'RESUMING')
     </select>
 
     <update id="casAnswerPending">
-        UPDATE ai_agent_user_question
-        SET status = 'RESUME_PENDING',
+        UPDATE runtime_interactions
+        SET state = 'RESUME_PENDING',
             answers_json = #{answersJson},
             resume_request_id = #{resumeRequestId},
             update_time = NOW()
-        WHERE question_id = #{questionId}
+        WHERE interaction_id = #{questionId}
           AND deleted = 0
-          AND status = 'PENDING'
+          AND state = 'PENDING'
           <if test="userId != null and userId != ''">
-              AND (user_id IS NULL OR user_id = #{userId})
+              AND (owner_user_id IS NULL OR owner_user_id = #{userId})
           </if>
     </update>
 
     <update id="casClaimResume">
-        UPDATE ai_agent_user_question
-        SET status = 'RESUMING',
+        UPDATE runtime_interactions
+        SET state = 'RESUMING',
             update_time = NOW()
         WHERE resume_request_id = #{resumeRequestId}
           AND deleted = 0
-          AND status = 'RESUME_PENDING'
+          AND state = 'RESUME_PENDING'
           <if test="userId != null and userId != ''">
-              AND (user_id IS NULL OR user_id = #{userId})
+              AND (owner_user_id IS NULL OR owner_user_id = #{userId})
           </if>
     </update>
 
     <!-- 只允许从续跑态迁出（ANSWERED / FAILED / 回退 RESUME_PENDING），避免越序改写。 -->
     <update id="markStatus">
-        UPDATE ai_agent_user_question
-        SET status = #{status},
+        UPDATE runtime_interactions
+        SET state = #{status},
             update_time = NOW()
-        WHERE question_id = #{questionId}
+        WHERE interaction_id = #{questionId}
           AND deleted = 0
-          AND status IN ('RESUME_PENDING', 'RESUMING')
+          AND state IN ('RESUME_PENDING', 'RESUMING')
     </update>
 
     <update id="casCancel">
-        UPDATE ai_agent_user_question
-        SET status = 'CANCELLED',
+        UPDATE runtime_interactions
+        SET state = 'CANCELLED',
             update_time = NOW()
-        WHERE question_id = #{questionId}
+        WHERE interaction_id = #{questionId}
           AND deleted = 0
-          AND status IN
+          AND state IN
           <foreach collection="fromStatuses" item="st" open="(" separator="," close=")">
               #{st}
           </foreach>
           <if test="userId != null and userId != ''">
-              AND (user_id IS NULL OR user_id = #{userId})
+              AND (owner_user_id IS NULL OR owner_user_id = #{userId})
           </if>
     </update>
 </mapper>

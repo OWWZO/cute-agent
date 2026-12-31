@@ -32,11 +32,13 @@
     </resultMap>
 
     <sql id="toolInvocationColumns">
-        id, run_id, llm_invocation_id, tool_call_id, parent_tool_call_id, sub_agent_id, sub_agent_type,
-        sub_agent_description, child_session_id, child_request_id, dispatch_index, agent_name, step_no,
-        tool_name, tool_provider,
-        input_json, model_content_json, tool_result, status, error_msg, started_at, finished_at, duration_ms,
-        create_time, update_time, deleted
+        c.legacy_id AS id, c.run_id, c.llm_call_id AS llm_invocation_id, c.provider_call_id AS tool_call_id,
+        c.parent_tool_call_id, c.sub_agent_id, c.sub_agent_type, c.sub_agent_description,
+        c.child_session_id, c.child_request_id, c.dispatch_index, c.agent_name, c.step_no,
+        c.tool_name, c.tool_provider, CAST(c.arguments_json AS CHAR) AS input_json,
+        o.model_content_json, o.output_text AS tool_result, c.status_code AS status,
+        COALESCE(o.error_text, c.error_msg) AS error_msg, c.started_at, c.finished_at, c.duration_ms,
+        c.create_time, c.update_time, c.deleted
     </sql>
 
     <resultMap id="ToolInvocationViewMap" type="org.wwz.ai.domain.agent.ledger.model.ToolInvocationView">
@@ -87,45 +89,47 @@
         <result column="create_time" property="createTime"/>
     </resultMap>
 
-    <insert id="insertToolInvocation" parameterType="org.wwz.ai.domain.agent.ledger.entity.ToolInvocation" useGeneratedKeys="true" keyProperty="id">
-        INSERT INTO ai_agent_tool_invocation (
-            run_id, llm_invocation_id, tool_call_id, parent_tool_call_id, sub_agent_id, sub_agent_type,
+    <insert id="insertToolInvocation" parameterType="org.wwz.ai.domain.agent.ledger.entity.ToolInvocation" useGeneratedKeys="true" keyProperty="id" keyColumn="legacy_id">
+        INSERT INTO runtime_tool_calls (
+            tool_call_uuid, run_id, llm_call_id, provider_call_id, parent_tool_call_id, sub_agent_id, sub_agent_type,
             sub_agent_description, child_session_id, child_request_id, dispatch_index, agent_name, step_no,
-            tool_name, tool_provider, input_json, model_content_json, tool_result, status, error_msg,
+            tool_name, tool_provider, arguments_json, status, status_code, error_msg,
             started_at, finished_at, duration_ms, create_time, update_time, deleted
         ) VALUES (
-            #{runId}, #{llmInvocationId}, #{toolCallId}, #{parentToolCallId}, #{subAgentId}, #{subAgentType},
-            #{subAgentDescription}, #{childSessionId}, #{childRequestId}, #{dispatchIndex}, #{agentName}, #{stepNo},
-            #{toolName}, #{toolProvider}, #{inputJson}, #{modelContentJson}, #{toolResult}, #{status}, #{errorMsg},
+            UUID(), #{runId}, #{llmInvocationId}, #{toolCallId}, #{parentToolCallId}, #{subAgentId}, #{subAgentType},
+            #{subAgentDescription}, #{childSessionId}, #{childRequestId}, COALESCE(#{dispatchIndex},0), #{agentName}, #{stepNo},
+            #{toolName}, #{toolProvider}, CAST(#{inputJson} AS JSON),
+            CASE COALESCE(#{status},0) WHEN 0 THEN 'running' WHEN 1 THEN 'success' WHEN 3 THEN 'timeout' ELSE 'failed' END,
+            COALESCE(#{status},0), #{errorMsg},
             #{startedAt}, #{finishedAt}, #{durationMs}, NOW(), NOW(), 0
         )
     </insert>
 
-    <insert id="batchInsertToolInvocations" useGeneratedKeys="true" keyProperty="id">
-        INSERT INTO ai_agent_tool_invocation (
-            run_id, llm_invocation_id, tool_call_id, parent_tool_call_id, sub_agent_id, sub_agent_type,
+    <insert id="batchInsertToolInvocations" useGeneratedKeys="true" keyProperty="id" keyColumn="legacy_id">
+        INSERT INTO runtime_tool_calls (
+            tool_call_uuid, run_id, llm_call_id, provider_call_id, parent_tool_call_id, sub_agent_id, sub_agent_type,
             sub_agent_description, child_session_id, child_request_id, dispatch_index, agent_name, step_no,
-            tool_name, tool_provider, input_json, model_content_json, tool_result, status, error_msg,
+            tool_name, tool_provider, arguments_json, status, status_code, error_msg,
             started_at, finished_at, duration_ms, create_time, update_time, deleted
         ) VALUES
         <foreach collection="list" item="invocation" separator=",">
             (
-                #{invocation.runId}, #{invocation.llmInvocationId}, #{invocation.toolCallId},
+                UUID(), #{invocation.runId}, #{invocation.llmInvocationId}, #{invocation.toolCallId},
                 #{invocation.parentToolCallId}, #{invocation.subAgentId}, #{invocation.subAgentType},
                 #{invocation.subAgentDescription}, #{invocation.childSessionId}, #{invocation.childRequestId},
-                #{invocation.dispatchIndex}, #{invocation.agentName}, #{invocation.stepNo},
-                #{invocation.toolName}, #{invocation.toolProvider}, #{invocation.inputJson},
-                #{invocation.modelContentJson}, #{invocation.toolResult}, #{invocation.status}, #{invocation.errorMsg},
+                COALESCE(#{invocation.dispatchIndex},0), #{invocation.agentName}, #{invocation.stepNo},
+                #{invocation.toolName}, #{invocation.toolProvider}, CAST(#{invocation.inputJson} AS JSON),
+                CASE COALESCE(#{invocation.status},0) WHEN 0 THEN 'running' WHEN 1 THEN 'success' WHEN 3 THEN 'timeout' ELSE 'failed' END,
+                COALESCE(#{invocation.status},0), #{invocation.errorMsg},
                 #{invocation.startedAt}, #{invocation.finishedAt}, #{invocation.durationMs}, NOW(), NOW(), 0
             )
         </foreach>
     </insert>
 
     <update id="updateToolInvocationFinish" parameterType="org.wwz.ai.domain.agent.ledger.entity.ToolInvocation">
-        UPDATE ai_agent_tool_invocation
-        SET status = #{status},
-            model_content_json = #{modelContentJson},
-            tool_result = #{toolResult},
+        UPDATE runtime_tool_calls
+        SET status_code = #{status},
+            status = CASE COALESCE(#{status},0) WHEN 0 THEN 'running' WHEN 1 THEN 'success' WHEN 3 THEN 'timeout' ELSE 'failed' END,
             error_msg = #{errorMsg},
             finished_at = #{finishedAt},
             duration_ms = CASE
@@ -133,9 +137,9 @@
                 ELSE TIMESTAMPDIFF(MICROSECOND, started_at, #{finishedAt}) / 1000
             END,
             update_time = NOW()
-        WHERE id = #{id}
+        WHERE legacy_id = #{id}
           AND deleted = 0
-          AND status = 0
+          AND status_code = 0
           AND finished_at IS NULL
     </update>
 
@@ -144,107 +148,112 @@
       COALESCE 保证重复调用/迟到写入幂等：已有值不被覆盖，空值才补写。
     -->
     <update id="updateToolInvocationChildIdentity">
-        UPDATE ai_agent_tool_invocation
+        UPDATE runtime_tool_calls
         SET child_session_id = COALESCE(NULLIF(child_session_id, ''), #{childSessionId}),
             child_request_id = COALESCE(NULLIF(child_request_id, ''), #{childRequestId}),
             update_time = NOW()
         WHERE run_id = #{runId}
-          AND tool_call_id = #{toolCallId}
+          AND provider_call_id = #{toolCallId}
           AND deleted = 0
     </update>
 
     <select id="queryByRunIdAndToolCallId" resultMap="ToolInvocationMap">
         SELECT <include refid="toolInvocationColumns"/>
-        FROM ai_agent_tool_invocation
-        WHERE run_id = #{runId}
-          AND tool_call_id = #{toolCallId}
-          AND deleted = 0
+        FROM runtime_tool_calls c
+        LEFT JOIN runtime_tool_outputs o ON o.tool_call_legacy_id = c.legacy_id
+        WHERE c.run_id = #{runId}
+          AND c.provider_call_id = #{toolCallId}
+          AND c.deleted = 0
         LIMIT 1
     </select>
 
     <select id="queryById" resultMap="ToolInvocationMap">
         SELECT <include refid="toolInvocationColumns"/>
-        FROM ai_agent_tool_invocation
-        WHERE id = #{id}
-          AND deleted = 0
+        FROM runtime_tool_calls c
+        LEFT JOIN runtime_tool_outputs o ON o.tool_call_legacy_id = c.legacy_id
+        WHERE c.legacy_id = #{id}
+          AND c.deleted = 0
         LIMIT 1
     </select>
 
     <select id="queryByRunId" resultMap="ToolInvocationMap">
         SELECT <include refid="toolInvocationColumns"/>
-        FROM ai_agent_tool_invocation
-        WHERE run_id = #{runId}
-          AND deleted = 0
-        ORDER BY llm_invocation_id ASC, dispatch_index ASC, id ASC
+        FROM runtime_tool_calls c
+        LEFT JOIN runtime_tool_outputs o ON o.tool_call_legacy_id = c.legacy_id
+        WHERE c.run_id = #{runId}
+          AND c.deleted = 0
+        ORDER BY c.llm_call_id ASC, c.dispatch_index ASC, c.legacy_id ASC
     </select>
 
     <select id="queryByRunIds" resultMap="ToolInvocationMap">
         SELECT <include refid="toolInvocationColumns"/>
-        FROM ai_agent_tool_invocation
-        WHERE deleted = 0
-          AND run_id IN
+        FROM runtime_tool_calls c
+        LEFT JOIN runtime_tool_outputs o ON o.tool_call_legacy_id = c.legacy_id
+        WHERE c.deleted = 0
+          AND c.run_id IN
         <foreach collection="runIds" item="runId" open="(" separator="," close=")">
             #{runId}
         </foreach>
-        ORDER BY run_id ASC, llm_invocation_id ASC, dispatch_index ASC, id ASC
+        ORDER BY c.run_id ASC, c.llm_call_id ASC, c.dispatch_index ASC, c.legacy_id ASC
     </select>
 
     <select id="queryByLlmInvocationIds" resultMap="ToolInvocationMap">
         SELECT <include refid="toolInvocationColumns"/>
-        FROM ai_agent_tool_invocation
-        WHERE deleted = 0
-          AND llm_invocation_id IN
+        FROM runtime_tool_calls c
+        LEFT JOIN runtime_tool_outputs o ON o.tool_call_legacy_id = c.legacy_id
+        WHERE c.deleted = 0
+          AND c.llm_call_id IN
         <foreach collection="llmInvocationIds" item="llmInvocationId" open="(" separator="," close=")">
             #{llmInvocationId}
         </foreach>
-        ORDER BY llm_invocation_id ASC, dispatch_index ASC, id ASC
+        ORDER BY c.llm_call_id ASC, c.dispatch_index ASC, c.legacy_id ASC
     </select>
 
     <select id="queryDirectSubagentDispatches" resultMap="SubagentDispatchViewMap">
-        SELECT t.id,
+        SELECT t.legacy_id AS id,
                t.run_id,
                r.request_id,
                r.session_id,
-               t.tool_call_id,
+               t.provider_call_id AS tool_call_id,
                t.parent_tool_call_id,
                t.sub_agent_id,
                t.sub_agent_type,
                t.sub_agent_description,
                t.child_session_id,
                t.child_request_id,
-               t.status,
+               t.status_code AS status,
                t.started_at,
                t.finished_at,
                t.create_time
-        FROM ai_agent_tool_invocation t
-        INNER JOIN ai_agent_dialogue_run r ON r.id = t.run_id AND r.deleted = 0
+        FROM runtime_tool_calls t
+        INNER JOIN runtime_work_items r ON r.work_class = 'run' AND r.legacy_id = t.run_id AND r.deleted = 0
         WHERE r.session_id = #{sessionId}
           AND r.deleted = 0
           AND t.deleted = 0
           AND t.child_session_id IS NOT NULL
           AND t.child_session_id &lt;&gt; ''
-        ORDER BY t.started_at ASC, t.id ASC
+        ORDER BY t.started_at ASC, t.legacy_id ASC
         LIMIT #{limit}
     </select>
 
     <select id="queryDirectSubagentDispatchesByChildSessionIds" resultMap="SubagentDispatchViewMap">
-        SELECT t.id,
+        SELECT t.legacy_id AS id,
                t.run_id,
                r.request_id,
                r.session_id,
-               t.tool_call_id,
+               t.provider_call_id AS tool_call_id,
                t.parent_tool_call_id,
                t.sub_agent_id,
                t.sub_agent_type,
                t.sub_agent_description,
                t.child_session_id,
                t.child_request_id,
-               t.status,
+               t.status_code AS status,
                t.started_at,
                t.finished_at,
                t.create_time
-        FROM ai_agent_tool_invocation t
-        INNER JOIN ai_agent_dialogue_run r ON r.id = t.run_id AND r.deleted = 0
+        FROM runtime_tool_calls t
+        INNER JOIN runtime_work_items r ON r.work_class = 'run' AND r.legacy_id = t.run_id AND r.deleted = 0
         WHERE r.session_id = #{sessionId}
           AND r.deleted = 0
           AND t.deleted = 0
@@ -252,34 +261,36 @@
         <foreach collection="childSessionIds" item="childSessionId" open="(" separator="," close=")">
             #{childSessionId}
         </foreach>
-        ORDER BY t.started_at ASC, t.id ASC
+        ORDER BY t.started_at ASC, t.legacy_id ASC
     </select>
 
     <select id="queryOrphanedRunningToolInvocations" resultMap="ToolInvocationMap">
-        SELECT t.id, t.run_id, t.llm_invocation_id, t.tool_call_id, t.parent_tool_call_id,
+        SELECT t.legacy_id AS id, t.run_id, t.llm_call_id AS llm_invocation_id, t.provider_call_id AS tool_call_id, t.parent_tool_call_id,
                t.sub_agent_id, t.sub_agent_type, t.sub_agent_description, t.dispatch_index,
                t.child_session_id, t.child_request_id,
-               t.agent_name, t.step_no, t.tool_name, t.tool_provider, t.input_json,
-               t.model_content_json, t.tool_result, t.status, t.error_msg, t.started_at, t.finished_at,
+               t.agent_name, t.step_no, t.tool_name, t.tool_provider, CAST(t.arguments_json AS CHAR) AS input_json,
+               o.model_content_json, o.output_text AS tool_result, t.status_code AS status,
+               COALESCE(o.error_text, t.error_msg) AS error_msg, t.started_at, t.finished_at,
                t.duration_ms, t.create_time, t.update_time, t.deleted
-        FROM ai_agent_tool_invocation t
-        INNER JOIN ai_agent_dialogue_run r ON r.id = t.run_id AND r.deleted = 0
-        WHERE t.status = 0
+        FROM runtime_tool_calls t
+        LEFT JOIN runtime_tool_outputs o ON o.tool_call_legacy_id = t.legacy_id
+        INNER JOIN runtime_work_items r ON r.work_class = 'run' AND r.legacy_id = t.run_id AND r.deleted = 0
+        WHERE t.status_code = 0
           AND t.finished_at IS NULL
           AND t.deleted = 0
-          AND r.status IN (1, 2, 3, 4)
+          AND r.status_code IN (1, 2, 3, 4)
           AND t.started_at &lt; #{startedBefore}
-        ORDER BY t.started_at ASC, t.id ASC
+        ORDER BY t.started_at ASC, t.legacy_id ASC
         LIMIT #{limit}
     </select>
 
     <select id="queryRecentByToolName" resultMap="ToolInvocationViewMap">
-        SELECT t.id,
+        SELECT t.legacy_id AS id,
                t.run_id,
-               t.llm_invocation_id,
+               t.llm_call_id AS llm_invocation_id,
                r.request_id,
                r.session_id,
-               t.tool_call_id,
+               t.provider_call_id AS tool_call_id,
                t.parent_tool_call_id,
                t.sub_agent_id,
                t.sub_agent_type,
@@ -291,28 +302,29 @@
                t.step_no,
                t.tool_name,
                t.tool_provider,
-               t.input_json,
-               t.model_content_json,
-               t.tool_result,
-               t.status,
-               t.error_msg,
+               CAST(t.arguments_json AS CHAR) AS input_json,
+               o.model_content_json,
+               o.output_text AS tool_result,
+               t.status_code AS status,
+               COALESCE(o.error_text, t.error_msg) AS error_msg,
                t.duration_ms,
                COALESCE(a.artifact_count, 0) AS artifact_count,
                t.started_at,
                t.finished_at,
                t.create_time
-        FROM ai_agent_tool_invocation t
-        INNER JOIN ai_agent_dialogue_run r ON r.id = t.run_id AND r.deleted = 0
+        FROM runtime_tool_calls t
+        LEFT JOIN runtime_tool_outputs o ON o.tool_call_legacy_id = t.legacy_id
+        INNER JOIN runtime_work_items r ON r.work_class = 'run' AND r.legacy_id = t.run_id AND r.deleted = 0
         LEFT JOIN (
             SELECT tool_invocation_id, COUNT(*) AS artifact_count
             FROM ai_agent_artifact
             WHERE deleted = 0
             GROUP BY tool_invocation_id
-        ) a ON a.tool_invocation_id = t.id
+        ) a ON a.tool_invocation_id = t.legacy_id
         WHERE t.tool_name = #{toolName}
           AND t.deleted = 0
-          AND r.user_id = #{userId}
-        ORDER BY t.create_time DESC, t.id DESC
+          AND r.owner_user_id = #{userId}
+        ORDER BY t.create_time DESC, t.legacy_id DESC
         LIMIT #{limit}
     </select>
 

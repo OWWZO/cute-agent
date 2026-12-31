@@ -71,66 +71,53 @@
     </resultMap>
 
     <sql id="llmInvocationColumns">
-        id, run_id, invocation_seq, retry_attempt, retry_of_invocation_id, agent_name, step_no, call_kind, streaming, model_name,
-        response_text, reasoning_content, provider_state_json, tool_call_count, prompt_tokens, completion_tokens, total_tokens,
-        cached_prompt_tokens, cache_write_prompt_tokens, prompt_text_tokens, prompt_audio_tokens, prompt_image_tokens,
-        completion_text_tokens, completion_audio_tokens, reasoning_tokens, system_fingerprint, provider_request_id,
-        est_total_tokens, est_system_tokens, est_message_tokens, est_tool_tokens, context_breakdown_json,
-        message_count, tool_count, cache_status, cache_risk_flags, finish_reason, failure_code, failure_stage, status, error_msg,
-        started_at, first_token_at, last_chunk_at, chunk_count, stream_completed, tool_call_started,
-        partial_arguments_length, finished_at, duration_ms, create_time, update_time, deleted
+        c.legacy_id AS id, c.run_id, c.invocation_seq, c.retry_attempt, c.retry_of_llm_call_id AS retry_of_invocation_id, c.agent_name, c.step_no, c.call_kind, c.streaming, c.model_name,
+        c.response_text, r.reasoning_text AS reasoning_content, CAST(p.provider_state_json AS CHAR) AS provider_state_json, c.tool_call_count,
+        u.prompt_tokens, u.completion_tokens, u.total_tokens,
+        u.cache_read_tokens AS cached_prompt_tokens, u.cache_write_tokens AS cache_write_prompt_tokens,
+        u.prompt_text_tokens, u.prompt_audio_tokens, u.prompt_image_tokens,
+        u.completion_text_tokens, u.completion_audio_tokens, u.reasoning_tokens,
+        p.system_fingerprint, p.provider_request_id,
+        u.est_total_tokens, u.est_system_tokens, u.est_message_tokens, u.est_tool_tokens, CAST(u.context_breakdown_json AS CHAR) AS context_breakdown_json,
+        c.message_count, c.tool_count, c.cache_status, c.cache_risk_flags, c.finish_reason, c.failure_code, c.failure_stage,
+        c.status_code AS status, c.error_text AS error_msg,
+        c.started_at, c.first_token_at, c.last_chunk_at, c.chunk_count, c.stream_completed, c.tool_call_started,
+        c.partial_arguments_length, c.finished_at, c.duration_ms, c.create_time, c.update_time, c.deleted
     </sql>
 
-    <insert id="insertLlmInvocation" parameterType="org.wwz.ai.domain.agent.ledger.entity.LlmInvocation" useGeneratedKeys="true" keyProperty="id">
-        INSERT INTO ai_agent_llm_invocation (
-            run_id, invocation_seq, retry_attempt, retry_of_invocation_id, agent_name, step_no, call_kind, streaming, model_name, response_text, reasoning_content,
-            tool_call_count, prompt_tokens, completion_tokens, total_tokens,
-            cached_prompt_tokens, cache_write_prompt_tokens, prompt_text_tokens, prompt_audio_tokens, prompt_image_tokens,
-            completion_text_tokens, completion_audio_tokens, reasoning_tokens,
-            system_fingerprint, provider_request_id, est_total_tokens, est_system_tokens, est_message_tokens, est_tool_tokens, context_breakdown_json,
+    <insert id="insertLlmInvocation" parameterType="org.wwz.ai.domain.agent.ledger.entity.LlmInvocation" useGeneratedKeys="true" keyProperty="id" keyColumn="legacy_id">
+        INSERT INTO runtime_llm_calls (
+            llm_call_uuid, run_id, invocation_seq, retry_attempt, retry_of_llm_call_id, agent_name, step_no,
+            call_kind, streaming, model_name, response_text, tool_call_count,
             message_count, tool_count, cache_status, cache_risk_flags,
-            finish_reason, failure_code, failure_stage, status, error_msg,
+            finish_reason, failure_code, failure_stage, status, status_code, error_text,
             started_at, first_token_at, last_chunk_at, chunk_count, stream_completed, tool_call_started,
             partial_arguments_length, finished_at, duration_ms, create_time, update_time, deleted
         ) VALUES (
-            #{runId}, #{invocationSeq}, COALESCE(#{retryAttempt}, 1), #{retryOfInvocationId}, #{agentName}, #{stepNo}, #{callKind}, #{streaming}, #{modelName}, #{responseText}, #{reasoningContent},
-            #{toolCallCount}, #{promptTokens}, #{completionTokens}, #{totalTokens},
-            #{cachedPromptTokens}, #{cacheWritePromptTokens}, #{promptTextTokens}, #{promptAudioTokens}, #{promptImageTokens},
-            #{completionTextTokens}, #{completionAudioTokens}, #{reasoningTokens},
-            #{systemFingerprint}, #{providerRequestId}, #{estTotalTokens}, #{estSystemTokens}, #{estMessageTokens}, #{estToolTokens}, #{contextBreakdownJson},
+            UUID(), #{runId}, #{invocationSeq}, COALESCE(#{retryAttempt}, 1), #{retryOfInvocationId}, #{agentName}, #{stepNo},
+            #{callKind}, #{streaming}, #{modelName}, #{responseText}, #{toolCallCount},
             #{messageCount}, #{toolCount}, #{cacheStatus}, #{cacheRiskFlags},
-            #{finishReason}, #{failureCode}, #{failureStage}, #{status}, #{errorMsg},
+            #{finishReason}, #{failureCode}, #{failureStage},
+            CASE COALESCE(#{status},0) WHEN 0 THEN 'running' WHEN 1 THEN 'completed' ELSE 'failed' END,
+            COALESCE(#{status},0), #{errorMsg},
             #{startedAt}, #{firstTokenAt}, #{lastChunkAt}, #{chunkCount}, #{streamCompleted}, #{toolCallStarted},
             #{partialArgumentsLength}, #{finishedAt}, #{durationMs}, NOW(), NOW(), 0
         )
     </insert>
 
     <update id="updateLlmInvocationFinish" parameterType="org.wwz.ai.domain.agent.ledger.entity.LlmInvocation">
-        UPDATE ai_agent_llm_invocation
-        SET status = #{status},
+        UPDATE runtime_llm_calls
+        SET status_code = #{status},
+            status = CASE COALESCE(#{status},0) WHEN 0 THEN 'running' WHEN 1 THEN 'completed' ELSE 'failed' END,
             retry_attempt = COALESCE(#{retryAttempt}, retry_attempt),
             response_text = #{responseText},
-            reasoning_content = #{reasoningContent},
-            provider_state_json = #{providerStateJson},
             tool_call_count = #{toolCallCount},
-            prompt_tokens = #{promptTokens},
-            completion_tokens = #{completionTokens},
-            total_tokens = #{totalTokens},
-            cached_prompt_tokens = #{cachedPromptTokens},
-            cache_write_prompt_tokens = #{cacheWritePromptTokens},
-            prompt_text_tokens = #{promptTextTokens},
-            prompt_audio_tokens = #{promptAudioTokens},
-            prompt_image_tokens = #{promptImageTokens},
-            completion_text_tokens = #{completionTextTokens},
-            completion_audio_tokens = #{completionAudioTokens},
-            reasoning_tokens = #{reasoningTokens},
             cache_status = #{cacheStatus},
             cache_risk_flags = #{cacheRiskFlags},
             finish_reason = #{finishReason},
             failure_code = #{failureCode},
             failure_stage = #{failureStage},
-            provider_request_id = COALESCE(#{providerRequestId}, provider_request_id),
-            error_msg = #{errorMsg},
+            error_text = #{errorMsg},
             first_token_at = #{firstTokenAt},
             last_chunk_at = #{lastChunkAt},
             chunk_count = #{chunkCount},
@@ -143,76 +130,90 @@
                 ELSE TIMESTAMPDIFF(MICROSECOND, started_at, #{finishedAt}) / 1000
             END,
             update_time = NOW()
-        WHERE id = #{id}
+        WHERE legacy_id = #{id}
           AND deleted = 0
     </update>
 
     <update id="updateLlmInvocationReconcileFinish" parameterType="org.wwz.ai.domain.agent.ledger.entity.LlmInvocation">
-        UPDATE ai_agent_llm_invocation
-        SET status = #{status},
+        UPDATE runtime_llm_calls
+        SET status_code = #{status},
+            status = CASE COALESCE(#{status},0) WHEN 0 THEN 'running' WHEN 1 THEN 'completed' ELSE 'failed' END,
             finish_reason = #{finishReason},
             failure_code = #{failureCode},
             failure_stage = #{failureStage},
-            error_msg = #{errorMsg},
+            error_text = #{errorMsg},
             finished_at = #{finishedAt},
             duration_ms = CASE
                 WHEN started_at IS NULL OR #{finishedAt} IS NULL THEN duration_ms
                 ELSE TIMESTAMPDIFF(MICROSECOND, started_at, #{finishedAt}) / 1000
             END,
             update_time = NOW()
-        WHERE id = #{id}
+        WHERE legacy_id = #{id}
           AND deleted = 0
-          AND status = 0
-          AND finished_at IS NULL
+          AND status_code = 0
+          AND c.finished_at IS NULL
     </update>
 
     <select id="queryOrphanedRunningLlmInvocations" resultMap="LlmInvocationMap">
         SELECT <include refid="llmInvocationColumns"/>
-        FROM ai_agent_llm_invocation
-        WHERE status = 0
-          AND finished_at IS NULL
-          AND deleted = 0
-          AND COALESCE(last_chunk_at, first_token_at, started_at) &lt; #{startedBefore}
-        ORDER BY COALESCE(last_chunk_at, first_token_at, started_at) ASC, id ASC
+        FROM runtime_llm_calls c
+        LEFT JOIN agent_token_usage u ON u.llm_call_id = c.legacy_id
+        LEFT JOIN runtime_llm_provider_state p ON p.llm_call_id = c.legacy_id
+        LEFT JOIN runtime_llm_reasoning r ON r.llm_call_id = c.legacy_id
+        WHERE c.status_code = 0
+          AND c.finished_at IS NULL
+          AND c.deleted = 0
+          AND COALESCE(c.last_chunk_at, c.first_token_at, c.started_at) &lt; #{startedBefore}
+        ORDER BY COALESCE(c.last_chunk_at, c.first_token_at, c.started_at) ASC, c.legacy_id ASC
         LIMIT #{limit}
     </select>
 
     <select id="queryByRunId" resultMap="LlmInvocationMap">
         SELECT <include refid="llmInvocationColumns"/>
-        FROM ai_agent_llm_invocation
-        WHERE run_id = #{runId}
+        FROM runtime_llm_calls c
+        LEFT JOIN agent_token_usage u ON u.llm_call_id = c.legacy_id
+        LEFT JOIN runtime_llm_provider_state p ON p.llm_call_id = c.legacy_id
+        LEFT JOIN runtime_llm_reasoning r ON r.llm_call_id = c.legacy_id
+        WHERE c.run_id = #{runId}
           AND deleted = 0
-        ORDER BY invocation_seq ASC, id ASC
+        ORDER BY c.invocation_seq ASC, c.legacy_id ASC
     </select>
 
     <select id="queryById" resultMap="LlmInvocationMap">
         SELECT <include refid="llmInvocationColumns"/>
-        FROM ai_agent_llm_invocation
-        WHERE id = #{id}
+        FROM runtime_llm_calls c
+        LEFT JOIN agent_token_usage u ON u.llm_call_id = c.legacy_id
+        LEFT JOIN runtime_llm_provider_state p ON p.llm_call_id = c.legacy_id
+        LEFT JOIN runtime_llm_reasoning r ON r.llm_call_id = c.legacy_id
+        WHERE c.legacy_id = #{id}
           AND deleted = 0
         LIMIT 1
     </select>
 
     <select id="queryByRunIds" resultMap="LlmInvocationMap">
         SELECT <include refid="llmInvocationColumns"/>
-        FROM ai_agent_llm_invocation
-        WHERE deleted = 0
-          AND run_id IN
+        FROM runtime_llm_calls c
+        LEFT JOIN agent_token_usage u ON u.llm_call_id = c.legacy_id
+        LEFT JOIN runtime_llm_provider_state p ON p.llm_call_id = c.legacy_id
+        LEFT JOIN runtime_llm_reasoning r ON r.llm_call_id = c.legacy_id
+        WHERE c.deleted = 0
+          AND c.run_id IN
         <foreach collection="runIds" item="runId" open="(" separator="," close=")">
             #{runId}
         </foreach>
-        ORDER BY run_id ASC, invocation_seq ASC, id ASC
+        ORDER BY c.run_id ASC, c.invocation_seq ASC, c.legacy_id ASC
     </select>
 
     <!-- 每个 run 只取最后一次 LLM 调用的 usage；摘要页不加载响应正文和过程事实。 -->
     <select id="queryUsageSummariesByRunIds" resultMap="LlmUsageSummaryMap">
-        SELECT s.run_id, s.model_name, s.prompt_tokens, s.completion_tokens,
-               s.est_total_tokens, s.est_system_tokens, s.est_message_tokens, s.est_tool_tokens,
-               s.context_breakdown_json
-        FROM ai_agent_llm_invocation s
+        SELECT s.run_id, s.model_name, u.prompt_tokens, u.completion_tokens,
+               u.est_total_tokens, u.est_system_tokens, u.est_message_tokens, u.est_tool_tokens,
+               CAST(u.context_breakdown_json AS CHAR) AS context_breakdown_json
+        FROM runtime_llm_calls s
+        LEFT JOIN agent_token_usage u ON u.llm_call_id = s.legacy_id
         INNER JOIN (
-            SELECT run_id, MAX(id) AS usage_id
-            FROM ai_agent_llm_invocation x
+            SELECT run_id, MAX(legacy_id) AS usage_id
+            FROM runtime_llm_calls x
             WHERE x.deleted = 0
               AND x.run_id IN
             <foreach collection="runIds" item="runId" open="(" separator="," close=")">
@@ -220,14 +221,12 @@
             </foreach>
               AND (x.call_kind NOT LIKE 'internal%'
                    OR NOT EXISTS (
-                       SELECT 1
-                       FROM ai_agent_llm_invocation y
-                       WHERE y.run_id = x.run_id
-                         AND y.deleted = 0
+                       SELECT 1 FROM runtime_llm_calls y
+                       WHERE y.run_id = x.run_id AND y.deleted = 0
                          AND y.call_kind NOT LIKE 'internal%'
                    ))
             GROUP BY run_id
-        ) latest ON latest.usage_id = s.id
+        ) latest ON latest.usage_id = s.legacy_id
         WHERE s.deleted = 0
         ORDER BY s.run_id ASC
     </select>
@@ -238,23 +237,19 @@
     </resultMap>
 
     <select id="queryProviderStatesByIds" resultMap="LlmProviderStateMap">
-        SELECT id, provider_state_json
-        FROM ai_agent_llm_invocation
-        WHERE deleted = 0
-          AND provider_state_json IS NOT NULL
-          AND id IN
+        SELECT llm_call_id AS id, CAST(provider_state_json AS CHAR) AS provider_state_json
+        FROM runtime_llm_provider_state
+        WHERE provider_state_json IS NOT NULL
+          AND llm_call_id IN
         <foreach collection="ids" item="id" open="(" separator="," close=")">
             #{id}
         </foreach>
     </select>
 
-    <update id="clearProviderStateByRunId">
-        UPDATE ai_agent_llm_invocation
-        SET provider_state_json = NULL,
-            update_time = NOW()
-        WHERE run_id = #{runId}
-          AND deleted = 0
-          AND provider_state_json IS NOT NULL
-    </update>
+    <delete id="clearProviderStateByRunId">
+        DELETE p FROM runtime_llm_provider_state p
+        INNER JOIN runtime_llm_calls c ON c.legacy_id = p.llm_call_id
+        WHERE c.run_id = #{runId} AND c.deleted = 0
+    </delete>
 
 </mapper>

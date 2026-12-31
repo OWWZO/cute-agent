@@ -26,64 +26,59 @@
     </resultMap>
 
     <insert id="insert" parameterType="map">
-        INSERT INTO ai_agent_tool_output_image_generation (
-            tool_invocation_id, run_id, request_id, request_source, session_id, owner_user_id, tool_call_id, status, error_msg,
-            prompt, mode, summary, size, batch_count, source_image_count, mask_image_count, used_fallback, created_at, updated_at
+        INSERT INTO runtime_tool_output_payloads (
+            payload_id, owner_user_id, tool_invocation_id, run_id, request_id, session_id, tool_call_id,
+            payload_type, payload_json, status_code, error_msg, request_source, created_at, updated_at
         )
-        SELECT
-            #{row.toolInvocationId}, #{row.runId}, #{row.requestId}, #{row.requestSource}, #{row.sessionId}, #{row.ownerUserId}, #{row.toolCallId}, #{row.status}, #{row.errorMsg},
-            #{row.prompt}, #{row.mode}, #{row.summary}, #{row.size}, #{row.batchCount}, #{row.sourceImageCount}, #{row.maskImageCount}, #{row.usedFallback}, NOW(), NOW()
+        SELECT UUID(), #{row.ownerUserId}, #{row.toolInvocationId}, #{row.runId}, #{row.requestId},
+               #{row.sessionId}, #{row.toolCallId}, 'image_generation', JSON_OBJECT('prompt', #{row.prompt}, 'mode', #{row.mode}, 'summary', #{row.summary}, 'size', #{row.size}, 'batch_count', #{row.batchCount}, 'source_image_count', #{row.sourceImageCount}, 'mask_image_count', #{row.maskImageCount}, 'used_fallback', #{row.usedFallback}),
+               COALESCE(#{row.status},0), #{row.errorMsg}, #{row.requestSource}, NOW(3), NOW(3)
         FROM DUAL
         WHERE NOT EXISTS (
-            SELECT 1
-            FROM ai_agent_tool_output_image_generation
-            WHERE (#{row.toolInvocationId} IS NOT NULL AND tool_invocation_id = #{row.toolInvocationId})
-               OR (request_id = #{row.requestId} AND tool_call_id = #{row.toolCallId})
+            SELECT 1 FROM runtime_tool_output_payloads
+            WHERE payload_type = 'image_generation'
+              AND ((#{row.toolInvocationId} IS NOT NULL AND tool_invocation_id = #{row.toolInvocationId})
+               OR (request_id = #{row.requestId} AND tool_call_id = #{row.toolCallId}))
         )
     </insert>
 
     <select id="queryByToolInvocationId" resultType="map">
-        SELECT id, tool_invocation_id, run_id, request_id, request_source, session_id, owner_user_id, tool_call_id, status, error_msg,
-               prompt, mode, summary, size, batch_count, source_image_count, mask_image_count, used_fallback, created_at, updated_at
-        FROM ai_agent_tool_output_image_generation
-        WHERE tool_invocation_id = #{toolInvocationId}
+        SELECT payload_id AS id, tool_invocation_id, run_id, request_id, request_source, session_id, owner_user_id, tool_call_id, status_code AS status, error_msg, JSON_UNQUOTE(JSON_EXTRACT(payload_json,'$.prompt')) AS prompt, JSON_UNQUOTE(JSON_EXTRACT(payload_json,'$.mode')) AS mode, JSON_UNQUOTE(JSON_EXTRACT(payload_json,'$.summary')) AS summary, JSON_UNQUOTE(JSON_EXTRACT(payload_json,'$.size')) AS size, CAST(JSON_EXTRACT(payload_json,'$.batch_count') AS SIGNED) AS batch_count, CAST(JSON_EXTRACT(payload_json,'$.source_image_count') AS SIGNED) AS source_image_count, CAST(JSON_EXTRACT(payload_json,'$.mask_image_count') AS SIGNED) AS mask_image_count, CAST(JSON_EXTRACT(payload_json,'$.used_fallback') AS SIGNED) AS used_fallback, created_at, updated_at
+        FROM runtime_tool_output_payloads
+        WHERE payload_type = 'image_generation' AND tool_invocation_id = #{toolInvocationId}
         LIMIT 1
     </select>
 
     <select id="queryByToolInvocationIds" resultType="map">
-        SELECT id, tool_invocation_id, run_id, request_id, request_source, session_id, owner_user_id, tool_call_id, status, error_msg,
-               prompt, mode, summary, size, batch_count, source_image_count, mask_image_count, used_fallback, created_at, updated_at
-        FROM ai_agent_tool_output_image_generation
-        WHERE tool_invocation_id IN
+        SELECT payload_id AS id, tool_invocation_id, run_id, request_id, request_source, session_id, owner_user_id, tool_call_id, status_code AS status, error_msg, JSON_UNQUOTE(JSON_EXTRACT(payload_json,'$.prompt')) AS prompt, JSON_UNQUOTE(JSON_EXTRACT(payload_json,'$.mode')) AS mode, JSON_UNQUOTE(JSON_EXTRACT(payload_json,'$.summary')) AS summary, JSON_UNQUOTE(JSON_EXTRACT(payload_json,'$.size')) AS size, CAST(JSON_EXTRACT(payload_json,'$.batch_count') AS SIGNED) AS batch_count, CAST(JSON_EXTRACT(payload_json,'$.source_image_count') AS SIGNED) AS source_image_count, CAST(JSON_EXTRACT(payload_json,'$.mask_image_count') AS SIGNED) AS mask_image_count, CAST(JSON_EXTRACT(payload_json,'$.used_fallback') AS SIGNED) AS used_fallback, created_at, updated_at
+        FROM runtime_tool_output_payloads
+        WHERE payload_type = 'image_generation' AND tool_invocation_id IN
         <foreach collection="toolInvocationIds" item="toolInvocationId" open="(" separator="," close=")">
             #{toolInvocationId}
         </foreach>
-        ORDER BY tool_invocation_id ASC, id ASC
+        ORDER BY tool_invocation_id ASC, created_at ASC
     </select>
 
     <select id="queryByRequestToolCall" resultType="map">
-        SELECT id, tool_invocation_id, run_id, request_id, request_source, session_id, owner_user_id, tool_call_id, status, error_msg,
-               prompt, mode, summary, size, batch_count, source_image_count, mask_image_count, used_fallback, created_at, updated_at
-        FROM ai_agent_tool_output_image_generation
-        WHERE request_id = #{requestId}
+        SELECT payload_id AS id, tool_invocation_id, run_id, request_id, request_source, session_id, owner_user_id, tool_call_id, status_code AS status, error_msg, JSON_UNQUOTE(JSON_EXTRACT(payload_json,'$.prompt')) AS prompt, JSON_UNQUOTE(JSON_EXTRACT(payload_json,'$.mode')) AS mode, JSON_UNQUOTE(JSON_EXTRACT(payload_json,'$.summary')) AS summary, JSON_UNQUOTE(JSON_EXTRACT(payload_json,'$.size')) AS size, CAST(JSON_EXTRACT(payload_json,'$.batch_count') AS SIGNED) AS batch_count, CAST(JSON_EXTRACT(payload_json,'$.source_image_count') AS SIGNED) AS source_image_count, CAST(JSON_EXTRACT(payload_json,'$.mask_image_count') AS SIGNED) AS mask_image_count, CAST(JSON_EXTRACT(payload_json,'$.used_fallback') AS SIGNED) AS used_fallback, created_at, updated_at
+        FROM runtime_tool_output_payloads
+        WHERE payload_type = 'image_generation' AND request_id = #{requestId}
           AND tool_call_id = #{toolCallId}
         LIMIT 1
     </select>
 
     <select id="countByRequestSourceAndOwner" resultType="int">
-        SELECT COUNT(1)
-        FROM ai_agent_tool_output_image_generation
-        WHERE request_source = #{requestSource}
+        SELECT COUNT(1) FROM runtime_tool_output_payloads
+        WHERE payload_type = 'image_generation' AND request_source = #{requestSource}
           AND owner_user_id = #{ownerUserId}
     </select>
 
     <select id="queryPageByRequestSourceAndOwner" resultType="map">
-        SELECT id, tool_invocation_id, run_id, request_id, request_source, session_id, owner_user_id, tool_call_id, status, error_msg,
-               prompt, mode, summary, size, batch_count, source_image_count, mask_image_count, used_fallback, created_at, updated_at
-        FROM ai_agent_tool_output_image_generation
-        WHERE request_source = #{requestSource}
+        SELECT payload_id AS id, tool_invocation_id, run_id, request_id, request_source, session_id, owner_user_id, tool_call_id, status_code AS status, error_msg, JSON_UNQUOTE(JSON_EXTRACT(payload_json,'$.prompt')) AS prompt, JSON_UNQUOTE(JSON_EXTRACT(payload_json,'$.mode')) AS mode, JSON_UNQUOTE(JSON_EXTRACT(payload_json,'$.summary')) AS summary, JSON_UNQUOTE(JSON_EXTRACT(payload_json,'$.size')) AS size, CAST(JSON_EXTRACT(payload_json,'$.batch_count') AS SIGNED) AS batch_count, CAST(JSON_EXTRACT(payload_json,'$.source_image_count') AS SIGNED) AS source_image_count, CAST(JSON_EXTRACT(payload_json,'$.mask_image_count') AS SIGNED) AS mask_image_count, CAST(JSON_EXTRACT(payload_json,'$.used_fallback') AS SIGNED) AS used_fallback, created_at, updated_at
+        FROM runtime_tool_output_payloads
+        WHERE payload_type = 'image_generation' AND request_source = #{requestSource}
           AND owner_user_id = #{ownerUserId}
-        ORDER BY created_at DESC, id DESC
+        ORDER BY created_at DESC, payload_id DESC
         LIMIT #{offset}, #{limit}
     </select>
 

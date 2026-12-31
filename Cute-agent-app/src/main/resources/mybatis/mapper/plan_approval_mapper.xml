@@ -23,116 +23,118 @@
         <result column="deleted" property="deleted"/>
     </resultMap>
 
-    <insert id="insert" parameterType="org.wwz.ai.infrastructure.dao.cute.po.PlanApprovalPO" useGeneratedKeys="true" keyProperty="id">
-        INSERT INTO ai_agent_plan_approval (
-            approval_id, user_id, session_id, source_run_id, source_request_id,
-            tool_invocation_id, tool_call_id, plan_content, plan_file_path, decision_json, status,
+    <insert id="insert" parameterType="org.wwz.ai.infrastructure.dao.cute.po.PlanApprovalPO" useGeneratedKeys="true" keyProperty="id" keyColumn="legacy_id">
+        INSERT INTO runtime_interactions (
+            interaction_id, kind, owner_user_id, agent_id, session_id, source_run_id, request_id,
+            tool_invocation_id, tool_call_id, plan_content, plan_file_path, decision_json, state,
             expires_at, resume_request_id, resume_context_json, create_time, update_time, deleted
         ) VALUES (
-            #{approvalId}, #{userId}, #{sessionId}, #{sourceRunId}, #{sourceRequestId},
+            #{approvalId}, 'plan_approval', #{userId}, #{sessionId}, #{sessionId}, #{sourceRunId}, #{sourceRequestId},
             #{toolInvocationId}, #{toolCallId}, #{planContent}, #{planFilePath}, #{decisionJson}, #{status},
             #{expiresAt}, #{resumeRequestId}, #{resumeContextJson}, NOW(), NOW(), 0
         )
     </insert>
 
     <select id="selectByApprovalId" resultMap="PlanApprovalMap">
-        SELECT *
-        FROM ai_agent_plan_approval
-        WHERE approval_id = #{approvalId}
+        SELECT legacy_id AS id, interaction_id AS approval_id, owner_user_id AS user_id, session_id, source_run_id, request_id AS source_request_id, tool_invocation_id, tool_call_id, plan_content, plan_file_path, decision_json, state AS status, expires_at, resume_request_id, resume_context_json, create_time, update_time, deleted
+        FROM runtime_interactions
+        WHERE interaction_id = #{approvalId}
           AND deleted = 0
         LIMIT 1
     </select>
 
     <select id="selectByResumeRequestId" resultMap="PlanApprovalMap">
-        SELECT *
-        FROM ai_agent_plan_approval
+        SELECT legacy_id AS id, interaction_id AS approval_id, owner_user_id AS user_id, session_id, source_run_id, request_id AS source_request_id, tool_invocation_id, tool_call_id, plan_content, plan_file_path, decision_json, state AS status, expires_at, resume_request_id, resume_context_json, create_time, update_time, deleted
+        FROM runtime_interactions
         WHERE resume_request_id = #{resumeRequestId}
           AND deleted = 0
         LIMIT 1
     </select>
 
     <select id="selectOpenBySessionId" resultMap="PlanApprovalMap">
-        SELECT *
-        FROM ai_agent_plan_approval
+        SELECT legacy_id AS id, interaction_id AS approval_id, owner_user_id AS user_id, session_id, source_run_id, request_id AS source_request_id, tool_invocation_id, tool_call_id, plan_content, plan_file_path, decision_json, state AS status, expires_at, resume_request_id, resume_context_json, create_time, update_time, deleted
+        FROM runtime_interactions
         WHERE session_id = #{sessionId}
+          AND kind = 'plan_approval'
           AND deleted = 0
-          AND status IN ('PENDING', 'RESUME_PENDING', 'RESUMING', 'ANSWERED')
-        ORDER BY create_time DESC, id DESC
+          AND state IN ('PENDING', 'RESUME_PENDING', 'RESUMING', 'ANSWERED')
+        ORDER BY create_time DESC, legacy_id DESC
     </select>
 
     <select id="countOpenBySessionId" resultType="int">
         SELECT COUNT(1)
-        FROM ai_agent_plan_approval
+        FROM runtime_interactions
         WHERE session_id = #{sessionId}
+          AND kind = 'plan_approval'
           AND deleted = 0
-          AND status IN ('PENDING', 'RESUME_PENDING', 'RESUMING')
+          AND state IN ('PENDING', 'RESUME_PENDING', 'RESUMING')
     </select>
 
     <update id="casDecidePending">
-        UPDATE ai_agent_plan_approval
-        SET status = 'RESUME_PENDING',
+        UPDATE runtime_interactions
+        SET state = 'RESUME_PENDING',
             decision_json = #{decisionJson},
             resume_request_id = #{resumeRequestId},
             update_time = NOW()
-        WHERE approval_id = #{approvalId}
+        WHERE interaction_id = #{approvalId}
           AND deleted = 0
-          AND status = 'PENDING'
+          AND state = 'PENDING'
           <if test="userId != null and userId != ''">
-              AND (user_id IS NULL OR user_id = #{userId})
+              AND (owner_user_id IS NULL OR owner_user_id = #{userId})
           </if>
     </update>
 
     <update id="casClaimResume">
-        UPDATE ai_agent_plan_approval
-        SET status = 'RESUMING',
+        UPDATE runtime_interactions
+        SET state = 'RESUMING',
             update_time = NOW()
         WHERE resume_request_id = #{resumeRequestId}
           AND deleted = 0
-          AND status = 'RESUME_PENDING'
+          AND state = 'RESUME_PENDING'
           <if test="userId != null and userId != ''">
-              AND (user_id IS NULL OR user_id = #{userId})
+              AND (owner_user_id IS NULL OR owner_user_id = #{userId})
           </if>
     </update>
 
     <update id="markAnswered">
-        UPDATE ai_agent_plan_approval
-        SET status = 'ANSWERED',
+        UPDATE runtime_interactions
+        SET state = 'ANSWERED',
             update_time = NOW()
-        WHERE approval_id = #{approvalId}
+        WHERE interaction_id = #{approvalId}
           AND deleted = 0
-          AND status = 'RESUMING'
+          AND state = 'RESUMING'
     </update>
 
     <update id="markFailed">
-        UPDATE ai_agent_plan_approval
-        SET status = #{status},
+        UPDATE runtime_interactions
+        SET state = #{status},
             update_time = NOW()
-        WHERE approval_id = #{approvalId}
+        WHERE interaction_id = #{approvalId}
           AND deleted = 0
     </update>
 
     <update id="casCancel">
-        UPDATE ai_agent_plan_approval
-        SET status = 'CANCELLED',
+        UPDATE runtime_interactions
+        SET state = 'CANCELLED',
             update_time = NOW()
-        WHERE approval_id = #{approvalId}
+        WHERE interaction_id = #{approvalId}
           AND deleted = 0
-          AND status IN
+          AND state IN
           <foreach collection="fromStatuses" item="st" open="(" separator="," close=")">
               #{st}
           </foreach>
           <if test="userId != null and userId != ''">
-              AND (user_id IS NULL OR user_id = #{userId})
+              AND (owner_user_id IS NULL OR owner_user_id = #{userId})
           </if>
     </update>
 
     <update id="cancelBySourceRequestId">
-        UPDATE ai_agent_plan_approval
-        SET status = 'CANCELLED',
+        UPDATE runtime_interactions
+        SET state = 'CANCELLED',
             update_time = NOW()
-        WHERE source_request_id = #{sourceRequestId}
+        WHERE request_id = #{sourceRequestId}
           AND deleted = 0
-          AND status IN
+          AND state IN
           <foreach collection="fromStatuses" item="st" open="(" separator="," close=")">
               #{st}
           </foreach>

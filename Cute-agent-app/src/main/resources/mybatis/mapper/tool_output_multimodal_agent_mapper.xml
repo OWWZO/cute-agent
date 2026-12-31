@@ -18,46 +18,43 @@
     </resultMap>
 
     <insert id="insert" parameterType="map">
-        INSERT INTO ai_agent_tool_output_multimodal_agent (
-            tool_invocation_id, run_id, request_id, session_id, tool_call_id, status, error_msg,
-            summary, markdown_content, created_at, updated_at
+        INSERT INTO runtime_tool_output_payloads (
+            payload_id, owner_user_id, tool_invocation_id, run_id, request_id, session_id, tool_call_id,
+            payload_type, payload_json, status_code, error_msg, request_source, created_at, updated_at
         )
-        SELECT
-            #{row.toolInvocationId}, #{row.runId}, #{row.requestId}, #{row.sessionId}, #{row.toolCallId}, #{row.status}, #{row.errorMsg},
-            #{row.summary}, #{row.markdownContent}, NOW(), NOW()
+        SELECT UUID(), #{row.ownerUserId}, #{row.toolInvocationId}, #{row.runId}, #{row.requestId},
+               #{row.sessionId}, #{row.toolCallId}, 'multimodal_agent', JSON_OBJECT('summary', #{row.summary}, 'markdown_content', #{row.markdownContent}),
+               COALESCE(#{row.status},0), #{row.errorMsg}, #{row.requestSource}, NOW(3), NOW(3)
         FROM DUAL
         WHERE NOT EXISTS (
-            SELECT 1
-            FROM ai_agent_tool_output_multimodal_agent
-            WHERE (#{row.toolInvocationId} IS NOT NULL AND tool_invocation_id = #{row.toolInvocationId})
-               OR (request_id = #{row.requestId} AND tool_call_id = #{row.toolCallId})
+            SELECT 1 FROM runtime_tool_output_payloads
+            WHERE payload_type = 'multimodal_agent'
+              AND ((#{row.toolInvocationId} IS NOT NULL AND tool_invocation_id = #{row.toolInvocationId})
+               OR (request_id = #{row.requestId} AND tool_call_id = #{row.toolCallId}))
         )
     </insert>
 
     <select id="queryByToolInvocationId" resultType="map">
-        SELECT id, tool_invocation_id, run_id, request_id, session_id, tool_call_id, status, error_msg,
-               summary, markdown_content, created_at, updated_at
-        FROM ai_agent_tool_output_multimodal_agent
-        WHERE tool_invocation_id = #{toolInvocationId}
+        SELECT payload_id AS id, tool_invocation_id, run_id, request_id, session_id, tool_call_id, status_code AS status, error_msg, JSON_UNQUOTE(JSON_EXTRACT(payload_json,'$.summary')) AS summary, JSON_UNQUOTE(JSON_EXTRACT(payload_json,'$.markdown_content')) AS markdown_content, created_at, updated_at
+        FROM runtime_tool_output_payloads
+        WHERE payload_type = 'multimodal_agent' AND tool_invocation_id = #{toolInvocationId}
         LIMIT 1
     </select>
 
     <select id="queryByToolInvocationIds" resultType="map">
-        SELECT id, tool_invocation_id, run_id, request_id, session_id, tool_call_id, status, error_msg,
-               summary, markdown_content, created_at, updated_at
-        FROM ai_agent_tool_output_multimodal_agent
-        WHERE tool_invocation_id IN
+        SELECT payload_id AS id, tool_invocation_id, run_id, request_id, session_id, tool_call_id, status_code AS status, error_msg, JSON_UNQUOTE(JSON_EXTRACT(payload_json,'$.summary')) AS summary, JSON_UNQUOTE(JSON_EXTRACT(payload_json,'$.markdown_content')) AS markdown_content, created_at, updated_at
+        FROM runtime_tool_output_payloads
+        WHERE payload_type = 'multimodal_agent' AND tool_invocation_id IN
         <foreach collection="toolInvocationIds" item="toolInvocationId" open="(" separator="," close=")">
             #{toolInvocationId}
         </foreach>
-        ORDER BY tool_invocation_id ASC, id ASC
+        ORDER BY tool_invocation_id ASC, created_at ASC
     </select>
 
     <select id="queryByRequestToolCall" resultType="map">
-        SELECT id, tool_invocation_id, run_id, request_id, session_id, tool_call_id, status, error_msg,
-               summary, markdown_content, created_at, updated_at
-        FROM ai_agent_tool_output_multimodal_agent
-        WHERE request_id = #{requestId}
+        SELECT payload_id AS id, tool_invocation_id, run_id, request_id, session_id, tool_call_id, status_code AS status, error_msg, JSON_UNQUOTE(JSON_EXTRACT(payload_json,'$.summary')) AS summary, JSON_UNQUOTE(JSON_EXTRACT(payload_json,'$.markdown_content')) AS markdown_content, created_at, updated_at
+        FROM runtime_tool_output_payloads
+        WHERE payload_type = 'multimodal_agent' AND request_id = #{requestId}
           AND tool_call_id = #{toolCallId}
         LIMIT 1
     </select>
