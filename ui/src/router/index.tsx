@@ -9,21 +9,16 @@ import Layout from '@/layout/index';
 // barrel 已删除，但这里的直接 import 习惯保留 —— 同样的坑会在任何新的
 // barrel / 深层 re-export 上重现。
 import Loading from '@/components/ActionPanel/Loading';
-import { ROUTES, markRouteEntered, planRouteEnter, shouldShowProductHome } from './routes';
-import { useAuthStore } from '@/stores/auth';
+import { ROUTES, markRouteEntered, planRouteEnter } from './routes';
 import RequireAuth from './RequireAuth';
 import RequireAdmin from './RequireAdmin';
 import { loadHome, loadHotspotItemDetail, workspaceViewLoaders } from './preload';
 
 // 使用 React.lazy 懒加载组件
 const Home = React.lazy(loadHome);
-const Product = React.lazy(() => import('@/pages/Product'));
-function HomeEntry() {
-  const status = useAuthStore(state => state.status);
-  const { search, hash } = useLocation();
-  if (shouldShowProductHome(status, search, hash)) return <Product />;
-  return <RequireAuth />;
-}
+// 产品展示页（pages/Product）暂不启用，组件保留原地不删；
+// 恢复时重新懒加载挂到 ROUTES.PRODUCT，并恢复匿名访客的首页分流。
+// 当前 / 与 /product 都直达 RequireAuth：已登录进工作台，未登录跳登录。
 const FeaturedConversations = React.lazy(
   () => import('@/pages/FeaturedConversations')
 );
@@ -193,19 +188,14 @@ const router = createBrowserRouter([
     element: <Layout />,
     children: [
       {
+        // 展示页暂不启用：旧地址回根路径，走工作台/登录链路
         path: ROUTES.PRODUCT,
-        element: (
-          <Suspense fallback={<Loading loading branded className="h-full" />}>
-            <RouteEnter>
-            <Product />
-            </RouteEnter>
-          </Suspense>
-        ),
+        element: <Navigate to={ROUTES.HOME} replace />,
       },
       {
         element: (
           <Suspense fallback={<Loading loading branded className="h-full" />}>
-            <HomeEntry />
+            <RequireAuth />
           </Suspense>
         ),
         children: [{ index: true, element: <Home /> }],

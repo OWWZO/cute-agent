@@ -209,7 +209,7 @@ Timeline Item 身份与回放装配见 `docs/architecture/ledger-timeline-item-p
 | 子 Agent 管理 | 配置子 Agent 定义 | `SubAgentDefinitionAdminController.java` | `reference/subagent-definition-admin-contract.md` |
 | 渠道绑定 | QQ Bot 绑定与使用 | `ChannelBindingController.java` | `reference/channel-integration.md` |
 | 精选会话 | Featured conversations 管理 | `FeaturedConversationAdminController.java` | `feature-matrix.md` 本表 |
-| 产品展示首页 | 未登录访客在 `/` 或随时在 `/product` 看到 Apple 风格产品首页：玻璃球首屏、滚动并入 Logo、三阶段任务演示、智能体协作展示、四类示例作品与精选回放入口；已登录用户 `/` 仍直达工作台 | `ui/src/pages/Product/index.tsx`、`BrandWave.tsx`、`TaskDemo.tsx`、`Showcase.tsx`、`ui/src/router/index.tsx` | `product/DESIGN.md` §19、`architecture/frontend-architecture.md` |
+| 产品展示首页（暂不启用） | 组件保留原地不删，当前 `/` 直达工作台/登录、`/product` 重定向回 `/`；恢复后为 Apple 风格产品首页：玻璃球首屏、滚动并入 Logo、三阶段任务演示、智能体协作展示、四类示例作品与精选回放入口 | `ui/src/pages/Product/index.tsx`、`BrandWave.tsx`、`TaskDemo.tsx`、`Showcase.tsx`、`ui/src/router/index.tsx` | `product/DESIGN.md` §19、`architecture/frontend-architecture.md` |
 | 精选会话公网详情与 replay | 公网卡片、详情和受控 replay；旧单 run replay 端点处于兼容期并返回 `Deprecation` / `Link` 响应头，前端走 canonical `/rows` | `FeaturedConversationPublicQueryApplicationService.java`、`AgentFeaturedConversationController.java` | `reference/featured-conversation-publication-contract.md`、`reference/api-catalog.md` |
 | Task Review | 审查、trace bundle、评测报告 | `AgentTaskReviewController.java` | `evaluation-and-task-review.md` |
 | 评测 | PR/nightly/release 自动评测 | `scripts/start-eval.ps1`、`evals/agent/` | `evaluation-and-task-review.md` |

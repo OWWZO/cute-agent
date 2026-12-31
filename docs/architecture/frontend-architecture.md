@@ -24,7 +24,7 @@ Turn 分组、续跑 / 后台唤醒合并、导航轨和工作时长口径见 `d
 
 前端使用 React 19 + TypeScript + Vite。路由入口在 `ui/src/router/index.tsx`，页面通过 `React.lazy` 懒加载；`RequireAuth` 包住需要登录的主工作区。主界面是 `Home` / `ChatView`，核心状态集中在 `ChatView` 与流式 hook 中。
 
-对外入口由 `HomeEntry` 分流：`/product` 始终渲染懒加载的产品展示页 `pages/Product`；未登录且无查询参数/锚点的 `/` 也渲染该展示页；已登录或带 `?view=`/hash 的 `/` 走原有 `RequireAuth → Home`。分流规则抽为 `shouldShowProductHome`，原有工作台、精选回放和登录回跳链路不变。展示页只含静态示例数据与本地媒体，不请求后端模型或工作区文件。
+产品展示页 `pages/Product` 暂不启用，组件保留原地不删：`/` 直接走 `RequireAuth → Home`（已登录进工作台，未登录跳登录并保留回跳），旧地址 `/product` 重定向回 `/`。恢复展示页时在 `ui/src/router/index.tsx` 重新懒加载挂载并恢复匿名访客分流。
 
 请求入口分为三类：
 

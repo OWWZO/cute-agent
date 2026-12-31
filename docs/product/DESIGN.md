@@ -635,20 +635,20 @@ bg-[var(--status-running-bg)] text-[var(--status-running-text)]
 
 适用范围：`ui/src/pages/Product/`、`ui/public/images/cute-wave.webp`、`night-ride.webp`、`petal.webp`。本层只服务对外产品首页，不改变工作台内部的克制规范。
 
-- **入口与边界**：`/product` 始终可看；未登录且无查询参数/锚点的 `/` 渲染展示页，已登录用户仍直达工作台，带 `?view=` 或 hash 的 `/` 继续进入登录/工作台链路（`shouldShowProductHome`）。完整业务、回放与文件预览仍由工作台承担。
+- **入口与边界**：展示页暂不启用，组件保留原地不删；`/` 直接进入登录/工作台链路，`/product` 重定向回 `/`。恢复时重新挂载路由并恢复匿名访客分流。完整业务、回放与文件预览仍由工作台承担。
 - **视觉语言**：首屏纯白、分区 `--apple-bg-grouped` 浅灰、协作章节深色，交互色只使用 `--apple-accent` 系统蓝；展示标题最大 `6.5rem`，中文标题字距保持 0，正文与控件沿用既有语义 token。样式全部锁在 `.product` 作用域与 `@layer skin`，不新增全局皮肤。
 - **主视觉与转场**：首屏使用玻璃品牌球与流光丝带（`cute-wave.webp`）建立识别；桌面端向下滚动时，品牌球沿对角线缩小并并入顶部 Cute Logo，光带淡出，工作台从下方接续，不留空白段。该飞行只在 `min-width: 821px`、`min-height: 760px` 且未开启减少动态效果时启用；手机和 reduced-motion 直接呈现静态主视觉，内容完整可读。
 - **任务演示**：`TaskDemo` 用固定视口的分段滚动展示「阅读访谈 → 提炼需求 → 生成提案」，也可通过阶段按钮直接跳转；每阶段有独立文档预览，不连接真实模型或真实文件。演示数据统一使用城市夜骑案例，并标注「任务演示」。
 - **智能体协作**：`Team` 用深色背景、发光品牌球、三条细连接线和节点切换表达分工；连接线只做一次生长动画，切换节点仅改变高亮与说明，不做持续背景运动。
 - **作品与真实案例**：`Showcase` 以类型胶囊切换图像创作、数据分析、深度研究、办公创作四类示例，画面标注「示例作品」；切换由按钮驱动，不使用自动轮播。示例作品不冒充真实案例，下方入口指向站内 `/featured-conversations` 精选回放。
 - **响应式与无障碍**：820px 以下导航收成菜单，按钮展开并可由 Escape 关闭；菜单跳转关闭后滚动到目标章节。阶段、作品类型与智能体按钮使用 `aria-pressed`，预览区使用 `aria-live`，入口与移动菜单可键盘操作，手机横向溢出保持为 0。动画参数来自 `src/lib/motion.ts`、`--duration-*` 与 `--ease-out`，减少动态效果下停用位移与滚动联动。
-- **保护测试**：`ui/src/pages/Product/Product.test.tsx` 保护首屏与分区文案、示例阶段/类型、登录/已登录入口；`ui/src/router/routes.test.ts` 保护匿名首页判定边界。
+- **保护测试**：`ui/src/pages/Product/Product.test.tsx` 保护首屏与分区文案、示例阶段/类型、登录/已登录入口，展示页停用期间继续保留。
 
 ## 20. 工作台首屏加载与导航手感（2026-12-27）
 
 适用范围：`ui/src/router/index.tsx`、`ui/src/components/ui/skeleton.tsx`、`ui/src/pages/Home/`、`ui/src/lib/openui/lucide-icon-set.ts`。
 
-- **懒加载兜底**：工作台与调试路由用 `WorkspaceShellSkeleton`（侧栏 + 顶栏 + 内容同构骨架）托底；公开页（`/product`、登录注册、精选回放、Hotspot 阅读站及其管理台）用 `PublicRouteFallback`。两者都不再渲染整页居中的品牌加载球，避免首屏先白屏、再被模糊球占满。
+- **懒加载兜底**：工作台与调试路由用 `WorkspaceShellSkeleton`（侧栏 + 顶栏 + 内容同构骨架）托底；公开页（登录注册、精选回放、Hotspot 阅读站及其管理台）用 `PublicRouteFallback`。两者都不再渲染整页居中的品牌加载球，避免首屏先白屏、再被模糊球占满。
 - **冷加载预算**：OpenUI 卡片的图标改为项目内静态表 `lucide-icon-set.ts`（`vite.config.ts` 把 `lucide-react/dynamicIconImports.mjs` 指到这里），不再展开 lucide 的 1700+ 动态 import。实测冷打开 `/?view=capabilities`：模块请求 3952 → 1159，就绪耗时约 5–54s → 1.9s。新增图标时只要往这张表加一条；未收录的由 OpenUI 的 `circle-dot` 兜底。
 - **推荐分类胶囊**：桌面端 `min-w-full` 居中；溢出时左右各 18px 渐隐（`.cute-category-scroll`，由 `ResizeObserver` 判定是否溢出），点击任意胶囊平滑滚到可视区中间，reduced-motion 用 `auto`。
 

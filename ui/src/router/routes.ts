@@ -51,10 +51,6 @@ export const ROUTES = {
   NOT_FOUND: "*",
 } as const;
 
-export function shouldShowProductHome(authStatus: string, search: string, hash: string) {
-  return authStatus === "anonymous" && !search && !hash;
-}
-
 const CONTROL_CHAR_RE = /[\u0000-\u001f\u007f]/u;
 
 function decodePathRepeatedly(path: string): string | null {
