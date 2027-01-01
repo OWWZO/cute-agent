@@ -5,6 +5,7 @@ import com.alibaba.fastjson.JSONObject;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.wwz.ai.domain.agent.adapter.port.BackgroundTaskWakePort;
@@ -32,7 +33,7 @@ public class ScheduledResumeWakeJob {
 
     public ScheduledResumeWakeJob(ObjectProvider<SchedulerPort> schedulerPortProvider,
                                   ObjectProvider<SessionInboxPort> sessionInboxPortProvider,
-                                  ObjectProvider<BackgroundTaskWakePort> wakePortProvider) {
+                                  @Qualifier("backgroundTaskWakePort") ObjectProvider<BackgroundTaskWakePort> wakePortProvider) {
         this.schedulerPortProvider = schedulerPortProvider;
         this.sessionInboxPortProvider = sessionInboxPortProvider;
         this.wakePortProvider = wakePortProvider;
