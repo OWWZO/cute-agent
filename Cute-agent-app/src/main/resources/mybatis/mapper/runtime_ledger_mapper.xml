@@ -239,15 +239,6 @@
         WHERE agent_id = #{agentId} AND generation = #{generation} AND terminal_at IS NULL
     </update>
 
-    <select id="queryExpiredRunningWorkItems" resultType="java.util.Map">
-        SELECT work_id, legacy_id, owner_user_id, session_id, agent_id, request_id,
-               work_class, state, heartbeat_at, lease_owner, lease_until, boot_id
-        FROM runtime_work_items
-        WHERE state = 'running' AND deleted = 0
-          AND (lease_until IS NULL OR lease_until &lt; NOW(3))
-        ORDER BY heartbeat_at ASC
-        LIMIT #{limit}
-    </select>
 
     <!-- lease claim：无租约、租约过期或同持有者才可认领，接管不重跑。 -->
     <update id="claimWorkLease">

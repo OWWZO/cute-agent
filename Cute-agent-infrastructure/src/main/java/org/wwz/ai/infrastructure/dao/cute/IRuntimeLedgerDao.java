@@ -137,8 +137,6 @@ public interface IRuntimeLedgerDao {
                                  @Param("generation") int generation,
                                  @Param("terminalStatus") String terminalStatus);
 
-    List<Map<String, Object>> queryExpiredRunningWorkItems(@Param("limit") int limit);
-
     int claimWorkLease(@Param("workId") String workId,
                        @Param("leaseOwner") String leaseOwner,
                        @Param("leaseSeconds") int leaseSeconds);

@@ -46,7 +46,7 @@
 
     <select id="queryAgentIdentity" resultType="map">
         SELECT a.agent_id AS agentId,
-               COALESCE(a.owner_user_id, s.owner_user_id, 'unknown') AS ownerUserId
+               COALESCE(a.owner_user_id, s.owner_user_id) AS ownerUserId
         FROM agent_agents a
         LEFT JOIN sessions s ON s.session_id = a.session_id
         WHERE a.session_id = #{sessionId}
