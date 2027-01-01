@@ -122,14 +122,14 @@
         AND s.session_kind = 'conversation'
     </sql>
 
-    <!-- 身份列（session_kind / parent_session_id / root_session_id / sub_agent_type）只在建行时写入，ON DUPLICATE 段刻意不覆盖：
+    <!-- 身份列（owner_user_id / session_kind / parent_session_id / root_session_id / sub_agent_type）只在建行时写入，空 owner 不许后续 upsert 认领（FR-012），ON DUPLICATE 段刻意不覆盖：
          会话身份一旦确定就不该被后续 run 改写，否则子会话可能被父 run 刷回 conversation 漏进侧栏。
          会话偏好与提示词快照进入 ON DUPLICATE 段，但都用 COALESCE 保留首次绑定；
          模式切换由应用层校验，SQL 不做静默覆盖。 -->
     <insert id="upsertSession" parameterType="org.wwz.ai.domain.agent.ledger.model.DialogueSessionUpsertRecord">
         INSERT INTO sessions (session_id, owner_user_id, binding_id, channel_chat_type, channel_target_id, channel_last_msg_id, channel_last_received_at, session_kind, parent_session_id, root_session_id, title, title_source, title_request_id, title_generated_at, run_status, latest_request_id, latest_query_text, latest_summary_text, run_count, finished_run_count, failed_run_count, started_at, last_active_at, created_at, updated_at, status) VALUES (#{sessionId}, #{userId}, #{bindingId}, #{channelChatType}, #{channelTargetId}, #{channelLastMsgId}, #{channelLastReceivedAt}, IFNULL(#{sessionKind}, 'conversation'), #{parentSessionId}, #{rootSessionId}, #{title}, IFNULL(#{titleSource}, 'first_input'), #{titleRequestId}, #{titleGeneratedAt}, #{status}, #{latestRequestId}, #{latestQueryText}, #{latestSummaryText}, #{runCount}, #{finishedRunCount}, #{failedRunCount}, #{startedAt}, #{lastActiveAt}, NOW(3), NOW(3), 'active')
         ON DUPLICATE KEY UPDATE
-            owner_user_id = CASE WHEN owner_user_id IS NULL OR owner_user_id = '' THEN VALUES(owner_user_id) ELSE owner_user_id END,
+            owner_user_id = owner_user_id,
             binding_id = CASE WHEN binding_id IS NULL THEN VALUES(binding_id) ELSE binding_id END,
             channel_chat_type = COALESCE(VALUES(channel_chat_type), channel_chat_type),
             channel_target_id = COALESCE(VALUES(channel_target_id), channel_target_id),
@@ -155,7 +155,7 @@
     <insert id="upsertSessionOnRunStart" parameterType="org.wwz.ai.domain.agent.ledger.model.DialogueSessionUpsertRecord">
         INSERT INTO sessions (session_id, owner_user_id, binding_id, channel_chat_type, channel_target_id, channel_last_msg_id, channel_last_received_at, session_kind, parent_session_id, root_session_id, title, title_source, title_request_id, title_generated_at, run_status, latest_request_id, latest_query_text, latest_summary_text, run_count, finished_run_count, failed_run_count, started_at, last_active_at, created_at, updated_at, status) VALUES (#{sessionId}, #{userId}, #{bindingId}, #{channelChatType}, #{channelTargetId}, #{channelLastMsgId}, #{channelLastReceivedAt}, IFNULL(#{sessionKind}, 'conversation'), #{parentSessionId}, #{rootSessionId}, #{title}, IFNULL(#{titleSource}, 'first_input'), #{titleRequestId}, #{titleGeneratedAt}, #{status}, #{latestRequestId}, #{latestQueryText}, #{latestSummaryText}, 1, 0, 0, #{startedAt}, #{lastActiveAt}, NOW(3), NOW(3), 'active')
         ON DUPLICATE KEY UPDATE
-            owner_user_id = CASE WHEN owner_user_id IS NULL OR owner_user_id = '' THEN VALUES(owner_user_id) ELSE owner_user_id END,
+            owner_user_id = owner_user_id,
             binding_id = CASE WHEN binding_id IS NULL THEN VALUES(binding_id) ELSE binding_id END,
             channel_chat_type = COALESCE(VALUES(channel_chat_type), channel_chat_type),
             channel_target_id = COALESCE(VALUES(channel_target_id), channel_target_id),

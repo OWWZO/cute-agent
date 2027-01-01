@@ -2,7 +2,6 @@ package org.wwz.ai.test.domain;
 
 import org.junit.Assert;
 import org.junit.Test;
-import org.mockito.ArgumentCaptor;
 import org.mockito.Mockito;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -76,7 +75,7 @@ public class ConversationSessionAuthorizationServiceTest {
     }
 
     @Test
-    public void rebindingOwnerlessSessionKeepsIdentityColumns() {
+    public void ownerlessSessionIsNotClaimableByFirstVisitor() {
         ExecutionLedgerFixtureFactory.LedgerTestContext ctx =
                 ExecutionLedgerFixtureFactory.newLedgerTestContext();
         java.time.LocalDateTime now = java.time.LocalDateTime.now();
@@ -86,7 +85,7 @@ public class ConversationSessionAuthorizationServiceTest {
                 .sessionKind(SessionKind.SUBAGENT.code())
                 .parentSessionId("parent-001")
                 .rootSessionId("root-001")
-                .title("待认领会话")
+                .title("无主会话")
                 .status(ExecutionLedgerConstants.STATUS_RUNNING)
                 .runCount(0)
                 .finishedRunCount(0)
@@ -96,74 +95,21 @@ public class ConversationSessionAuthorizationServiceTest {
                 .build());
         ConversationSessionAuthorizationService service = newService(ctx);
 
-        service.ensureSessionAccessible("user-001", "session-orphan", "继续");
-
+        try {
+            service.ensureSessionAccessible("user-001", "session-orphan", "继续");
+            Assert.fail("空 owner 会话不许首个访问者认领");
+        } catch (SessionOwnershipDeniedException expected) {
+            Assert.assertEquals("当前用户无权访问该会话", expected.getMessage());
+        }
+        try {
+            service.ensureExistingSessionAccessible("user-001", "session-orphan");
+            Assert.fail("只读入口同样不许认领空 owner 会话");
+        } catch (SessionOwnershipDeniedException expected) {
+            Assert.assertEquals("当前用户无权访问该会话", expected.getMessage());
+        }
         DialogueSession persisted = ctx.readRepository.querySessionEntity("session-orphan");
-        Assert.assertEquals("user-001", persisted.getUserId());
-        Assert.assertEquals(Long.valueOf(12L), persisted.getBindingId());
-        Assert.assertEquals(SessionKind.SUBAGENT.code(), persisted.getSessionKind());
-        Assert.assertEquals("parent-001", persisted.getParentSessionId());
-        Assert.assertEquals("root-001", persisted.getRootSessionId());
-    }
-
-    @Test
-    public void rebindingOwnerlessSessionPassesCompleteRowToUpsert() {
-        IExecutionLedgerReadRepository readRepository =
-                Mockito.mock(IExecutionLedgerReadRepository.class);
-        IExecutionLedgerWriteRepository writeRepository =
-                Mockito.mock(IExecutionLedgerWriteRepository.class);
-        java.time.LocalDateTime startedAt = java.time.LocalDateTime.of(2026, 11, 4, 10, 0);
-        java.time.LocalDateTime lastActiveAt = java.time.LocalDateTime.of(2026, 11, 4, 10, 5);
-        DialogueSession existing = DialogueSession.builder()
-                .sessionId("session-full")
-                .bindingId(12L)
-                .channelChatType("GROUP")
-                .channelTargetId("group-001")
-                .channelLastMsgId("inbound-msg-1")
-                .channelLastReceivedAt(java.time.LocalDateTime.of(2026, 11, 12, 2, 0))
-                .sessionKind(SessionKind.SUBAGENT.code())
-                .parentSessionId("parent-001")
-                .rootSessionId("root-001")
-                .subAgentType("researcher")
-                .title("待认领会话")
-                .status(ExecutionLedgerConstants.STATUS_SUCCESS)
-                .latestRequestId("request-001")
-                .latestQueryText("旧问题")
-                .latestSummaryText("旧摘要")
-                .runCount(3)
-                .finishedRunCount(2)
-                .failedRunCount(1)
-                .startedAt(startedAt)
-                .lastActiveAt(lastActiveAt)
-                .model("gpt-test")
-                .thinking(true)
-                .thinkingEffort("high")
-                .collaborationMode("cluster")
-                .build();
-        Mockito.when(readRepository.querySessionEntity("session-full")).thenReturn(existing);
-        ConversationSessionAuthorizationService service =
-                newService(readRepository, writeRepository);
-
-        service.ensureSessionAccessible("user-001", "session-full", "继续");
-
-        ArgumentCaptor<DialogueSessionUpsertRecord> captor =
-                ArgumentCaptor.forClass(DialogueSessionUpsertRecord.class);
-        Mockito.verify(writeRepository).upsertSession(captor.capture());
-        DialogueSessionUpsertRecord record = captor.getValue();
-        Assert.assertEquals(Long.valueOf(12L), record.getBindingId());
-        Assert.assertEquals("GROUP", record.getChannelChatType());
-        Assert.assertEquals("group-001", record.getChannelTargetId());
-        Assert.assertEquals("inbound-msg-1", record.getChannelLastMsgId());
-        Assert.assertEquals(java.time.LocalDateTime.of(2026, 11, 12, 2, 0),
-                record.getChannelLastReceivedAt());
-        Assert.assertEquals(SessionKind.SUBAGENT.code(), record.getSessionKind());
-        Assert.assertEquals("parent-001", record.getParentSessionId());
-        Assert.assertEquals("root-001", record.getRootSessionId());
-        Assert.assertEquals("researcher", record.getSubAgentType());
-        Assert.assertEquals("gpt-test", record.getModel());
-        Assert.assertEquals(Boolean.TRUE, record.getThinking());
-        Assert.assertEquals("high", record.getThinkingEffort());
-        Assert.assertEquals("cluster", record.getCollaborationMode());
+        Assert.assertTrue("拒绝后 owner 仍为空，未被写入",
+                persisted.getUserId() == null || persisted.getUserId().isBlank());
     }
 
     @Test(expected = SessionOwnershipDeniedException.class)

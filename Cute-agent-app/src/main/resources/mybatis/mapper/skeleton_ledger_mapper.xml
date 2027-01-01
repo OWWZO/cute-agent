@@ -30,7 +30,7 @@
 
     <update id="syncAgent">
         UPDATE agent_agents SET
-            owner_user_id = CASE WHEN owner_user_id IS NULL OR owner_user_id = '' THEN #{ownerUserId} ELSE owner_user_id END,
+            owner_user_id = owner_user_id,
             agent_type = COALESCE(agent_type, #{agentType}),
             main_agent_key = COALESCE(main_agent_key, #{mainAgentKey}),
             model_name = COALESCE(#{modelName}, model_name),

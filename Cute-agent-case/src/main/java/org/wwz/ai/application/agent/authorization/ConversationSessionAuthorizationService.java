@@ -84,13 +84,9 @@ public class ConversationSessionAuthorizationService {
             throw new SessionOwnershipDeniedException("当前会话不存在");
         }
         if (StringUtils.isBlank(existing.getUserId())) {
-            DialogueSession fullSession = executionLedgerReadRepository.querySessionEntity(sessionId);
-            if (fullSession == null) {
-                throw new SessionOwnershipDeniedException("当前会话不存在");
-            }
-            executionLedgerWriteRepository.upsertSession(
-                    buildOwnedSessionSnapshot(fullSession, userId, fullSession.getTitle()));
-            return executionLedgerWriteRepository.querySessionBySessionId(sessionId);
+            // FR-012：归属不明默认不可见。空 owner 会话不许首个访问者认领，
+            // 只读入口同样 fail-closed，绝不写 owner。
+            throw new SessionOwnershipDeniedException("当前用户无权访问该会话");
         }
         if (!StringUtils.equals(existing.getUserId(), userId)) {
             // IM 渠道会话：归属是绑定的所有者，而不是发消息的陌生人。
@@ -145,11 +141,9 @@ public class ConversationSessionAuthorizationService {
         // 只读会话（子智能体隐藏会话）不得作为交互会话继续使用
         assertInteractive(existing);
         if (StringUtils.isBlank(existing.getUserId())) {
-            executionLedgerWriteRepository.upsertSession(buildOwnedSessionSnapshot(
-                    existing,
-                    userId,
-                    StringUtils.defaultIfBlank(existing.getTitle(), resolveSessionTitle(queryText))));
-            return executionLedgerWriteRepository.querySessionBySessionId(sessionId);
+            // FR-012：归属不明默认不可见。已存在的空 owner 会话不许认领，
+            // 新会话只在会话行不存在时以当前用户建行（见上方分支）。
+            throw new SessionOwnershipDeniedException("当前用户无权访问该会话");
         }
         if (!canAccessInteractive(existing, userId)) {
             // 渠道会话放行 owner：这是他自己绑定的 bot，且他在 Web 端能看到全部内容，
@@ -198,57 +192,6 @@ public class ConversationSessionAuthorizationService {
             throw new SessionNotInteractiveException(
                     "该会话为只读会话（" + kind.code() + "），不支持继续对话或续跑");
         }
-    }
-
-    /**
-     * 对话标题与账本 recorder 保持同一套收口逻辑，避免首次绑定与首次 run 的标题规则漂移。
-     */
-    private String resolveSessionTitle(String queryText) {
-        return SessionTitlePolicy.firstInputTitle(queryText);
-    }
-
-    /**
-     * upsertSession 是整行写入：认领无主会话时必须携带现有身份列和偏好列，
-     * 不能依赖 SQL 对部分列做兜底。
-     */
-    private static DialogueSessionUpsertRecord buildOwnedSessionSnapshot(
-            DialogueSession session,
-            String userId,
-            String title) {
-        return DialogueSessionUpsertRecord.builder()
-                .sessionId(session.getSessionId())
-                .userId(userId)
-                .bindingId(session.getBindingId())
-                .channelChatType(session.getChannelChatType())
-                .channelTargetId(session.getChannelTargetId())
-                .channelLastMsgId(session.getChannelLastMsgId())
-                .channelLastReceivedAt(session.getChannelLastReceivedAt())
-                .sessionKind(session.getSessionKind())
-                .parentSessionId(session.getParentSessionId())
-                .rootSessionId(session.getRootSessionId())
-                .subAgentType(session.getSubAgentType())
-                .mainAgentKey(session.getMainAgentKey())
-                .title(title)
-                .titleSource(StringUtils.defaultIfBlank(
-                        session.getTitleSource(),
-                        SessionTitleSource.FIRST_INPUT.code()))
-                .status(session.getStatus())
-                .latestRequestId(session.getLatestRequestId())
-                .latestQueryText(session.getLatestQueryText())
-                .latestSummaryText(session.getLatestSummaryText())
-                .runCount(session.getRunCount())
-                .finishedRunCount(session.getFinishedRunCount())
-                .failedRunCount(session.getFailedRunCount())
-                .startedAt(session.getStartedAt())
-                .lastActiveAt(session.getLastActiveAt())
-                .model(session.getModel())
-                .thinking(session.getThinking())
-                .thinkingEffort(session.getThinkingEffort())
-                .collaborationMode(session.getCollaborationMode())
-                .promptVersion(session.getPromptVersion())
-                .promptHash(session.getPromptHash())
-                .promptSnapshot(session.getPromptSnapshot())
-                .build();
     }
 
     private void notifyLtmNewSession(String newSessionId) {
