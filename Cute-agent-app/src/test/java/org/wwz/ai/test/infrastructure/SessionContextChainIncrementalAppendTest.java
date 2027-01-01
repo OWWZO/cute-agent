@@ -50,7 +50,7 @@ public class SessionContextChainIncrementalAppendTest {
         verify(chainDao, times(3)).insertRuntimeMessage(anyString(), eq("user-1"), eq("session-1"),
                 eq("agent-1"), eq("req-1"), eq("7"), anyString(), anyString(), anyString(),
                 any(), anyInt(), anyString());
-        verify(chainDao).advanceRuntimeState("agent-1", 2L, org.mockito.ArgumentMatchers.notNull());
+        verify(chainDao).advanceRuntimeState(eq("agent-1"), eq(2L), org.mockito.ArgumentMatchers.notNull());
         verify(chainDao).advanceRuntimeState(eq("agent-1"), eq(3L), anyString());
     }
 
