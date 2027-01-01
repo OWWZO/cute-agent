@@ -83,7 +83,7 @@
                a.metadata_json, a.create_time, a.update_time, a.deleted
         FROM ai_agent_artifact a
         INNER JOIN runtime_tool_calls c ON c.legacy_id = a.tool_invocation_id
-        INNER JOIN runtime_tool_calls parent ON parent.provider_call_id = c.parent_tool_call_id AND parent.run_id <> c.run_id
+        INNER JOIN runtime_tool_calls parent ON parent.provider_call_id = c.parent_tool_call_id AND parent.run_id != c.run_id
         INNER JOIN runtime_work_items pr ON pr.work_class = 'run' AND pr.legacy_id = parent.run_id
         WHERE a.deleted = 0
           AND a.visibility = 'visible'
@@ -117,7 +117,7 @@
                a.metadata_json, a.create_time, a.update_time, a.deleted
         FROM ai_agent_artifact a
         INNER JOIN runtime_tool_calls c ON c.legacy_id = a.tool_invocation_id
-        INNER JOIN runtime_tool_calls parent ON parent.provider_call_id = c.parent_tool_call_id AND parent.run_id <> c.run_id
+        INNER JOIN runtime_tool_calls parent ON parent.provider_call_id = c.parent_tool_call_id AND parent.run_id != c.run_id
         INNER JOIN runtime_work_items pr ON pr.work_class = 'run' AND pr.legacy_id = parent.run_id
         WHERE a.deleted = 0
           AND a.visibility = 'visible'
@@ -148,7 +148,7 @@
         SELECT a.*
         FROM ai_agent_artifact a
         INNER JOIN runtime_tool_calls c ON c.legacy_id = a.tool_invocation_id
-        INNER JOIN runtime_tool_calls p ON p.provider_call_id = c.parent_tool_call_id AND p.run_id <> c.run_id
+        INNER JOIN runtime_tool_calls p ON p.provider_call_id = c.parent_tool_call_id AND p.run_id != c.run_id
         INNER JOIN runtime_work_items pr ON pr.work_class = 'run' AND pr.legacy_id = p.run_id
         WHERE a.deleted = 0
           AND a.visibility = 'visible'
