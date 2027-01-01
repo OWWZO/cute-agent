@@ -284,7 +284,7 @@ export const ImageText = defineComponent({
             src={props.src ?? ''}
             alt={props.alt ?? ''}
             loading="lazy"
-            style={{ width: '100%', borderRadius: "var(--iui-radius-md)", display: 'block', objectFit: 'cover' }}
+            style={{ width: '100%', aspectRatio: '16 / 10', borderRadius: "var(--iui-radius-md)", display: 'block', objectFit: 'cover' }}
           />
           <figcaption style={{ marginTop: 8 }}>
             <div style={{ fontWeight: props.bold ? 700 : 600, fontSize: 15 }}>{props.title}</div>

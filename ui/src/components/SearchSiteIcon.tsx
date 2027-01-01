@@ -56,6 +56,8 @@ export function SearchSiteIcon({
     <img
       src={src}
       alt=""
+      width={16}
+      height={16}
       className={cn("size-4 shrink-0 rounded-sm", className)}
       loading="lazy"
       referrerPolicy="no-referrer"

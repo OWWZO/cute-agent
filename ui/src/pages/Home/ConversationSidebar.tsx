@@ -2149,7 +2149,7 @@ const ConversationSidebar = memo(function ConversationSidebar(
               onFocusCapture={handleListFocusCapture}
               onBlurCapture={handleListBlurCapture}
               aria-busy={recentSessionsLoading || undefined}
-              className="cute-overlay-scrollbar min-w-0 flex-1 overflow-x-hidden overflow-y-auto scrollbar-thin"
+              className="cute-overlay-scrollbar min-w-0 flex-1 overflow-x-hidden overflow-y-auto [scrollbar-gutter:stable] scrollbar-thin"
             >
               {recentSessionsError && filteredSessions.length === 0 && !recentSessionsLoading ? (
                 <div className="px-2 py-4 text-center text-ui-sm text-chat-text-soft">

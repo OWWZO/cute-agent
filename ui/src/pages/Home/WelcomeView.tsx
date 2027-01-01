@@ -144,7 +144,7 @@ function WelcomeView(props: {
     // shared layout 测量会扣除滚动偏移，首发 FLIP 落点才准。
     <motion.div
       layoutScroll
-      className="h-full w-full overflow-y-auto px-6 md:px-12 lg:px-16"
+      className="h-full w-full overflow-y-auto [scrollbar-gutter:stable] px-6 md:px-12 lg:px-16"
     >
       <div className="mx-auto flex min-h-full w-full max-w-[var(--container-content)] flex-col items-center justify-start pt-8 pb-[calc(2rem+env(safe-area-inset-bottom))] lg:pt-10 lg:pb-[calc(2.5rem+env(safe-area-inset-bottom))]">
         {/* 确定首屏构图（动效计划 4.1）：标题/推荐/输入框位置不随精品
@@ -251,6 +251,8 @@ function WelcomeView(props: {
                         src={brandIcon}
                         alt=""
                         aria-hidden="true"
+                        width={15}
+                        height={15}
                         className="size-[15px] shrink-0 object-contain"
                       />
                     ) : (

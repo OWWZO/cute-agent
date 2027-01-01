@@ -227,13 +227,13 @@ export function AboutPage() {
           <div className="mt-4 flex flex-wrap gap-4">
             {contact.wechatQr && (
               <figure className="text-center">
-                <img src={contact.wechatQr} alt={l("微信二维码", "WeChat QR code")} className="size-32 rounded-md border border-line object-cover" />
+                <img width={128} height={128} src={contact.wechatQr} alt={l("微信二维码", "WeChat QR code")} className="size-32 rounded-md border border-line object-cover" />
                 <figcaption className="mt-1.5 text-ui-caption text-foreground-subtle">{l("微信", "WeChat")}</figcaption>
               </figure>
             )}
             {contact.feishuQr && (
               <figure className="text-center">
-                <img src={contact.feishuQr} alt={l("飞书二维码", "Feishu QR code")} className="size-32 rounded-md border border-line object-cover" />
+                <img width={128} height={128} src={contact.feishuQr} alt={l("飞书二维码", "Feishu QR code")} className="size-32 rounded-md border border-line object-cover" />
                 <figcaption className="mt-1.5 text-ui-caption text-foreground-subtle">{l("飞书", "Feishu")}</figcaption>
               </figure>
             )}

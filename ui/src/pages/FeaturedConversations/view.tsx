@@ -78,7 +78,7 @@ export function FeaturedConversationsView(
     <div
       ref={scrollRef}
       onScroll={handleScroll}
-      className="h-full w-full overflow-y-auto bg-chat-surface-soft text-chat-text"
+      className="h-full w-full overflow-y-auto [scrollbar-gutter:stable] bg-chat-surface-soft text-chat-text"
     >
       <div className="mx-auto w-full max-w-[var(--container-content)] px-5 pb-20 pt-10 sm:px-8 sm:pt-16">
         <div className="mb-10 flex items-start justify-between gap-4">

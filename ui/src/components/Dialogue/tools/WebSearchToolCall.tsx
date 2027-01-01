@@ -180,6 +180,8 @@ export const WebSearchToolCall = memo(function WebSearchToolCall({
                           <img
                             src={imageUrl}
                             alt=""
+                            width={56}
+                            height={56}
                             className="size-full object-cover"
                             loading="lazy"
                             decoding="async"

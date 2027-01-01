@@ -41,6 +41,8 @@ function StickScrollerBridge() {
     scroller.dataset.stickToBottom = "";
     const previousOverflowAnchor = scroller.style.overflowAnchor;
     scroller.style.overflowAnchor = "none";
+    const previousScrollbarGutter = scroller.style.scrollbarGutter;
+    scroller.style.scrollbarGutter = "stable";
     const unregister = registerStickScroller(scroller, {
       stopScroll,
       scrollToBottom,
@@ -49,6 +51,7 @@ function StickScrollerBridge() {
       unregister();
       delete scroller.dataset.stickToBottom;
       scroller.style.overflowAnchor = previousOverflowAnchor;
+      scroller.style.scrollbarGutter = previousScrollbarGutter;
     };
   }, [scrollRef, stopScroll, scrollToBottom]);
   return null;

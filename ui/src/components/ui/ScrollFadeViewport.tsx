@@ -95,7 +95,7 @@ export function ScrollFadeViewport({
       }}
       data-scroll-mask={maskState}
       style={{ ["--scroll-fade-size" as string]: `${FADE_SIZE}px` }}
-      className={cn("min-h-0 flex-1 overflow-y-auto", className)}
+      className={cn("min-h-0 flex-1 overflow-y-auto [scrollbar-gutter:stable]", className)}
       {...props}
     >
       <div ref={contentRef}>{children}</div>

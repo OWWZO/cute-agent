@@ -244,7 +244,9 @@ function MediaThumbs({ media }: { media: NonNullable<XInfo["media"]> }) {
         <span
           key={`${m.url ?? m.poster}#${i}`}
           className={`relative shrink-0 overflow-hidden rounded-sm border border-line/60 bg-surface-sunken ${
-            shown.length === 1 ? "max-w-[var(--container-composer)]" : "w-[112px]"
+            shown.length === 1
+              ? "aspect-[16/10] h-[112px] max-w-[var(--container-composer)]"
+              : "w-[112px]"
           }`}
         >
           <img
@@ -252,7 +254,9 @@ function MediaThumbs({ media }: { media: NonNullable<XInfo["media"]> }) {
             alt={m.alt ?? ""}
             loading="lazy"
             decoding="async"
-            className={`h-[112px] object-cover ${shown.length === 1 ? "w-auto max-w-[var(--container-composer)]" : "w-[112px]"}`}
+            width={shown.length === 1 ? 179 : 112}
+            height={112}
+            className={`h-[112px] object-cover ${shown.length === 1 ? "w-full max-w-[var(--container-composer)]" : "w-[112px]"}`}
           />
         </span>
       ))}

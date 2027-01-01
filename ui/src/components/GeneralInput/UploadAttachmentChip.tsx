@@ -83,6 +83,8 @@ const UploadAttachmentChip = React.memo(function UploadAttachmentChip(props: {
         {isImage ? (
           <img
             alt={props.attachment.filename || "attachment"}
+            width={20}
+            height={20}
             className="size-full object-cover"
             src={props.attachment.url}
           />

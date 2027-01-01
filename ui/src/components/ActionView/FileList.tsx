@@ -266,7 +266,7 @@ const FileList: React.FC<{
             })}
           </div>
         </div>
-        <div className="min-h-0 flex-1 overflow-auto p-2">
+        <div className="min-h-0 flex-1 overflow-auto [scrollbar-gutter:stable] p-2">
           {visibleFiles.length ? (
             <WorkspaceFileTree
               nodes={treeNodes}
@@ -364,8 +364,8 @@ const FileList: React.FC<{
       : isSelfScrollingPreview
         ? "min-h-0 flex-1 overflow-hidden"
         : isMedia || isSourceCode
-          ? "min-h-0 flex-1 overflow-auto bg-chat-surface"
-          : "mx-auto min-h-0 w-full max-w-[720px] flex-1 overflow-auto bg-chat-surface p-6 sm:p-8";
+          ? "min-h-0 flex-1 overflow-auto [scrollbar-gutter:stable] bg-chat-surface"
+          : "mx-auto min-h-0 w-full max-w-[720px] flex-1 overflow-auto [scrollbar-gutter:stable] bg-chat-surface p-6 sm:p-8";
 
     return (
       <div className="flex h-full min-h-0 flex-col">

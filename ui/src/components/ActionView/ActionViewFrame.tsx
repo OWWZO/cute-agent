@@ -39,7 +39,7 @@ const ActionViewFrame: React.FC<ActionViewFrameProps> = ({
       {/* Content */}
       <div
         className={cn(
-          "flex-1 overflow-auto",
+          "flex-1 overflow-auto [scrollbar-gutter:stable]",
           contentClassName
         )}
       >

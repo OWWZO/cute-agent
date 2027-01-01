@@ -324,6 +324,8 @@ export default function FeedbackPage() {
                   <img
                     src={screenshot.url}
                     alt={l("待发送的截图预览", "Screenshot to be sent")}
+                    width={104}
+                    height={70}
                     className="h-full w-[104px] shrink-0 rounded-xs object-cover"
                   />
                   <span className="min-w-0 flex-1">

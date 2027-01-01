@@ -120,7 +120,7 @@ export function FeaturedConversationDetailView(
       </div>
 
       {!detail.contentAvailable || !hasRenderableContent || failed ? (
-        <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-8 pt-16 sm:px-6">
+        <div className="min-h-0 flex-1 overflow-y-auto [scrollbar-gutter:stable] px-4 pb-8 pt-16 sm:px-6">
           <div className="mx-auto max-w-[var(--container-reading)] rounded-3xl border border-dashed border-chat-border bg-chat-surface px-6 py-10 sm:px-8">
             <div className="text-ui-xl font-semibold text-chat-text">
               正文暂不可用
