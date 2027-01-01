@@ -608,7 +608,7 @@ MemoryAgentBench 固定上游 `HUST-AI-HYZ/MemoryAgentBench`
 每个 context 只通过 `EvalMemorySeedCli` 注入一次，按官方 4096-token sentence
 chunk 顺序写入同一评测 user 下的隔离 retrieval session，然后由 Java ReAct Agent
 连续回答该类别的题目。官方 `agentic_memory_agent` query template 保持原样；只在
-回答契约中说明 “Search Archival Memory” 对应生产 `session_search`。
+回答契约中说明 “Search Archival Memory” 对应生产 `memory_search`。
 
 `official-full` 已覆盖五类 scorer 路径：官方 exact / substring-match、EventQA recall、
 Ruler recall、LongMemEval LLM judge、InfBench 三分项 F1 和 Recsys Recall@1/5/10。

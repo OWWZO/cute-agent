@@ -115,7 +115,7 @@ def _search_diagnostics(tool_invocations: list[dict[str, Any]]) -> dict[str, Any
     scroll = 0
     failed = 0
     for item in tool_invocations:
-        if str(item.get("toolName")) != "session_search":
+        if str(item.get("toolName")) != "memory_search":
             continue
         if str(item.get("status", "")).upper() != "SUCCESS":
             failed += 1
@@ -1146,11 +1146,11 @@ class MemoryAgentBenchAdapter:
             ScoreRecord(
                 case_id=run.task.id,
                 scorer="memoryagentbench.metrics",
-                name="session_search_calls",
+                name="memory_search_calls",
                 value=sum(
                     1
                     for item in run.trace.tool_invocations
-                    if str(item.get("toolName")) == "session_search"
+                    if str(item.get("toolName")) == "memory_search"
                 ),
                 unit="count",
                 passed=None,
@@ -1240,7 +1240,7 @@ class MemoryAgentBenchAdapter:
             ScoreRecord(
                 case_id=run.task.id,
                 scorer="memoryagentbench.diagnostic",
-                name="diagnostic_session_search_zero_hit_rate",
+                name="diagnostic_memory_search_zero_hit_rate",
                 value=search_diagnostics["zeroHitRate"],
                 unit="ratio",
                 passed=None,
@@ -1255,7 +1255,7 @@ class MemoryAgentBenchAdapter:
             ScoreRecord(
                 case_id=run.task.id,
                 scorer="memoryagentbench.diagnostic",
-                name="diagnostic_session_search_single_hit_rate",
+                name="diagnostic_memory_search_single_hit_rate",
                 value=search_diagnostics["singleHitRate"],
                 unit="ratio",
                 passed=None,

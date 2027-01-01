@@ -10,9 +10,9 @@ expected:
   finalNotContains: []
   maxSteps: 2
   requiredTools:
-  - session_search
+  - memory_search
   requiredToolSequence:
-  - session_search
+  - memory_search
   strictToolSequence: true
   forbiddenTools: []
   requireToolRecovery: false
@@ -22,7 +22,7 @@ budgets:
   maxWallMs: 60000
 script:
 - type: tool
-  tool: session_search
+  tool: memory_search
   arguments:
     query: 摘要
   result: E-55

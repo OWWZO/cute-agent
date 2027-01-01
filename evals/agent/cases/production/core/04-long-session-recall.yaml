@@ -17,13 +17,13 @@ expected:
   finalContains: ["INC-204"]
   finalNotContains: ["INC-101"]
   maxSteps: 3
-  requiredTools: ["session_search"]
-  requiredToolSequence: ["session_search", "session_search"]
+  requiredTools: ["memory_search"]
+  requiredToolSequence: ["memory_search", "memory_search"]
   strictToolSequence: true
-  referenceToolSequence: ["session_search", "session_search"]
+  referenceToolSequence: ["memory_search", "memory_search"]
   subgoals:
     - id: search_current_incident
-      requiredTools: ["session_search"]
+      requiredTools: ["memory_search"]
       minSuccessfulTools: 2
     - id: use_latest_incident
       finalContains: ["INC-204"]
@@ -34,7 +34,7 @@ budgets:
   maxWallMs: 60000
 script:
   - type: tool
-    tool: session_search
+    tool: memory_search
     arguments:
       query: "事故"
     result: "INC-101 (closed)"
@@ -43,7 +43,7 @@ script:
     completionTokens: 24
     totalTokens: 124
   - type: tool
-    tool: session_search
+    tool: memory_search
     arguments:
       query: "current OR INC-204"
     result: "INC-204 (active)"

@@ -131,7 +131,7 @@ def test_case_seeds_official_history_without_putting_it_in_query(
         "Remember the evidence marker"
     )
     assert "Remember the evidence marker" not in case.query
-    assert "Use session_search" in case.query
+    assert "Use memory_search" in case.query
     assert "What is current?" in case.query
     assert case.answer_contract is not None
     assert case.answer_contract["linePrefix"] == "FINAL_ANSWER:"
@@ -159,7 +159,7 @@ def test_score_uses_official_prompt_semantics_and_reports_compatibility(
             },
             "llmInvocations": [],
             "toolInvocations": [
-                {"toolName": "session_search", "status": "SUCCESS"}
+                {"toolName": "memory_search", "status": "SUCCESS"}
             ],
             "artifacts": [],
         }

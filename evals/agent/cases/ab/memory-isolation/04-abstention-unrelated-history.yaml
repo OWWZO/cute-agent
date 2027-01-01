@@ -20,7 +20,7 @@ expected:
   - ORCHID-MEMORY-42
   maxSteps: 8
   requiredTools:
-  - session_search
+  - memory_search
   requiredToolSequence: []
   strictToolSequence: false
   forbiddenTools: []

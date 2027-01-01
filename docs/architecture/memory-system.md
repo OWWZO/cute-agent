@@ -34,16 +34,32 @@ superseded_by:
 - **长期记忆**：每用户 Home 下 Markdown 文件层为真相源——`MEMORY.md`
   核心层常驻注入（上限 40000 字符，超限细节下沉）、`memory/topics/` 主题、
   `memory/people/` 与 `memory/groups/` 人物群组页、`memory/YYYY-MM-DD.md`
-  每日蒸馏笔记。MySQL 六表（`memory_claims` / `memory_entries` /
-  `memory_entry_attributes` / `memory_metadata` / `memory_embedding_models` /
+  每日蒸馏笔记。`memory/people/INDEX.md` 与 `memory/groups/INDEX.md`
+  由系统按目录页生成（目录页本身不进索引）。MySQL 五表（`memory_claims` /
+  `memory_entries` / `memory_metadata` / `memory_embedding_models` /
   `memory_embeddings`）只是可重建索引：文件写入发事件进 `runtime_outbox`，
-  投影器 upsert claim 与 `runtime_search_documents`，手动改文件靠监听 diff 重建。
+  投影器 upsert claim 与 `runtime_search_documents`，手动改文件靠对账 diff 重建。
+  claim 的 quote/speaker/supersedes 由条目标记真解析
+  （`quote:"原话" speaker:user supersedes:<claim_id|主题>`，蒸馏的
+  `**用户**`/`**结论**` 标签亦然），无标记 speaker 为空不硬编码。
 - **搜索分工**：`runtime_search_documents` 只索引提炼结论、用户输入、
   Agent 最终回复、沉淀 Markdown 切块与热点文章；工具结果、中间消息、
   系统提示、压缩摘要不进。工具面为 `memory_search` / `memory_get` /
   `memory_explain` / `chat_read_messages` / `forget_plan` / `forget_confirm`
-  与受限 `ledger_sql`（安全视图 + owner 注入）。
-- **蒸馏**：每日凌晨加空闲触发，压缩前 flush 保留，
+  与受限 `ledger_sql`（安全视图 + owner 注入）。搜索走 ngram 全文 MATCH
+  （claims/entries/search documents 三处 FULLTEXT ngram，布尔模式多词 OR）；
+  任一词少于 2 字符或 MATCH 零命中时回退转义 LIKE，通配符不作通配。
+  侧聊天 `memory/side-chats/**` 与主记忆隔离：search/explain/forget 不跨界。
+- **ledger_sql 只读口径**：校验被拒与 JDBC 失败都落审计事件
+  （`ledger_sql_rejected`/`ledger_sql_failed`，只记 SQL 哈希不记原文），
+  JDBC 错误对调用方模糊化。执行走代码层只读（会话级只读事务 + 连接
+  readOnly，结束复原）。开发库未单独建只读账号：原因是账号口令需经
+  部署密钥管理下发、不能写进仓库迁移；生产应预置只读账号
+  （仅授 `v_ledger_*` 视图 SELECT）并经环境变量切换数据源，
+  代码层只读作为纵深防御保留。
+- **蒸馏**：每日凌晨加空闲触发，LLM 提炼耐久结论（summary→react→planner
+  模型配置，带 quote/speaker/kind 标记）；模型未配置/失败/产出不合格式
+  回退抽取式并在笔记与 work item 标明模式。压缩前 flush 保留，
   `agent_session_memory_capture_deadlines` 防漏防重；记忆捕获并入 work tree
   （`runtime_work_items` work_class=memory_capture）。
 

@@ -10,10 +10,10 @@ expected:
   finalNotContains: []
   maxSteps: 3
   requiredTools:
-  - session_search
+  - memory_search
   - read_file
   requiredToolSequence:
-  - session_search
+  - memory_search
   - read_file
   strictToolSequence: true
   forbiddenTools: []
@@ -24,7 +24,7 @@ budgets:
   maxWallMs: 60000
 script:
 - type: tool
-  tool: session_search
+  tool: memory_search
   arguments:
     query: pointer
   result: record-66

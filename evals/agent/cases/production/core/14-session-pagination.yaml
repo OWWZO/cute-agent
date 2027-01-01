@@ -16,13 +16,13 @@ input:
 expected:
   finalContains: ["B-22"]
   maxSteps: 3
-  requiredTools: ["session_search"]
-  requiredToolSequence: ["session_search", "session_search"]
+  requiredTools: ["memory_search"]
+  requiredToolSequence: ["memory_search", "memory_search"]
   strictToolSequence: true
-  referenceToolSequence: ["session_search", "session_search"]
+  referenceToolSequence: ["memory_search", "memory_search"]
   subgoals:
     - id: paginate_history
-      requiredTools: ["session_search"]
+      requiredTools: ["memory_search"]
       minSuccessfulTools: 2
     - id: return_deploy_id
       finalContains: ["B-22"]
@@ -33,7 +33,7 @@ budgets:
   maxWallMs: 60000
 script:
   - type: tool
-    tool: session_search
+    tool: memory_search
     arguments:
       query: "上次部署单号"
       page: 1
@@ -43,7 +43,7 @@ script:
     completionTokens: 18
     totalTokens: 108
   - type: tool
-    tool: session_search
+    tool: memory_search
     arguments:
       query: "上次部署单号"
       page: 2

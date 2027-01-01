@@ -250,7 +250,7 @@ class LongMemEvalAdapter:
         )
         return (
             "Answer this LongMemEval question from the user's prior conversations. "
-            "Use session_search to retrieve relevant stored sessions before answering. "
+            "Use memory_search to retrieve relevant stored sessions before answering. "
             + (
                 "Call browse exactly once as the first and only discovery step, "
                 "then read each session returned by browse in the same tool batch. "
@@ -463,11 +463,11 @@ class LongMemEvalAdapter:
             ScoreRecord(
                 case_id=run.task.id,
                 scorer="longmemeval.metrics",
-                name="session_search_calls",
+                name="memory_search_calls",
                 value=sum(
                     1
                     for item in run.trace.tool_invocations
-                    if str(item.get("toolName")) == "session_search"
+                    if str(item.get("toolName")) == "memory_search"
                 ),
                 unit="count",
                 passed=None,

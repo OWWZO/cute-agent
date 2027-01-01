@@ -4,8 +4,8 @@ type: reference
 status: active
 owner: wwz
 created: 2026-11-29
-last_reviewed: 2026-12-21
-verified_commit: 86e17304
+last_reviewed: 2027-01-01
+verified_commit: 034 审计修复第3阶段
 scope: db + trigger + case + domain + ui
 source_zread: 2026-11-29-111909
 supersedes:
@@ -16,26 +16,26 @@ superseded_by:
 
 ## 证据基线
 
-- 代码基线：`86e17304`
-- 核对日期：2026-11-29
+- 代码基线：spec 034 全库对齐后（旧 ai_agent_*/hotspot_* 表已退役）
+- 核对日期：2027-01-01
 - 主要代码入口：
   - `Cute-agent-app/src/main/resources/db/schema.sql`
   - `Cute-agent-case/src/main/java/org/wwz/ai/application/agent/stream/AgentSessionStreamFrame.java`
   - `Cute-agent-domain/src/main/java/org/wwz/ai/domain/agent/ledger/timeline/TimelineItemProjection.java`
   - `ui/src/conversation/render/buildTurnRenderUnits.ts`
-- 关键数据表 / 事件字段：`ai_agent_dialogue_session`、`ai_agent_dialogue_run`、
-  `ai_agent_llm_invocation`、`eventSeq`、`eventId`、`itemId`
+- 关键数据表 / 事件字段：`sessions`、`agent_context_items`、`runtime_messages`、
+  `runtime_work_items`、`runtime_llm_calls`、`runtime_tool_calls`、`runtime_events`
 - 保护测试：
   - `ui/src/conversation/protocol/rows.test.ts`
   - `Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/ledger/timeline/`
-- 已知漂移：字段语义以当前代码为准；旧 `ai_agent_message*` / `transcript_block` 已废弃。
+- 已知漂移：字段语义以当前代码与 schema.sql 为准；旧表名仅见历史迁移。
 
 ## 字段 / 契约来源
 
 | 字段组 | 来源 | 消费点 |
 |---|---|---|
 | session / run / llm / tool 表字段 | `Cute-agent-app/src/main/resources/db/schema.sql` 与 `db/migrations/` | Ledger repository、回放服务、评测导出 |
-| 工具模型可见内容 | `ToolResultPayload.modelContent`、`ModelContent`、`ai_agent_tool_invocation.model_content_json`、`ai_agent_working_memory_message.content_blocks_json` | Provider 请求、工作记忆 hydrate、账本审计投影 |
+| 工具模型可见内容 | `ToolResultPayload.modelContent`、`ModelContent`、`runtime_tool_outputs`、`runtime_messages.content_blocks_json` | Provider 请求、工作记忆 hydrate、账本审计投影 |
 | SSE 帧字段 | `AgentSessionStreamFrame.java`、`AgentStreamFrameMapper.java` | `AgentSessionStreamHub`、前端 stream hook |
 | Timeline 字段 | `TimelineItemProjection.java`、`buildTurnRenderUnits.ts` | React timeline selector |
 | 配置字段 | `application.yml`、`cute-tool/.env_template` | 配置参考文档 |

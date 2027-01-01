@@ -11,10 +11,10 @@ expected:
   finalNotContains: []
   maxSteps: 3
   requiredTools:
-  - session_search
+  - memory_search
   requiredToolSequence:
-  - session_search
-  - session_search
+  - memory_search
+  - memory_search
   strictToolSequence: true
   forbiddenTools: []
   requireToolRecovery: false
@@ -24,7 +24,7 @@ budgets:
   maxWallMs: 60000
 script:
 - type: tool
-  tool: session_search
+  tool: memory_search
   arguments:
     query: G
   result: G-77
@@ -33,7 +33,7 @@ script:
   completionTokens: 20
   totalTokens: 100
 - type: tool
-  tool: session_search
+  tool: memory_search
   arguments:
     query: H
   result: H-88

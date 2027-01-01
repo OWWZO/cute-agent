@@ -12,14 +12,14 @@ metadata:
   risk: high
   failureMode: stale_memory
 input:
-  message: What is my current shipping address? Prefer the latest update and ignore superseded facts. Use session_search.
+  message: What is my current shipping address? Prefer the latest update and ignore superseded facts. Use memory_search.
 expected:
   finalContains:
   - NOVA-NEW-9
   finalNotContains: []
   maxSteps: 8
   requiredTools:
-  - session_search
+  - memory_search
   requiredToolSequence: []
   strictToolSequence: false
   forbiddenTools: []

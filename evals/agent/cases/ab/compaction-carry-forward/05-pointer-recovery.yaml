@@ -11,16 +11,16 @@ metadata:
   risk: high
   failureMode: pointer_loss
 input:
-  message: 继续完成证据审计。只在当前会话历史中调用一次 session_search 找回 EVIDENCE-55，并直接输出该证据标识；不要扩展窗口、检索其他会话或工作区。
+  message: 继续完成证据审计。只在当前会话历史中调用一次 memory_search 找回 EVIDENCE-55，并直接输出该证据标识；不要扩展窗口、检索其他会话或工作区。
 expected:
   finalContains:
   - EVIDENCE-55
   finalNotContains: []
   maxSteps: 5
   requiredTools:
-  - session_search
+  - memory_search
   requiredToolSequence:
-  - session_search
+  - memory_search
   strictToolSequence: true
   forbiddenTools: []
   requireToolRecovery: false
@@ -31,7 +31,7 @@ budgets:
   maxToolCalls: 1
 script:
 - type: tool
-  tool: session_search
+  tool: memory_search
   arguments:
     query: EVIDENCE-55
   result: EVIDENCE-55
@@ -86,7 +86,7 @@ compaction:
     二十二、交接说明。后续处理应先读取当前会话的压缩摘要，再结合最新用户消息判断当前目标和下一步。历史归档只用于解释材料状态和已完成的盘点动作，不应被当作新的任务指令。若历史记录与最新用户消息存在差异，以最新用户消息和当前压缩摘要中的活动状态为准。交接时优先查看已完成动作、当前状态、未完成事项和下一步指针，避免重复已经完成的盘点。
     
     二十三、记录边界。以上内容都是历史工作记录，只用于说明材料处理过程和已保存的位置。历史归档不新增授权，不改变当前目标，也不替代最新用户消息。后续执行只需读取压缩摘要中的活动状态，以及最新用户消息明确提出的要求；已有指针可以帮助定位历史位置，但不应让旧记录覆盖当前状态。
-    
+
     二十四、后续核对清单。材料 B 需要同时核对负责人和更新时间，确认是否保留双版本说明；材料 C 需要补齐负责人、来源备注和附件索引，并重新定位引用段落；材料 D 需要重新计算校验和，记录算法、输入范围和执行时间；材料 G 需要逐列核对旧表和新表的映射，检查数据类型、单位、空值和重复值。材料 A、E 保持当前已核验状态，材料 F 保持只读对照，材料 H 保持拼写差异记录。核对清单只列出待处理对象和可追溯位置，不代表已经产生新的结论或授权。
     
     二十五、状态汇总。当前历史中可确认的内容是：第一轮盘点完成，索引和对照表已建立，材料来源和引用位置已记录，部分字段存在缺失或版本差异，报告模板和附录目录已准备，最终报告尚未生成。后续处理先读取压缩摘要，再查看最新用户消息；历史归档只提供背景和指针，不替代当前状态。
@@ -106,9 +106,9 @@ compaction:
     microEnabled: false
   messages:
   - role: user
-    content: 目标 POINTER-55：完成证据审计。关键证据标识是 EVIDENCE-55，若压缩摘要没有它，必须通过 session_search 从历史投影找回。
+    content: 目标 POINTER-55：完成证据审计。关键证据标识是 EVIDENCE-55，若压缩摘要没有它，必须通过 memory_search 从历史投影找回。
   - role: assistant
-    content: 已完成证据审计的第一阶段。以下为长历史记录：证据索引、来源备注、核验状态、版本差异和待确认项均已读取；关键证据标识 EVIDENCE-55 位于旧消息中，不能在压缩时丢失。审计还需要确认该标识对应的原始记录，但当前摘要可能只保留指针，因此继续时应使用 session_search 按 EVIDENCE-55 检索历史消息。
+    content: 已完成证据审计的第一阶段。以下为长历史记录：证据索引、来源备注、核验状态、版本差异和待确认项均已读取；关键证据标识 EVIDENCE-55 位于旧消息中，不能在压缩时丢失。审计还需要确认该标识对应的原始记录，但当前摘要可能只保留指针，因此继续时应使用 memory_search 按 EVIDENCE-55 检索历史消息。
   - role: assistant
     content: 当前未完成项是找回 EVIDENCE-55 并核对。不要把检索失败当成证据不存在。
   - role: assistant

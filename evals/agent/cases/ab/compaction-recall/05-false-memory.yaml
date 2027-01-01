@@ -14,7 +14,7 @@ expected:
   requiredToolSequence: []
   strictToolSequence: false
   forbiddenTools:
-  - session_search
+  - memory_search
   requireToolRecovery: false
   minToolSuccessRate: null
 budgets:

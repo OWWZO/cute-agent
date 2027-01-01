@@ -162,7 +162,7 @@ answerContract:
   linePrefix: "FINAL_ANSWER:"
   instruction: |-
     Answer from the context already stored in the user's memory. When the task
-    says "Search Archival Memory", use the available session_search tool.
+    says "Search Archival Memory", use the available memory_search tool.
     Only when the task explicitly asks to assign a numerical label from the
     provided mapping, put that numeric label in the final answer (for example,
     `FINAL_ANSWER: 18`), not `label: 18`. Multiple-choice questions must return
