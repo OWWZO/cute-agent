@@ -286,7 +286,11 @@ public final class BrowserCliSupport {
         }
         Path rootPath = Path.of(root).toAbsolutePath().normalize();
         // userId 来自运行时上下文：归一化后必须严格落在 root 之内，否则拒绝，避免 .. 穿越。
-        String safeUserId = StringUtils.defaultIfBlank(StringUtils.trimToNull(userId), "unknown");
+        String safeUserId = StringUtils.trimToNull(userId);
+        if (safeUserId == null || "unknown".equals(safeUserId)) {
+            // 归属不明 fail-closed：不落共享 unknown 缓存桶（FR-012）。
+            throw new IllegalArgumentException("userId required for opencli cache dir");
+        }
         Path userPath = rootPath.resolve(safeUserId).normalize();
         if (!userPath.startsWith(rootPath) || userPath.equals(rootPath)) {
             throw new IllegalArgumentException("invalid userId for opencli cache dir: " + userId);

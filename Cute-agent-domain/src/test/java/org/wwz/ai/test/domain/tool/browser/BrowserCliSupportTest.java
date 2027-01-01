@@ -108,12 +108,12 @@ public class BrowserCliSupportTest {
     }
 
     @Test
-    public void fallsBackToUnknownForMissingUserId() {
+    public void rejectsMissingUserIdInsteadOfUnknownBucket() {
         OpenCliProperties properties = new OpenCliProperties();
         properties.setCacheDir("/tmp/opencli");
 
-        Assert.assertTrue(BrowserCliSupport.resolveCacheDir(properties, null).endsWith("unknown"));
-        Assert.assertTrue(BrowserCliSupport.resolveCacheDir(properties, "  ").endsWith("unknown"));
+        Assert.assertThrows(IllegalArgumentException.class, () -> BrowserCliSupport.resolveCacheDir(properties, null));
+        Assert.assertThrows(IllegalArgumentException.class, () -> BrowserCliSupport.resolveCacheDir(properties, "  "));
     }
 
     @Test

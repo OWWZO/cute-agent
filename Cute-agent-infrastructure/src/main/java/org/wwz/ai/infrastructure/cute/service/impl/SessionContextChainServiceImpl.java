@@ -65,11 +65,24 @@ public class SessionContextChainServiceImpl implements SessionContextChainServic
         if (row == null || row.get("agentId") == null) {
             return null;
         }
-        String owner = row.get("ownerUserId") == null ? "unknown" : String.valueOf(row.get("ownerUserId"));
+        String owner = validOwner(row.get("ownerUserId"));
+        if (owner == null) {
+            // FR-012：归属不明（空或历史 'unknown' 兜底）默认不可见，fail-closed。
+            return null;
+        }
         return new Identity(String.valueOf(row.get("agentId")), owner);
     }
 
-    /** 追加路径用：身份缺失时按 sessions 行补建，仍无会话才 fail-closed。 */
+    /** 合法 owner：非空且不是历史 'unknown' 兜底值，否则归属不明。 */
+    private static String validOwner(Object raw) {
+        if (raw == null) {
+            return null;
+        }
+        String owner = String.valueOf(raw).trim();
+        return owner.isEmpty() || "unknown".equals(owner) ? null : owner;
+    }
+
+    /** 追加路径用：身份缺失时按 sessions 行补建，无会话或归属不明 fail-closed。 */
     private Identity ensureIdentity(String sessionId) {
         Identity identity = identityOf(sessionId);
         if (identity != null || contextChainDao == null || StringUtils.isBlank(sessionId)) {
@@ -79,8 +92,11 @@ public class SessionContextChainServiceImpl implements SessionContextChainServic
         if (session == null) {
             return null;
         }
-        String owner = session.get("ownerUserId") == null
-                ? "unknown" : String.valueOf(session.get("ownerUserId"));
+        String owner = validOwner(session.get("ownerUserId"));
+        if (owner == null) {
+            // 归属不明不补建身份、不以 'unknown' 继续读写（FR-012）。
+            return null;
+        }
         String root = session.get("rootSessionId") == null
                 ? sessionId : String.valueOf(session.get("rootSessionId"));
         String kind = "conversation".equals(String.valueOf(session.get("sessionKind")))
