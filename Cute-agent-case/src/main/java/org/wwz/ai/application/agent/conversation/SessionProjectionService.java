@@ -11,6 +11,7 @@ import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Service;
 import org.wwz.ai.application.agent.stream.AgentSessionEventBus;
 import org.wwz.ai.application.agent.stream.AgentSessionStreamFrame;
+import org.wwz.ai.application.agent.stream.SessionEventClock;
 import org.wwz.ai.domain.agent.conversation.ConversationRow;
 import org.wwz.ai.domain.agent.conversation.ConversationRowKind;
 import org.wwz.ai.domain.agent.conversation.ConversationRowStatus;
@@ -128,6 +129,19 @@ public class SessionProjectionService {
 
     @Autowired(required = false)
     private SubagentDirectoryApplicationService subagentDirectoryApplicationService;
+
+    /** 单一 SSE 坐标时钟：增量 seq 与流帧 eventSeq 同源发号。 */
+    @Autowired(required = false)
+    private SessionEventClock sessionEventClock;
+
+    /** 把投影绑定到会话时钟，种子为落库水位，重启/重建不重号。 */
+    private SessionProjection bindClock(String sessionId, SessionProjection projection) {
+        if (sessionEventClock != null && projection != null) {
+            projection.bindSeqAllocator(sessionEventClock.current(sessionId),
+                    () -> sessionEventClock.next(sessionId));
+        }
+        return projection;
+    }
 
     private final Map<String, SessionProjection> coldCache =
             new LinkedHashMap<>(CACHE_LIMIT, 0.75f, true) {
@@ -732,7 +746,8 @@ public class SessionProjectionService {
             session.sinks.add(target);
             SessionProjection projection = session.projection;
             ProjectionResumeDecider.Decision decision = ProjectionResumeDecider.decideResume(
-                    baseLogEpoch, baseSeq, projection.logEpoch(),
+                    StringUtils.isBlank(baseLogEpoch) ? projection.logEpoch() : baseLogEpoch,
+                    baseSeq, projection.logEpoch(),
                     projection.deltaLogEarliestSeq(), projection.seq());
             SessionProjection.DeltaReplay replay =
                     decision.action() == ProjectionResumeDecider.Action.RESUME_DELTAS
@@ -803,10 +818,11 @@ public class SessionProjectionService {
                                       Long baseSeq) {
         LiveSession existing = liveSessions.get(sessionId);
         if (existing != null && existing.completed && existing.sinks.isEmpty()
-                && StringUtils.isNotBlank(baseLogEpoch) && baseSeq != null) {
+                && baseSeq != null) {
             SessionProjection projection = existing.projection;
             ProjectionResumeDecider.Decision decision = ProjectionResumeDecider.decideResume(
-                    baseLogEpoch, baseSeq, projection.logEpoch(),
+                    StringUtils.isBlank(baseLogEpoch) ? projection.logEpoch() : baseLogEpoch,
+                    baseSeq, projection.logEpoch(),
                     projection.deltaLogEarliestSeq(), projection.seq());
             if (decision.action() == ProjectionResumeDecider.Action.RESUME_DELTAS
                     && projection.replayAfter(baseSeq) != null) {
@@ -1013,7 +1029,7 @@ public class SessionProjectionService {
         List<DialogueRunView> runs = executionLedgerQueryService
                 .queryRecentSessionRuns(sessionId, limit);
         if (runs.isEmpty()) {
-            return applyDirectoryState(emptyProjection(sessionId), sessionId);
+            return bindClock(sessionId, applyDirectoryState(emptyProjection(sessionId), sessionId));
         }
 
         List<DialogueRunView> tail = new ArrayList<>(runs);
@@ -1028,9 +1044,10 @@ public class SessionProjectionService {
         if (cached != null) {
             cached.setQueue(queueItems(sessionId));
             applyDirectoryState(cached, sessionId);
-            return cached;
+            return bindClock(sessionId, cached);
         }
-        SessionProjection projection = build(sessionId, tail, hasOlder, latest);
+        SessionProjection projection = bindClock(sessionId,
+                build(sessionId, tail, hasOlder, latest));
         projection.setQueue(queueItems(sessionId));
         if (ConversationRowStatus.fromRunStatus(latest.getStatus()).terminal()) {
             store(cacheKey, projection);
@@ -1047,14 +1064,15 @@ public class SessionProjectionService {
         List<DialogueRunView> runs = executionLedgerQueryService
                 .queryRecentSessionRuns(sessionId, limit);
         if (runs.isEmpty()) {
-            return applyDirectoryState(emptyProjection(sessionId), sessionId);
+            return bindClock(sessionId, applyDirectoryState(emptyProjection(sessionId), sessionId));
         }
         List<DialogueRunView> tail = new ArrayList<>(runs);
         java.util.Collections.reverse(tail);
         tail = expandToTurnStart(sessionId, tail);
         boolean hasOlder = hasOlderBefore(sessionId, tail.get(0));
         DialogueRunView latest = tail.get(tail.size() - 1);
-        SessionProjection projection = build(sessionId, tail, hasOlder, latest);
+        SessionProjection projection = bindClock(sessionId,
+                build(sessionId, tail, hasOlder, latest));
         projection.setQueue(queueItems(sessionId));
         return projection;
     }

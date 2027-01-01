@@ -58,10 +58,9 @@ public class ConversationSnapshot {
     private String latestRequestId;
 
     /**
-     * timeline 事件水位（runtime_events.event_seq，spec 034 第 5 批）。
-     * wire 键 eventSeq 与其余快照字段同为 camelCase；客户端断线
-     * 重连时以 last_event_seq 参数声明，增量续传仍以 logEpoch+seq
-     * 为准，两者是不同序号空间。
+     * 单一 SSE 坐标水位：与 {@link #seq} 同值（流帧 eventSeq 与增量 seq
+     * 共用 SessionEventClock 发号）。客户端断线重连以 last_event_seq
+     * 声明已应用水位，服务端按此补增量或回落快照明确重置。
      */
     private long eventSeq;
 }

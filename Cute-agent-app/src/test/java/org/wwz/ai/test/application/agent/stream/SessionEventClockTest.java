@@ -20,8 +20,9 @@ public class SessionEventClockTest {
 
         Assert.assertEquals(41L, clock.next("sess-1"));
         Assert.assertEquals(42L, clock.next("sess-1"));
-        clock.persist("sess-1", 42L);
-        Mockito.verify(write).bumpSessionEventSeq("sess-1", 42L);
+        // 块预留：首次发号即把高水位落库，崩溃重启只跳号不重号。
+        Mockito.verify(write).bumpSessionEventSeq("sess-1", 41L + 1024L);
+        Assert.assertEquals(42L, clock.current("sess-1"));
     }
 
     @Test

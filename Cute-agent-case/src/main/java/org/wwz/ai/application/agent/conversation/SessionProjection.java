@@ -38,6 +38,8 @@ public final class SessionProjection {
     private final java.util.Map<String, Long> maxOrderKeyByRun =
             new java.util.HashMap<>();
     private long seq;
+    /** 单一 SSE 坐标发号器（SessionEventClock）；未绑定时本地递增（测试/冷路径）。 */
+    private java.util.function.LongSupplier seqAllocator;
     /** 本纪元内已广播增量的有界日志；纪元随投影重建而换，日志不跨纪元。 */
     private final ConversationDeltaLog deltaLog = new ConversationDeltaLog();
     /**
@@ -161,9 +163,26 @@ public final class SessionProjection {
         return seq;
     }
 
-    /** 每条增量一个连续水位；客户端只接受 {@code seq == 本地 seq + 1}。 */
+    /**
+     * 绑定会话单一 SSE 时钟：增量 seq 与流帧 eventSeq 同源发号，
+     * 种子取落库水位与本地水位较大者，重启/重建不重号。
+     */
+    public synchronized void bindSeqAllocator(long seed,
+                                              java.util.function.LongSupplier allocator) {
+        if (allocator == null) {
+            return;
+        }
+        this.seqAllocator = allocator;
+        if (seed > seq) {
+            seq = seed;
+            deltaLog.markEvictedUpTo(seq);
+        }
+    }
+
+    /** 每条增量一个水位（与流帧共用时钟，序号可有缺口，区间帧衔接）。 */
     public synchronized long nextSeq() {
-        return ++seq;
+        seq = seqAllocator == null ? seq + 1 : Math.max(seq + 1, seqAllocator.getAsLong());
+        return seq;
     }
 
     /** 一条已发号并入日志的增量；{@code delta} 为深拷贝，可安全补发。 */
@@ -175,7 +194,7 @@ public final class SessionProjection {
      * 否则序号推进了却没进日志，断线续传会在这个位置留下缺口。
      */
     public synchronized SequencedDelta recordDelta(ConversationDelta delta, String sentAt) {
-        long assigned = ++seq;
+        long assigned = nextSeq();
         ConversationDeltaLog.Entry entry = deltaLog.append(assigned, sentAt, delta);
         return new SequencedDelta(assigned, sentAt, entry.delta());
     }
@@ -348,6 +367,7 @@ public final class SessionProjection {
                 .sessionId(sessionId)
                 .logEpoch(logEpoch)
                 .seq(seq)
+                .eventSeq(seq)
                 .watermark(seq)
                 .status(status)
                 .state(ConversationSessionState.fromRows(

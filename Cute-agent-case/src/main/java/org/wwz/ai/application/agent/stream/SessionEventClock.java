@@ -12,14 +12,22 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
 
 /**
- * 会话内单调 SSE seq：内存占号（含 delta），高水位回写 session.event_seq。
+ * 会话内单一 SSE 坐标：流帧 eventSeq 与会话行增量 seq 共用同一时钟发号，
+ * 断线水位 last_event_seq 与 baseSeq 是同一个数，不再双序号。
+ *
+ * <p>重启不重号：占号按块预留——首次越过预留边界时先把
+ * {@code seq + BLOCK} 高水位落库再发号，崩溃重启从落库水位继续，
+ * 只跳号不重号。durable 帧的 persist 仍回写精确水位。</p>
  */
 @Slf4j
 @Component
 @RequiredArgsConstructor
 public class SessionEventClock {
 
+    static final long RESERVE_BLOCK = 1024L;
+
     private final ConcurrentHashMap<String, AtomicLong> bySession = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<String, AtomicLong> reservedUntil = new ConcurrentHashMap<>();
     private final IExecutionLedgerReadRepository executionLedgerReadRepository;
     private final IExecutionLedgerWriteRepository executionLedgerWriteRepository;
 
@@ -27,7 +35,24 @@ public class SessionEventClock {
         if (StringUtils.isBlank(sessionId)) {
             return 0L;
         }
-        return counter(sessionId.trim()).incrementAndGet();
+        String key = sessionId.trim();
+        long seq = counter(key).incrementAndGet();
+        AtomicLong reserved = reservedUntil.computeIfAbsent(key, k -> new AtomicLong(0L));
+        if (seq > reserved.get()) {
+            long until = seq + RESERVE_BLOCK;
+            if (reserved.compareAndSet(reserved.get(), until)) {
+                persist(key, until);
+            }
+        }
+        return seq;
+    }
+
+    /** 当前已发最大序号（未发过号时为落库水位），不占号。 */
+    public long current(String sessionId) {
+        if (StringUtils.isBlank(sessionId)) {
+            return 0L;
+        }
+        return counter(sessionId.trim()).get();
     }
 
     public void persist(String sessionId, long eventSeq) {

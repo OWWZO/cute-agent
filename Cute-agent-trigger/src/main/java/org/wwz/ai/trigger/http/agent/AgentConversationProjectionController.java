@@ -366,9 +366,9 @@ public class AgentConversationProjectionController {
             return pending;
         }
 
-        // spec 034：last_event_seq 是 runtime_events 事件水位声明，与增量日志
-        // baseLogEpoch+baseSeq 是不同序号空间。只带事件水位时走完整快照回放
-        // （水位过旧语义）；两者同带时以增量水位续传为准。
+        // 单一 SSE 坐标：last_event_seq 与 baseSeq 是同一个水位。只带
+        // last_event_seq 时服务端按水位补增量，超窗/未来水位回落完整
+        // 快照明确重置；两者同带时以 baseSeq（已应用增量水位）为准。
         if (lastEventSeq != null && lastEventSeq < 0) {
             SseEmitter rejected = SseLifecycleSupport.createLongLivedEmitter();
             rejected.complete();
@@ -377,7 +377,7 @@ public class AgentConversationProjectionController {
             return rejected;
         }
         if (lastEventSeq != null && baseSeq == null) {
-            baseLogEpoch = null;
+            baseSeq = lastEventSeq;
         }
 
         SseEmitter emitter = SseLifecycleSupport.createLongLivedEmitter();
@@ -419,14 +419,9 @@ public class AgentConversationProjectionController {
         return emitter;
     }
 
-    /** 填充 timeline 事件水位；查询失败降级为 0，不阻断快照读取。 */
+    /** 单一坐标：eventSeq 与快照 seq 同值，不再查 timeline 另一套序号。 */
     private void fillEventSeq(String sessionId, ConversationSnapshot snapshot) {
-        try {
-            snapshot.setEventSeq(timelineItemRepository.maxEventSeq(sessionId));
-        } catch (RuntimeException e) {
-            log.debug("读取 timeline 事件水位失败: sessionId={}", sessionId, e);
-            snapshot.setEventSeq(0L);
-        }
+        snapshot.setEventSeq(snapshot.getSeq());
     }
 
     private void publishProtocolMismatch(String reason) {

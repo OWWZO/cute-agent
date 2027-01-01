@@ -49,16 +49,15 @@ describe("conversation delivery tier", () => {
     ).toContain("delivery=replayable");
   });
 
-  it("only sends last_event_seq with a resume base and positive eventSeq", () => {
+  it("sends last_event_seq as the same single-coordinate watermark as baseSeq", () => {
     const base = { logEpoch: "epoch-1", seq: 12, eventSeq: 34 };
     expect(buildConversationRowsStreamUrl("s1", 8, undefined, base)).toContain(
-      "last_event_seq=34"
+      "last_event_seq=12"
     );
     expect(
       buildConversationRowsStreamUrl("s1", 8, undefined, {
         logEpoch: "epoch-1",
-        seq: 12,
-        eventSeq: 0,
+        seq: 0,
       })
     ).not.toContain("last_event_seq=");
     expect(buildConversationRowsStreamUrl("s1", 8)).not.toContain(

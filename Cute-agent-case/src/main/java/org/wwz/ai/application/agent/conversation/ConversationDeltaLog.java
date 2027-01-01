@@ -37,6 +37,8 @@ final class ConversationDeltaLog {
     private final long maxEstimatedBytes;
     private final Deque<Entry> entries = new ArrayDeque<>();
     private long estimatedBytes;
+    /** 已淘汰增量的最大序号；水位低于它说明缺口不可补，必须回落快照。 */
+    private long evictedUpToSeq;
 
     ConversationDeltaLog() {
         this(MAX_ENTRIES, MAX_ESTIMATED_BYTES);
@@ -59,6 +61,7 @@ final class ConversationDeltaLog {
                 break;
             }
             estimatedBytes -= evicted.estimatedBytes();
+            evictedUpToSeq = Math.max(evictedUpToSeq, evicted.seq());
         }
         return entry;
     }
@@ -71,10 +74,21 @@ final class ConversationDeltaLog {
         return estimatedBytes;
     }
 
-    /** 日志里最旧一条的序号；日志为空时返回 {@code currentSeq + 1}。 */
+    /**
+     * 可续传的最早水位 + 1：序号与流帧共用同一时钟，增量序号天然有缺口
+     * （缺口是流帧占的号），不能用最旧一条的序号判窗口，只能用淘汰水位。
+     */
     long earliestSeq(long currentSeq) {
-        Entry first = entries.peekFirst();
-        return first == null ? currentSeq + 1 : first.seq();
+        return evictedUpToSeq + 1;
+    }
+
+    long evictedUpToSeq() {
+        return evictedUpToSeq;
+    }
+
+    /** 投影重建时声明：该序号及之前的增量不在本日志内。 */
+    void markEvictedUpTo(long seq) {
+        evictedUpToSeq = Math.max(evictedUpToSeq, seq);
     }
 
     /**
@@ -85,25 +99,16 @@ final class ConversationDeltaLog {
      *         调用方必须回落快照
      */
     List<Entry> replayAfter(long baseSeq, long currentSeq) {
-        if (baseSeq < 0 || baseSeq > currentSeq) {
+        if (baseSeq < 0 || baseSeq > currentSeq || baseSeq < evictedUpToSeq) {
             return null;
         }
-        if (baseSeq == currentSeq) {
-            return List.of();
-        }
         List<Entry> replay = new ArrayList<>();
-        long expected = baseSeq + 1;
         for (Entry entry : entries) {
-            if (entry.seq() < expected) {
-                continue;
+            if (entry.seq() > baseSeq) {
+                replay.add(entry);
             }
-            if (entry.seq() != expected) {
-                return null;
-            }
-            replay.add(entry);
-            expected += 1;
         }
-        return expected == currentSeq + 1 ? replay : null;
+        return replay;
     }
 
     static ConversationDelta copyDelta(ConversationDelta delta) {
