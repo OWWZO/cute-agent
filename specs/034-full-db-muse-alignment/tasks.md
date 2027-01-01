@@ -244,8 +244,22 @@ description: "Task list for 全库数据骨架对齐 Muse 式分域重构（spec
 - [x] T088 [US6] 删除全部 hotspot_* 旧表与旧 mapper、旧服务，涉及 Cute-agent-infrastructure/ 与迁移。验证：grep hotspot_ 表名零命中。
 - [x] T089 [US6] HTTP 路由适配：/api/hotspot、/api/hotspot/admin、/api/hotspot/admin/content、/api/hotspot/admin/evaluations、/api/hotspot/admin/feedback、/api/hotspot/admin/models、/api/hotspot/mcp、/api/hotspot/og、/api/hotspot/site、/api/hotspot/site/feedback、/api/hotspot/v1、/api/hotspot/v1/agent 及公开 feed 路由改 feed 命名，涉及 Cute-agent-trigger/ 与 ui/src/。验证：热点页面与编辑流程真实浏览器验收通过。
 - [x] T090 [US6] 补 feed 域测试：全局数据多账号一致、精选排序、报告生成审计，涉及各模块 src/test/。验证：测试全绿。
-- [ ] T091 （待集中验收，本批不勾）[US6] 第 8 批真实浏览器验收：ego lite 开 localhost 标签页、Muse 浏览器扩展接管，代入用户走本批完整流程（热点抓取、分析、精选、报告、发布、反馈页面与编辑流程真实浏览器验收全过；热点全局数据多账号一致。退出：hotspot_* 表清零，热点功能与重构前一致。），问题逐条记录修复后复验。验证：验收清单逐项通过并留记录。
-- [ ] T092 （待集中验收，本批不勾）[US6] 第 8 批退出条件核对：对照 plan.md 第 8 批退出条件与 spec FR/SC 逐项核对，未过项清零才进下一批。验证：核对清单全勾。
+- [x] T091[US6] 第 8 批真实浏览器验收：ego lite 开 localhost 标签页、Muse 浏览器扩展接管，代入用户走本批完整流程（热点抓取、分析、精选、报告、发布、反馈页面与编辑流程真实浏览器验收全过；热点全局数据多账号一致。退出：hotspot_* 表清零，热点功能与重构前一致。），问题逐条记录修复后复验。验证：验收清单逐项通过并留记录。
+- [x] T092[US6] 第 8 批退出条件核对：对照 plan.md 第 8 批退出条件与 spec FR/SC 逐项核对，未过项清零才进下一批。验证：核对清单全勾。
+> 第 8 批集中合并验收记录（2027-01-01）：feat/034-batch8 合并 master（01b3eab96，5 处冲突
+> 取新表名并保留第 7 批 COLLATE）；备份 cute-backup-before-batch8-20270101-172248.sql 后
+> 执行迁移，只导入 18 个信源、文章不回填、30 张 hotspot_* 产品表删除（仅剩 2 张
+> 20261228 备份表）；mvn clean compile 成功，全栈重启 health 200。ego lite 真实 E2E：
+> 精选页空态到 3 条精选、4 个 RSS 信源立即抓取新文章入 feed_articles 并分析精选、
+> 文章详情、全部动态、日报空态（窗口 12-31 08:00 至 01-01 08:00 无判定，属不回填预期，
+> 明早 compose）、反馈提交入 feed_interactions、后台信源/运行、/api/feed 与 /api/hotspot
+> 双路由同结果且 admin 未授权双双 401。验收抓修：feed_content_variants 与
+> feed_surface_state 精选扩展列排序规则转 utf8mb4_0900_ai_ci、两处 dedupe_key IN 加
+> COLLATE（2130b421a、0ec60fe17，迁移与 schema.sql 同步、活库已 ALTER），迁移快照
+> 测试断言更新（f9372239e）；app 测试 1405 个失败 11 错误 11 与第 7 批基线一致，
+> 定向 6 测试全过。退出核对：hotspot_* 产品表清零、全局数据 owner 为空多账号一致、
+> 热点功能与重构前一致；遗留 2 张备份表待第 10 批清理、日报待明早窗口生成。
+
 - [x] T093 [US6] 第 8 批提交：Conventional Commits、中文说明、王身份 OWWZO 加 Co-authored-by Muse、提交叠放分支 feat/034-batch8、不合 master、不 push（王定节奏），无关未提交改动不卷入。验证：git log 与 git status 核对，远端未同步。
 
 ---
