@@ -67,9 +67,16 @@ public class PlanDbTruthToolTest {
 
     @Test
     public void readMissingPlanReportsNotFound() {
+        // 探索性读取失败是业务结果不爆红（2c631e897）：ok + file_not_found 结构，
+        // 与普通文件不存在同一形状，模型据 exists=false 改走 workspace_write。
         PlanArtifactStore store = new PlanArtifactStore(new MemState());
         ToolResultPayload read = (ToolResultPayload) new WorkspaceReadTool(null, null)
                 .execute(Map.of("file_path", ".cute/plan.md"), context(store));
-        Assert.assertTrue(read.getFailed());
+        Assert.assertFalse(String.valueOf(read.getToolResult()), read.getFailed());
+        Map<?, ?> data = (Map<?, ?>) read.getLlmData();
+        Assert.assertEquals("file_not_found", data.get("type"));
+        Assert.assertEquals("read_file_not_found", data.get("errorCode"));
+        Assert.assertEquals(Boolean.FALSE, data.get("exists"));
+        Assert.assertTrue(String.valueOf(data.get("suggestion")).contains("workspace_write"));
     }
 }
