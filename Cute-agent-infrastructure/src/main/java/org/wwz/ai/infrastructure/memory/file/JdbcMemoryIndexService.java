@@ -193,7 +193,6 @@ public class JdbcMemoryIndexService implements MemoryIndexPort {
     // ------------------------------------------------------------ 投影
 
     @Override
-    @Transactional
     public void onMemoryFileWritten(String ownerUserId, String path,
                                     String sessionId, String origin) {
         String normalized = MemoryPaths.normalize(path);
@@ -214,18 +213,28 @@ public class JdbcMemoryIndexService implements MemoryIndexPort {
                 JSON.toJSONString(Map.of("path", normalized,
                         "origin", origin == null ? "inline" : origin,
                         "content_hash", MemoryMarkdown.sha256(content))));
-        if (eventSeq > 0) {
-            jdbc.update("INSERT INTO runtime_outbox (outbox_id, owner_user_id, event_seq, "
-                            + "projection_kind, state, attempt_count, created_at) "
-                            + "VALUES (?, ?, ?, 'memory_file', 'pending', 0, NOW(3))",
-                    UUID.randomUUID().toString(), ownerUserId, eventSeq);
+        String outboxId = UUID.randomUUID().toString();
+        jdbc.update("INSERT INTO runtime_outbox (outbox_id, owner_user_id, event_seq, "
+                        + "projection_kind, state, attempt_count, payload, created_at) "
+                        + "VALUES (?, ?, ?, 'memory_file', 'pending', 0, CAST(? AS JSON), NOW(3))",
+                outboxId, ownerUserId, eventSeq > 0 ? eventSeq : null,
+                JSON.toJSONString(Map.of("path", normalized,
+                        "sessionId", sessionId == null ? "" : sessionId,
+                        "origin", origin == null ? "inline" : origin)));
+        try {
+            projectFile(ownerUserId, normalized, content,
+                    origin == null ? "inline" : origin, sessionId);
+        } catch (RuntimeException e) {
+            // 投影失败不回滚 outbox：留 pending + 退避，派生重试任务收口/死信。
+            log.warn("memory file projection failed, outbox pending owner={} path={}",
+                    ownerUserId, normalized, e);
+            jdbc.update("UPDATE runtime_outbox SET attempt_count = 1, "
+                    + "next_attempt_at = DATE_ADD(NOW(3), INTERVAL 1 MINUTE) "
+                    + "WHERE outbox_id = ?", outboxId);
+            return;
         }
-        projectFile(ownerUserId, normalized, content,
-                origin == null ? "inline" : origin, sessionId);
-        if (eventSeq > 0) {
-            jdbc.update("UPDATE runtime_outbox SET state = 'delivered', delivered_at = NOW(3) "
-                    + "WHERE event_seq = ? AND projection_kind = 'memory_file'", eventSeq);
-        }
+        jdbc.update("UPDATE runtime_outbox SET state = 'delivered', delivered_at = NOW(3) "
+                + "WHERE outbox_id = ?", outboxId);
     }
 
     /**
@@ -1135,6 +1144,51 @@ public class JdbcMemoryIndexService implements MemoryIndexPort {
                         + "state = 'pending', updated_at = NOW(3)",
                 UUID.randomUUID().toString(), ownerUserId, sessionId,
                 agentId == null ? sessionId : agentId);
+    }
+
+    @Override
+    public void enqueueRunIndexRetry(String ownerUserId, String sessionId, String requestId,
+                                     String userText, String finalText) {
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("sessionId", sessionId);
+        payload.put("requestId", requestId);
+        payload.put("userText", userText);
+        payload.put("finalText", finalText);
+        jdbc.update("INSERT INTO runtime_outbox (outbox_id, owner_user_id, projection_kind, "
+                        + "state, attempt_count, next_attempt_at, payload, created_at) "
+                        + "VALUES (?, ?, 'run_index', 'pending', 1, "
+                        + "DATE_ADD(NOW(3), INTERVAL 1 MINUTE), CAST(? AS JSON), NOW(3))",
+                UUID.randomUUID().toString(), ownerUserId, JSON.toJSONString(payload));
+    }
+
+    /** 派生重试任务回调：按 kind 重放投影，失败抛异常由任务退避/死信。 */
+    public void retryDerived(String projectionKind, String ownerUserId,
+                             Map<String, Object> payload) {
+        if ("memory_file".equals(projectionKind)) {
+            String path = String.valueOf(payload.get("path"));
+            String content = readFile(ownerUserId, path);
+            if (content == null) {
+                throw new IllegalStateException("memory file unreadable: " + path);
+            }
+            projectFile(ownerUserId, path, content,
+                    String.valueOf(payload.getOrDefault("origin", "retry")),
+                    emptyToNull(payload.get("sessionId")));
+        } else if ("run_index".equals(projectionKind)) {
+            indexRunMessages(ownerUserId, emptyToNull(payload.get("sessionId")),
+                    emptyToNull(payload.get("requestId")),
+                    emptyToNull(payload.get("userText")),
+                    emptyToNull(payload.get("finalText")));
+        } else {
+            throw new IllegalArgumentException("unknown projection kind " + projectionKind);
+        }
+    }
+
+    private static String emptyToNull(Object value) {
+        if (value == null) {
+            return null;
+        }
+        String text = String.valueOf(value);
+        return text.isBlank() ? null : text;
     }
 
     @Override

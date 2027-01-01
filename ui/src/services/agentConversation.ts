@@ -85,6 +85,12 @@ export type ConversationSessionFile = MESSAGE.ArtifactReference;
 /** 会话切换 bootstrap：一次返回恢复会话所需的全部数据。 */
 export interface ConversationSessionBootstrap {
   detail: ConversationHistoryPage;
+  /** 服务端恢复投影水位（单一 SSE 坐标 lastEventSeq），重连声明下限。 */
+  contextResume?: {
+    currentContextSeq: number;
+    activeCompactionId?: string | null;
+    lastEventSeq: number;
+  } | null;
   files: ConversationSessionFile[];
   askUser: Record<string, unknown>[];
   desktopControl: Record<string, unknown>[];

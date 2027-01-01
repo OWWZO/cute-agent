@@ -162,12 +162,24 @@
     <insert id="upsertResumeProjection">
         INSERT INTO agent_context_item_resume_projection
             (agent_id, owner_user_id, projection_json, last_event_seq, projection_version, updated_at)
-        VALUES (#{agentId}, #{ownerUserId}, CAST(#{projectionJson} AS JSON), #{lastEventSeq}, 1, NOW(3))
+        VALUES (#{agentId}, #{ownerUserId}, CAST(#{projectionJson} AS JSON),
+                GREATEST(#{lastEventSeq},
+                    COALESCE((SELECT s.event_seq FROM sessions s
+                              JOIN agent_agents a ON a.session_id = s.session_id
+                              WHERE a.agent_id = #{agentId} LIMIT 1), 0)), 1, NOW(3))
         ON DUPLICATE KEY UPDATE
             owner_user_id = VALUES(owner_user_id),
             projection_json = VALUES(projection_json),
             last_event_seq = GREATEST(last_event_seq, VALUES(last_event_seq)),
             updated_at = NOW(3)
+    </insert>
+
+    <insert id="insertDerivedOutbox">
+        INSERT INTO runtime_outbox
+            (outbox_id, owner_user_id, projection_kind, state, attempt_count,
+             next_attempt_at, payload, created_at)
+        VALUES (#{outboxId}, #{ownerUserId}, #{projectionKind}, 'pending', 1,
+                DATE_ADD(NOW(3), INTERVAL 1 MINUTE), CAST(#{payloadJson} AS JSON), NOW(3))
     </insert>
 
     <select id="queryResumeProjection" resultType="map">

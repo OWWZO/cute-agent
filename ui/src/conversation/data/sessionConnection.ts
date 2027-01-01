@@ -616,6 +616,22 @@ function armFollowerProbe(entry: SessionConnectionEntry, generation: number): vo
  * 其余情况用 store 已连续应用的水位（待应用队列不算，服务端会补回）。
  * follower 接任 leader 时同样走这里，它的水位已由 leader 转发同步。
  */
+/** bootstrap contextResume 水位下限（per-session），重连声明不低于它。 */
+const contextResumeFloor = new Map<string, number>();
+
+export function noteContextResume(
+  sessionId: string,
+  lastEventSeq: number | null | undefined
+): void {
+  if (!sessionId || !lastEventSeq || lastEventSeq <= 0) {
+    return;
+  }
+  const prev = contextResumeFloor.get(sessionId) ?? 0;
+  if (lastEventSeq > prev) {
+    contextResumeFloor.set(sessionId, lastEventSeq);
+  }
+}
+
 function resumeBaseFor(
   entry: SessionConnectionEntry
 ): ConversationResumeBase | null {
@@ -629,7 +645,11 @@ function resumeBaseFor(
   return {
     logEpoch: session.logEpoch,
     seq: session.seq,
-    eventSeq: session.eventSeq ?? 0,
+    // contextResume 只作声明下限，baseSeq 仍是已连续应用水位，不跳增量。
+    eventSeq: Math.max(
+      session.eventSeq ?? 0,
+      contextResumeFloor.get(entry.sessionId) ?? 0
+    ),
   };
 }
 

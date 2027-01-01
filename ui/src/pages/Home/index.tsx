@@ -88,7 +88,10 @@ import {
   resolveInitialSession,
   type SessionRestoreReason,
 } from "./sessionBootstrap";
-import { resyncSessionConnection } from "@/conversation/data/sessionConnection";
+import {
+  noteContextResume,
+  resyncSessionConnection,
+} from "@/conversation/data/sessionConnection";
 import { publishSessionStatusChanged } from "@/conversation/data/conversationProjectionSync";
 import {
   clearViewedSessionId,
@@ -1077,6 +1080,10 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
               includeFiles: false,
             })
             .then(async (bootstrap) => {
+              noteContextResume(
+                initialSessionId,
+                bootstrap?.contextResume?.lastEventSeq
+              );
               const detail = bootstrap?.detail;
               if (disposed || !isRestorableSessionDetail(detail)) {
                 if (!disposed) {
@@ -1379,6 +1386,10 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
           includeFiles: false,
         })
         .then((bootstrap) => {
+          noteContextResume(
+            session.sessionId,
+            bootstrap?.contextResume?.lastEventSeq
+          );
           if (!isCurrentSelection()) {
             return;
           }
@@ -1685,6 +1696,7 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
         limit: SESSION_HISTORY_PAGE_SIZE,
         includeFiles: false,
       });
+      noteContextResume(sessionId, bootstrap?.contextResume?.lastEventSeq);
       const detail = bootstrap?.detail;
       if (!detail || (detail.runs?.length ?? 0) === 0) {
         return;

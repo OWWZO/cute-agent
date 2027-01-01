@@ -25,6 +25,7 @@ import java.util.List;
  * Phase 1 执行账本写仓储适配器。
  * 继续复用现有 DAO / entity / mapper XML，只把持久化细节封在 infrastructure。
  */
+@lombok.extern.slf4j.Slf4j
 @Repository
 public class ExecutionLedgerWriteRepository implements IExecutionLedgerWriteRepository {
 
@@ -129,8 +130,8 @@ public class ExecutionLedgerWriteRepository implements IExecutionLedgerWriteRepo
             batch3LedgerService.onRunFinish(run);
             // spec 034 第 4 批：原文瘦索引只写用户输入与最终回复
             if (memoryIndexPort != null && run.getUserId() != null) {
+                DialogueRun full = run;
                 try {
-                    DialogueRun full = run;
                     if ((full.getQueryText() == null || full.getFinalSummaryText() == null)
                             && full.getId() != null) {
                         DialogueRun existing = dialogueRunLedgerDao.queryById(full.getId());
@@ -142,7 +143,15 @@ public class ExecutionLedgerWriteRepository implements IExecutionLedgerWriteRepo
                             run.getRequestId() == null ? run.getRunUid() : run.getRequestId(),
                             full.getQueryText(), full.getFinalSummaryText());
                 } catch (RuntimeException e) {
-                    // 瘦索引失败不阻断 run 结算，对账/蒸馏兜底
+                    // 瘦索引失败不阻断 run 结算，但不吞：入 outbox 重试/死信。
+                    try {
+                        memoryIndexPort.enqueueRunIndexRetry(run.getUserId(), run.getSessionId(),
+                                run.getRequestId() == null ? run.getRunUid() : run.getRequestId(),
+                                full.getQueryText(), full.getFinalSummaryText());
+                    } catch (RuntimeException enqueueFailure) {
+                        log.error("run index retry enqueue failed sessionId={}",
+                                run.getSessionId(), enqueueFailure);
+                    }
                 }
             }
         }

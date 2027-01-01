@@ -458,10 +458,34 @@ public class SessionContextChainServiceImpl implements SessionContextChainServic
             projection.put("currentContextSeq", currentSeq);
             projection.put("activeCompactionId", active == null ? null : active.getCompactionId());
             projection.put("firstKeptSeq", active == null ? null : active.getFirstKeptSeq());
+            // last_event_seq 由 SQL 取会话单一 SSE 时钟水位真推进，不再恒 0。
             contextChainDao.upsertResumeProjection(identity.agentId(), identity.ownerUserId(),
                     projection.toJSONString(), 0L);
         } catch (Exception e) {
-            log.warn("refreshResumeProjection failed sessionId={}", sessionId, e);
+            // 派生失败不吞：进 outbox pending 由重试任务收口，超次进 dead。
+            log.warn("refreshResumeProjection failed, enqueue retry sessionId={}", sessionId, e);
+            try {
+                contextChainDao.insertDerivedOutbox(UUID.randomUUID().toString(),
+                        identity.ownerUserId(), "resume_projection",
+                        "{\"sessionId\":\"" + sessionId + "\"}");
+            } catch (Exception enqueueFailure) {
+                log.error("resume projection retry enqueue failed sessionId={}",
+                        sessionId, enqueueFailure);
+            }
+        }
+    }
+
+    @Override
+    public void refreshResumeProjection(String sessionId) {
+        Identity identity = identityOf(sessionId);
+        if (identity == null) {
+            throw new IllegalStateException("no agent identity for session " + sessionId);
+        }
+        Long current = contextChainDao.lockCurrentContextSeq(identity.agentId());
+        refreshResumeProjection(identity, sessionId, current == null ? 0L : current);
+        ContextResumeProjection loaded = loadResumeProjection(sessionId);
+        if (loaded == null) {
+            throw new IllegalStateException("resume projection missing after refresh " + sessionId);
         }
     }
 

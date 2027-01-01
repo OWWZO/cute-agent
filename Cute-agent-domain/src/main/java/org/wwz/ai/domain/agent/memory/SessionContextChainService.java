@@ -77,6 +77,10 @@ public interface SessionContextChainService {
     }
 
     /** 恢复投影快照（bootstrap 秒开用）；无投影返回 null。 */
+    /** 重刷恢复投影（派生重试任务入口）；失败抛异常由重试/死信收口。 */
+    default void refreshResumeProjection(String sessionId) {
+    }
+
     default ContextResumeProjection loadResumeProjection(String sessionId) {
         return null;
     }

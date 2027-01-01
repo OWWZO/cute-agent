@@ -97,6 +97,11 @@ public interface IContextChainDao {
                                @Param("projectionJson") String projectionJson,
                                @Param("lastEventSeq") long lastEventSeq);
 
+    int insertDerivedOutbox(@Param("outboxId") String outboxId,
+                            @Param("ownerUserId") String ownerUserId,
+                            @Param("projectionKind") String projectionKind,
+                            @Param("payloadJson") String payloadJson);
+
     Map<String, Object> queryResumeProjection(@Param("sessionId") String sessionId);
 
 }

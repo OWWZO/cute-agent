@@ -1508,37 +1508,6 @@ CREATE TABLE IF NOT EXISTS runtime_outbox (
     KEY idx_outbox_delivery_status (status, created_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='派生投影发件箱';
 
-CREATE TABLE IF NOT EXISTS runtime_derived_backlog (
-    backlog_id CHAR(36) NOT NULL COMMENT 'UUID',
-    projection_kind VARCHAR(32) NOT NULL,
-    watermark_event_seq BIGINT NOT NULL DEFAULT 0,
-    lag_count INT NOT NULL DEFAULT 0,
-    last_error TEXT NULL,
-    updated_at DATETIME(3) NOT NULL,
-    PRIMARY KEY (backlog_id),
-    UNIQUE KEY uk_derived_backlog_kind (projection_kind)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='派生投影积压水位';
-
-CREATE TABLE IF NOT EXISTS agent_context_item_fields (
-    context_item_id CHAR(36) NOT NULL,
-    owner_user_id VARCHAR(64) NOT NULL,
-    agent_id CHAR(36) NOT NULL,
-    field_key VARCHAR(128) NOT NULL,
-    field_value VARCHAR(512) NULL,
-    PRIMARY KEY (context_item_id, field_key),
-    KEY idx_context_fields_owner_key_value (owner_user_id, field_key, field_value)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='上下文条目字段派生投影';
-
-CREATE TABLE IF NOT EXISTS agent_context_text_segments (
-    segment_id CHAR(36) NOT NULL COMMENT 'UUID',
-    owner_user_id VARCHAR(64) NOT NULL,
-    context_item_id CHAR(36) NOT NULL,
-    segment_no INT NOT NULL,
-    segment_text TEXT NULL,
-    PRIMARY KEY (segment_id),
-    UNIQUE KEY uk_context_segments_item_no (context_item_id, segment_no)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='上下文文本切段派生投影';
-
 CREATE TABLE IF NOT EXISTS agent_context_item_resume_projection (
     agent_id CHAR(36) NOT NULL,
     owner_user_id VARCHAR(64) NOT NULL,

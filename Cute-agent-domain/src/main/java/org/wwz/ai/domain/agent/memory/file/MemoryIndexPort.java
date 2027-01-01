@@ -64,6 +64,11 @@ public interface MemoryIndexPort {
                                   String sql, int maxRows);
 
     /** 原文瘦索引：只收用户输入与 Agent 最终回复，工具结果永不进。 */
+    /** 瘦索引失败入 outbox 重试（不吞异常）；默认空实现供测试替身。 */
+    default void enqueueRunIndexRetry(String ownerUserId, String sessionId, String requestId,
+                                      String userText, String finalText) {
+    }
+
     void indexRunMessages(String ownerUserId, String sessionId, String requestId,
                           String userText, String finalText);
 
