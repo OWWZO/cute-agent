@@ -9,6 +9,15 @@ public interface IExternalEventDao {
 
     int insertIfAbsent(ExternalEventPO row);
 
+    /** runtime_events 审计追加（spec 034 第 9 批收编）。 */
+    int insertAuditEvent(@Param("eventId") String eventId,
+                         @Param("eventType") String eventType,
+                         @Param("source") String source,
+                         @Param("status") String status,
+                         @Param("targetSessionId") String targetSessionId,
+                         @Param("summary") String summary,
+                         @Param("auditKey") String auditKey);
+
     ExternalEventPO selectByEventId(@Param("eventId") String eventId);
 
     ExternalEventPO selectBySourceAndKey(@Param("source") String source,

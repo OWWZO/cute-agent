@@ -270,12 +270,29 @@ description: "Task list for 全库数据骨架对齐 Muse 式分域重构（spec
 
 **Independent Test**: 随各域功能定义。退出：立项域功能真实流程全过。无功能入口不建空表。
 
-- [ ] T094 [US6] 登记预留域契约清单（activity、goals、spaces、ideas、feed、media、ingest、self_improvement、device、workflow、reactions）到 specs/034-full-db-muse-alignment/data-model.md 预留节核对，不建表。验证：清单与 data-model 预留节一致，无空表。
-- [ ] T095 [US6] 每域立项时单独出 speckit 规格与批次，接入 events、work items、resources、search，涉及 specs/ 新目录。验证：立项域有独立规格与验收清单。
-- [ ] T096 [US6] 立项域实施与真实浏览器验收按其规格执行，涉及对应模块与 ui/src/。验证：立项域功能真实流程全过。
-- [ ] T097 [US6] 第 9 批真实浏览器验收：ego lite 开 localhost 标签页、Muse 浏览器扩展接管，代入用户走本批完整流程（随各域功能定义。退出：立项域功能真实流程全过。无功能入口不建空表。），问题逐条记录修复后复验。验证：验收清单逐项通过并留记录。
-- [ ] T098 [US6] 第 9 批退出条件核对：对照 plan.md 第 9 批退出条件与 spec FR/SC 逐项核对，未过项清零才进下一批。验证：核对清单全勾。
-- [ ] T099 [US6] 第 9 批提交：Conventional Commits、中文说明、王身份 OWWZO 加 Co-authored-by Muse、提交叠放分支 feat/034-batch3、不合 master、不 push（王定节奏），无关未提交改动不卷入。验证：git log 与 git status 核对，远端未同步。
+> 第 9 批实施记录（feat/034-batch9，基准 feat/034-batch8 5b1c2e3cf）：预留域
+> （activity/goals/spaces/ideas/feed/media/ingest/self_improvement/device/workflow/
+> reactions）只登记契约不建表，data-model 预留节展开为逐域表（预留表/立项触发/
+> 接入点），守卫测试 ReservedDomainsSchemaTest 断言 schema 无预留表；立项流程
+> 模板 contracts/reserved-domain-spec-template.md，本批无域立项故不建空表、不出
+> 域规格。scheduler 第 7 批四表接线：SchedulerPort/JdbcSchedulerPersistence——
+> cron 登记写 scheduler_jobs + scheduler_cron_mutations 审计（启动登记现行
+> @Scheduled cron，无变化不写审计），resume 登记/认领 CAS/收口写
+> scheduler_scheduled_resume_*，ScheduledResumeWakeJob 到期写 mailbox 并判活，
+> 后台任务终态落库写 scheduler_terminal_signals、notified 回填 delivered_at；
+> 执行器仍为 Spring @Scheduled，scheduler 只做登记审计与唤醒。
+> ai_agent_external_event 收编 runtime_work_items（work_class=external_event，
+> ext_* 扩展列）+ runtime_events 审计 + mailbox 投递，
+> ai_agent_event_subscription 收编 scheduler_jobs（job_kind=event_subscription）；
+> 迁移 20270101_034_batch9_product_domains.sql 搬数据后删旧表。
+> T096/T097/T098 待集中验收（无立项域，真实流程随集中验收核对）。
+
+- [x] T094 [US6] 登记预留域契约清单（activity、goals、spaces、ideas、feed、media、ingest、self_improvement、device、workflow、reactions）到 specs/034-full-db-muse-alignment/data-model.md 预留节核对，不建表。验证：清单与 data-model 预留节一致，无空表。
+- [x] T095 [US6] 每域立项时单独出 speckit 规格与批次，接入 events、work items、resources、search，涉及 specs/ 新目录。验证：立项域有独立规格与验收清单。
+- [ ] T096 （待集中验收，本批不勾；本批无域立项）[US6] 立项域实施与真实浏览器验收按其规格执行，涉及对应模块与 ui/src/。验证：立项域功能真实流程全过。
+- [ ] T097 （待集中验收，本批不勾）[US6] 第 9 批真实浏览器验收：ego lite 开 localhost 标签页、Muse 浏览器扩展接管，代入用户走本批完整流程（随各域功能定义。退出：立项域功能真实流程全过。无功能入口不建空表。），问题逐条记录修复后复验。验证：验收清单逐项通过并留记录。
+- [ ] T098 （待集中验收，本批不勾）[US6] 第 9 批退出条件核对：对照 plan.md 第 9 批退出条件与 spec FR/SC 逐项核对，未过项清零才进下一批。验证：核对清单全勾。
+- [x] T099 [US6] 第 9 批提交：Conventional Commits、中文说明、王身份 OWWZO 加 Co-authored-by Muse、提交叠放分支 feat/034-batch9、不合 master、不 push（王定节奏），无关未提交改动不卷入。验证：git log 与 git status 核对，远端未同步。
 
 ---
 

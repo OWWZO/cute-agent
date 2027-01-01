@@ -1,5 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<!-- spec 034 第 9 批：ai_agent_external_event 收编 runtime_work_items
+     （work_class=external_event，ext_* 扩展列承接现行字段）+ runtime_events 审计
+     + agent_message_mailbox 投递（EventIngest 既有链路）。旧表删除。 -->
 <mapper namespace="org.wwz.ai.infrastructure.dao.cute.IExternalEventDao">
 
     <resultMap id="ExternalEventMap" type="org.wwz.ai.infrastructure.dao.cute.po.ExternalEventPO">
@@ -24,89 +27,124 @@
     </resultMap>
 
     <sql id="columns">
-        id, event_id, source, event_type, idempotency_key, target_session_id,
-        delivery_mode, trust_level, summary, payload_json, occurred_at_ms,
-        received_at_ms, status, error_msg, replay_count, version, superseded_by_event_id, deleted
+        legacy_id AS id, ext_event_id AS event_id, source,
+        ext_event_type AS event_type, ext_idempotency_key AS idempotency_key,
+        session_id AS target_session_id, ext_delivery_mode AS delivery_mode,
+        ext_trust_level AS trust_level, ext_summary AS summary,
+        ext_payload_json AS payload_json, ext_occurred_at_ms AS occurred_at_ms,
+        ext_received_at_ms AS received_at_ms, status, error_msg,
+        ext_replay_count AS replay_count, ext_version AS version,
+        ext_superseded_by_event_id AS superseded_by_event_id, deleted
     </sql>
 
     <insert id="insertIfAbsent" parameterType="org.wwz.ai.infrastructure.dao.cute.po.ExternalEventPO">
-        INSERT IGNORE INTO ai_agent_external_event (
-            event_id, source, event_type, idempotency_key, target_session_id,
-            delivery_mode, trust_level, summary, payload_json, occurred_at_ms,
-            received_at_ms, status, error_msg, replay_count, version, superseded_by_event_id, deleted
+        INSERT IGNORE INTO runtime_work_items (
+            work_id, session_id, source, work_class, state, status, queue, dedupe_key,
+            ext_event_id, ext_event_type, ext_idempotency_key, ext_delivery_mode,
+            ext_trust_level, ext_summary, ext_payload_json, ext_occurred_at_ms,
+            ext_received_at_ms, error_msg, ext_replay_count, ext_version,
+            ext_superseded_by_event_id, deleted
         ) VALUES (
-            #{eventId}, #{source}, #{eventType}, #{idempotencyKey}, #{targetSessionId},
-            #{deliveryMode}, #{trustLevel}, #{summary}, #{payloadJson}, #{occurredAtMs},
-            #{receivedAtMs}, #{status}, #{errorMsg}, 0, 0, NULL, 0
+            CONCAT('ext-event:', #{eventId}), #{targetSessionId}, #{source},
+            'external_event', LOWER(#{status}), #{status}, 'external_event',
+            CONCAT(#{source}, ':', #{idempotencyKey}),
+            #{eventId}, #{eventType}, #{idempotencyKey}, #{deliveryMode},
+            #{trustLevel}, #{summary}, #{payloadJson}, #{occurredAtMs},
+            #{receivedAtMs}, #{errorMsg}, 0, 0, NULL, 0
+        )
+    </insert>
+
+    <!-- runtime_events 审计：event_name=external_event.&lt;status&gt;，幂等键带审计序号防重 -->
+    <insert id="insertAuditEvent">
+        INSERT INTO runtime_events (
+            event_id, owner_user_id, event_kind, event_name, visibility,
+            session_id, source, idempotency_key, payload_json
+        ) VALUES (
+            UUID(), NULL, 'audit', CONCAT('external_event.', LOWER(#{status})), 'internal',
+            #{targetSessionId}, #{source}, #{auditKey},
+            JSON_OBJECT('eventId', #{eventId}, 'eventType', #{eventType},
+                        'status', #{status}, 'summary', #{summary})
         )
     </insert>
 
     <select id="selectByEventId" resultMap="ExternalEventMap">
         SELECT <include refid="columns"/>
-        FROM ai_agent_external_event
-        WHERE event_id = #{eventId}
+        FROM runtime_work_items
+        WHERE work_class = 'external_event'
+          AND ext_event_id = #{eventId}
           AND deleted = 0
         LIMIT 1
     </select>
 
     <select id="selectBySourceAndKey" resultMap="ExternalEventMap">
         SELECT <include refid="columns"/>
-        FROM ai_agent_external_event
-        WHERE source = #{source}
-          AND idempotency_key = #{idempotencyKey}
+        FROM runtime_work_items
+        WHERE work_class = 'external_event'
+          AND source = #{source}
+          AND ext_idempotency_key = #{idempotencyKey}
           AND deleted = 0
         LIMIT 1
     </select>
 
     <update id="updateStatus">
-        UPDATE ai_agent_external_event
+        UPDATE runtime_work_items
         SET status = #{status},
-            target_session_id = COALESCE(#{targetSessionId}, target_session_id),
+            state = LOWER(#{status}),
+            session_id = COALESCE(#{targetSessionId}, session_id),
             error_msg = #{errorMsg}
-        WHERE event_id = #{eventId}
+        WHERE work_class = 'external_event'
+          AND ext_event_id = #{eventId}
           AND deleted = 0
     </update>
 
     <update id="reopenForRetry">
-        UPDATE ai_agent_external_event
+        UPDATE runtime_work_items
         SET status = 'PROCESSING',
+            state = 'processing',
             error_msg = NULL,
-            version = version + 1
-        WHERE event_id = #{eventId}
+            ext_version = ext_version + 1
+        WHERE work_class = 'external_event'
+          AND ext_event_id = #{eventId}
           AND deleted = 0
           AND status IN ('FAILED', 'RECEIVED')
-          AND version = #{expectedVersion}
+          AND ext_version = #{expectedVersion}
     </update>
 
     <update id="markSuperseded">
-        UPDATE ai_agent_external_event
+        UPDATE runtime_work_items
         SET status = 'SUPERSEDED',
-            superseded_by_event_id = #{supersededByEventId},
-            version = version + 1
-        WHERE event_id = #{eventId}
+            state = 'superseded',
+            ext_superseded_by_event_id = #{supersededByEventId},
+            ext_version = ext_version + 1
+        WHERE work_class = 'external_event'
+          AND ext_event_id = #{eventId}
           AND deleted = 0
           AND status IN ('RECEIVED', 'PROCESSING', 'FAILED')
     </update>
 
     <update id="markFailureIfPending">
-        UPDATE ai_agent_external_event
+        UPDATE runtime_work_items
         SET status = #{status},
+            state = LOWER(#{status}),
             error_msg = #{errorMsg}
-        WHERE event_id = #{eventId}
+        WHERE work_class = 'external_event'
+          AND ext_event_id = #{eventId}
           AND deleted = 0
           AND status IN ('RECEIVED', 'FAILED')
     </update>
 
     <update id="incrementReplayCount">
-        UPDATE ai_agent_external_event
-        SET replay_count = replay_count + 1,
+        UPDATE runtime_work_items
+        SET ext_replay_count = ext_replay_count + 1,
             status = 'PROCESSING',
+            state = 'processing',
             error_msg = NULL,
-            version = version + 1
-        WHERE event_id = #{eventId}
+            ext_version = ext_version + 1
+        WHERE work_class = 'external_event'
+          AND ext_event_id = #{eventId}
           AND deleted = 0
           AND status IN ('FAILED', 'IGNORED', 'RECEIVED')
-          AND version = #{expectedVersion}
+          AND ext_version = #{expectedVersion}
     </update>
 
 </mapper>

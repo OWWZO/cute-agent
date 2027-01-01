@@ -462,7 +462,7 @@ CREATE TABLE IF NOT EXISTS scheduler_scheduled_resume_registrations (
     created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
     PRIMARY KEY (registration_id),
     KEY idx_scheduler_resume_status_at (status, resume_at)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='定时唤醒登记（spec 034 第7批，只建结构）';
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='定时唤醒登记（spec 034 第7批建表、第9批接线唤醒）';
 
 CREATE TABLE IF NOT EXISTS scheduler_scheduled_resume_state (
     registration_id CHAR(36) NOT NULL,
@@ -471,7 +471,7 @@ CREATE TABLE IF NOT EXISTS scheduler_scheduled_resume_state (
     attempt_count INT NOT NULL DEFAULT 0,
     updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
     PRIMARY KEY (registration_id)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='定时唤醒状态（spec 034 第7批，只建结构）';
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='定时唤醒状态（spec 034 第7批建表、第9批接线唤醒）';
 
 CREATE TABLE IF NOT EXISTS scheduler_terminal_signals (
     signal_id CHAR(36) NOT NULL DEFAULT (UUID()),
@@ -609,44 +609,9 @@ CREATE TABLE IF NOT EXISTS feed_interaction_restrictions (
 -- 用户中途输入与后台任务通知共用同一套会话级投递队列。
 -- 数据库是唯一事实源；内存队列只作为唤醒提示，不能承载未落库消息。
 
-CREATE TABLE IF NOT EXISTS ai_agent_external_event (
-    id                 BIGINT         NOT NULL AUTO_INCREMENT COMMENT '主键ID',
-    event_id           VARCHAR(64)    NOT NULL COMMENT '事件唯一ID（幂等/重放定位）',
-    source             VARCHAR(32)    NOT NULL COMMENT '来源：shell|github|generic',
-    event_type         VARCHAR(64)    NOT NULL COMMENT '事件类型：shell.completed|github.push|...',
-    idempotency_key    VARCHAR(160)   NOT NULL COMMENT '幂等键',
-    target_session_id  VARCHAR(128)   NULL COMMENT '路由到的目标会话',
-    delivery_mode      VARCHAR(16)    NOT NULL COMMENT 'WAKE_NOW|INBOX_ONLY',
-    trust_level        VARCHAR(32)    NOT NULL COMMENT 'INTERNAL|UNTRUSTED_EXTERNAL',
-    summary            VARCHAR(1024)  NULL COMMENT '给模型/审计看的摘要',
-    payload_json       MEDIUMTEXT     NULL COMMENT '受限字段载荷',
-    occurred_at_ms     BIGINT         NOT NULL COMMENT '事件发生时间 epoch ms',
-    received_at_ms     BIGINT         NOT NULL COMMENT 'Java 接收时间 epoch ms',
-    status             VARCHAR(16)    NOT NULL COMMENT 'RECEIVED|ROUTED|IGNORED|FAILED|REJECTED',
-    error_msg          VARCHAR(512)   NULL COMMENT '失败/忽略原因',
-    replay_count       INT            NOT NULL DEFAULT 0 COMMENT '手动重放次数',
-    create_time        DATETIME       NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    update_time        DATETIME       NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-    deleted            TINYINT(1)     NOT NULL DEFAULT 0,
-    PRIMARY KEY (id),
-    UNIQUE KEY uk_external_event_idem (source, idempotency_key, deleted),
-    UNIQUE KEY uk_external_event_id (event_id, deleted),
-    KEY idx_external_event_session (target_session_id, received_at_ms)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='内部/外部事件审计与路由记录';
-
-CREATE TABLE IF NOT EXISTS ai_agent_event_subscription (
-    id                 BIGINT         NOT NULL AUTO_INCREMENT COMMENT '主键ID',
-    source             VARCHAR(32)    NOT NULL COMMENT '来源：github|generic',
-    filter_json        VARCHAR(1024)  NULL COMMENT '扁平 JSON 过滤条件，按 key=value 匹配',
-    target_session_id  VARCHAR(128)   NOT NULL COMMENT '目标会话ID',
-    delivery_mode      VARCHAR(16)    NOT NULL DEFAULT 'INBOX_ONLY' COMMENT 'WAKE_NOW|INBOX_ONLY',
-    enabled            TINYINT(1)     NOT NULL DEFAULT 1,
-    create_time        DATETIME       NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    update_time        DATETIME       NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-    deleted            TINYINT(1)     NOT NULL DEFAULT 0,
-    PRIMARY KEY (id),
-    KEY idx_event_sub_source (source, enabled, deleted)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='外部事件订阅规则';
+-- ai_agent_external_event / ai_agent_event_subscription 已收编删除（spec 034 第 9 批）：
+-- 事件状态落 runtime_work_items（work_class=external_event，ext_* 扩展列）+ runtime_events
+-- 审计 + agent_message_mailbox 投递；订阅落 scheduler_jobs（job_kind=event_subscription）。
 
 -- ai_agent_kernel_browser_session 已退役（spec 034 第 5 批，见文末读模型表）
 
@@ -1958,6 +1923,19 @@ CREATE TABLE IF NOT EXISTS runtime_work_items (
     source_hash CHAR(64) NULL COMMENT '扩展列：反馈来源摘要',
     submission_attempts JSON NULL COMMENT '扩展列：反馈尝试时间',
     submissions JSON NULL COMMENT '扩展列：反馈提交指纹',
+    -- spec 034 第9批外部事件扩展列（原 ai_agent_external_event）
+    ext_event_id VARCHAR(64) NULL COMMENT '扩展列：外部事件ID',
+    ext_event_type VARCHAR(64) NULL COMMENT '扩展列：外部事件类型',
+    ext_idempotency_key VARCHAR(160) NULL COMMENT '扩展列：外部事件幂等键',
+    ext_delivery_mode VARCHAR(16) NULL COMMENT '扩展列：WAKE_NOW/INBOX_ONLY',
+    ext_trust_level VARCHAR(32) NULL COMMENT '扩展列：信任级别',
+    ext_summary VARCHAR(1024) NULL COMMENT '扩展列：事件摘要',
+    ext_payload_json MEDIUMTEXT NULL COMMENT '扩展列：事件载荷',
+    ext_occurred_at_ms BIGINT NULL COMMENT '扩展列：事件发生时间',
+    ext_received_at_ms BIGINT NULL COMMENT '扩展列：事件接收时间',
+    ext_replay_count INT NOT NULL DEFAULT 0 COMMENT '扩展列：重放次数',
+    ext_version BIGINT NOT NULL DEFAULT 0 COMMENT '扩展列：乐观锁版本',
+    ext_superseded_by_event_id VARCHAR(64) NULL COMMENT '扩展列：取代本行的新事件ID',
     PRIMARY KEY (work_id),
     UNIQUE KEY uk_work_items_legacy (legacy_id),
     UNIQUE KEY uk_work_items_run_request (work_class, request_id),
@@ -1978,7 +1956,8 @@ CREATE TABLE IF NOT EXISTS runtime_work_items (
     KEY idx_work_items_attempt_service (work_class, service, started_at),
     UNIQUE KEY uk_work_items_translation_article (article_id),
     UNIQUE KEY uk_work_items_lease_key (lease_key),
-    UNIQUE KEY uk_work_items_source_hash (source_hash)
+    UNIQUE KEY uk_work_items_source_hash (source_hash),
+    KEY idx_work_items_ext_event (work_class, ext_event_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='统一工作项 run/background（spec 034 第3批）';
 
 CREATE TABLE IF NOT EXISTS agent_message_mailbox (

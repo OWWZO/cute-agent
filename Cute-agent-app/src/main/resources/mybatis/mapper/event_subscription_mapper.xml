@@ -1,5 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<!-- spec 034 第 9 批：ai_agent_event_subscription 收编 scheduler_jobs
+     （job_kind=event_subscription，payload_json 含 source/filterJson/
+     targetSessionId/deliveryMode/legacyId）。旧表删除。 -->
 <mapper namespace="org.wwz.ai.infrastructure.dao.cute.IEventSubscriptionDao">
 
     <resultMap id="EventSubscriptionMap" type="org.wwz.ai.infrastructure.dao.cute.po.EventSubscriptionPO">
@@ -13,11 +16,17 @@
     </resultMap>
 
     <select id="selectEnabledBySource" resultMap="EventSubscriptionMap">
-        SELECT id, source, filter_json, target_session_id, delivery_mode, enabled, deleted
-        FROM ai_agent_event_subscription
-        WHERE source = #{source}
-          AND enabled = 1
-          AND deleted = 0
+        SELECT CAST(JSON_UNQUOTE(JSON_EXTRACT(payload_json, '$.legacyId')) AS SIGNED) AS id,
+               JSON_UNQUOTE(JSON_EXTRACT(payload_json, '$.source')) AS source,
+               JSON_UNQUOTE(JSON_EXTRACT(payload_json, '$.filterJson')) AS filter_json,
+               JSON_UNQUOTE(JSON_EXTRACT(payload_json, '$.targetSessionId')) AS target_session_id,
+               JSON_UNQUOTE(JSON_EXTRACT(payload_json, '$.deliveryMode')) AS delivery_mode,
+               1 AS enabled,
+               0 AS deleted
+        FROM scheduler_jobs
+        WHERE job_kind = 'event_subscription'
+          AND status = 'active'
+          AND JSON_UNQUOTE(JSON_EXTRACT(payload_json, '$.source')) = #{source}
         ORDER BY id ASC
     </select>
 
