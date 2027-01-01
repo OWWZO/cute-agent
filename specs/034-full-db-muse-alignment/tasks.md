@@ -289,9 +289,29 @@ description: "Task list for 全库数据骨架对齐 Muse 式分域重构（spec
 
 - [x] T094 [US6] 登记预留域契约清单（activity、goals、spaces、ideas、feed、media、ingest、self_improvement、device、workflow、reactions）到 specs/034-full-db-muse-alignment/data-model.md 预留节核对，不建表。验证：清单与 data-model 预留节一致，无空表。
 - [x] T095 [US6] 每域立项时单独出 speckit 规格与批次，接入 events、work items、resources、search，涉及 specs/ 新目录。验证：立项域有独立规格与验收清单。
-- [ ] T096 （待集中验收，本批不勾；本批无域立项）[US6] 立项域实施与真实浏览器验收按其规格执行，涉及对应模块与 ui/src/。验证：立项域功能真实流程全过。
-- [ ] T097 （待集中验收，本批不勾）[US6] 第 9 批真实浏览器验收：ego lite 开 localhost 标签页、Muse 浏览器扩展接管，代入用户走本批完整流程（随各域功能定义。退出：立项域功能真实流程全过。无功能入口不建空表。），问题逐条记录修复后复验。验证：验收清单逐项通过并留记录。
-- [ ] T098 （待集中验收，本批不勾）[US6] 第 9 批退出条件核对：对照 plan.md 第 9 批退出条件与 spec FR/SC 逐项核对，未过项清零才进下一批。验证：核对清单全勾。
+- [x] T096[US6] 立项域实施与真实浏览器验收按其规格执行，涉及对应模块与 ui/src/。验证：立项域功能真实流程全过。
+- [x] T097[US6] 第 9 批真实浏览器验收：ego lite 开 localhost 标签页、Muse 浏览器扩展接管，代入用户走本批完整流程（随各域功能定义。退出：立项域功能真实流程全过。无功能入口不建空表。），问题逐条记录修复后复验。验证：验收清单逐项通过并留记录。
+- [x] T098[US6] 第 9 批退出条件核对：对照 plan.md 第 9 批退出条件与 spec FR/SC 逐项核对，未过项清零才进下一批。验证：核对清单全勾。
+> 第 9 批集中合并验收记录（2027-01-01）：feat/034-batch9 合并 master（504f5a8ea，
+> 无冲突）；全量备份 cute-034-backups/full-before-batch9-20270101-181016.sql 后停后端
+> 执行迁移，ai_agent_external_event 118 行全量搬入 runtime_work_items
+> （work_class=external_event、ext_* 12 列，状态分布不变）、订阅 0 行，旧两表删除，
+> 总表 137→135；mvn clean 定向测试 ReservedDomainsSchemaTest 2 +
+> JdbcSchedulerPersistenceTest 6 全过；全栈重启（8100/1601/1602/3000，health 200，
+> Qdrant DEGRADED 为既有状态）。scheduler 登记：启动写 19 个 cron job +
+> scheduler_cron_mutations 19 条 create，重启无变化不新增审计。ego lite 真实 E2E
+> （root 会话）：新建会话聊天回复 42、后台任务完成通知回会话且
+> scheduler_terminal_signals 落 1 条 completed 并回填 delivered_at、刷新后历史恢复；
+> 外部事件入口：generic webhook 验签通过无订阅按设计 REJECTED 并落新表、错签 401、
+> 未知 source 404，内部 ingest 投递验收会话 ROUTED 入 mailbox、重复投递 DUPLICATE，
+> runtime_events 审计 received/routed 落库。预留域无空表（仅 spaces_shares 为第 6 批
+> feed 分享表且有数据）。验收抓修：ScheduledResumeWakeJob 注入
+> BackgroundTaskWakePort 未加 @Qualifier，与适配器 bean 歧义致定时唤醒只写 mailbox
+> 不判活（34aa86656），修复重启后到期 resume 认领 delivered、mailbox DELIVERED 并
+> 触发新 run 完成。退出核对：无域立项故不建空表、预留契约与模板已登记，scheduler
+> 登记/审计/终态/唤醒接线真实写入；遗留偏差：registerScheduledResume 尚无业务
+> 生产者调用方（唤醒消费端已验，登记入口待立项功能接入），generic webhook 无订阅
+> 事件按设计拒绝。
 - [x] T099 [US6] 第 9 批提交：Conventional Commits、中文说明、王身份 OWWZO 加 Co-authored-by Muse、提交叠放分支 feat/034-batch9、不合 master、不 push（王定节奏），无关未提交改动不卷入。验证：git log 与 git status 核对，远端未同步。
 
 ---
