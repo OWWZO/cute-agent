@@ -5,6 +5,9 @@ import { CONVERSATION_PROTOCOL_VERSION } from "@/conversation/protocol/rows";
 
 export interface FeaturedConversationCard {
   featuredId: string;
+  /** spec 034 第 6 批：feed_units.unit_id / unit_kind。 */
+  unitId?: string;
+  unitKind?: string;
   sessionId: string;
   title: string;
   summary: string;

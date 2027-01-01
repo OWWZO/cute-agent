@@ -6,7 +6,8 @@
         <id column="id" property="id"/>
         <result column="api_id" property="apiId"/>
         <result column="base_url" property="baseUrl"/>
-        <result column="api_key" property="apiKey"/>
+        <result column="secret_ref" property="secretRef"/>
+        <result column="secret_ciphertext" property="secretCiphertext"/>
         <result column="completions_path" property="completionsPath"/>
         <result column="api_mode" property="apiMode"/>
         <result column="responses_path" property="responsesPath"/>
@@ -17,77 +18,80 @@
     </resultMap>
 
     <insert id="insert" parameterType="org.wwz.ai.infrastructure.dao.po.AiClientApi" useGeneratedKeys="true" keyProperty="id">
-        INSERT INTO ai_client_api (
-            api_id, base_url, api_key, completions_path, api_mode, responses_path,
-            embeddings_path, status, create_time, update_time
+        INSERT INTO runtime_providers (
+            provider_id, provider_name, api_id, base_url, secret_ref, secret_ciphertext, completions_path, api_mode, responses_path,
+            embeddings_path, status, created_at, updated_at
         ) VALUES (
-            #{apiId}, #{baseUrl}, #{apiKey}, #{completionsPath}, #{apiMode}, #{responsesPath},
+            UUID(), #{apiId}, #{apiId}, #{baseUrl}, #{secretRef}, #{secretCiphertext}, #{completionsPath}, #{apiMode}, #{responsesPath},
             #{embeddingsPath}, #{status}, #{createTime}, #{updateTime}
         )
     </insert>
 
     <update id="updateById" parameterType="org.wwz.ai.infrastructure.dao.po.AiClientApi">
-        UPDATE ai_client_api SET
+        UPDATE runtime_providers SET
             api_id = #{apiId},
+            provider_name = #{apiId},
             base_url = #{baseUrl},
-            api_key = #{apiKey},
+            secret_ref = #{secretRef},
+            secret_ciphertext = #{secretCiphertext},
             completions_path = #{completionsPath},
             api_mode = #{apiMode},
             responses_path = #{responsesPath},
             embeddings_path = #{embeddingsPath},
             status = #{status},
-            update_time = #{updateTime}
+            updated_at = #{updateTime}
         WHERE id = #{id}
     </update>
 
     <update id="updateByApiId" parameterType="org.wwz.ai.infrastructure.dao.po.AiClientApi">
-        UPDATE ai_client_api SET
+        UPDATE runtime_providers SET
             base_url = #{baseUrl},
-            api_key = #{apiKey},
+            secret_ref = #{secretRef},
+            secret_ciphertext = #{secretCiphertext},
             completions_path = #{completionsPath},
             api_mode = #{apiMode},
             responses_path = #{responsesPath},
             embeddings_path = #{embeddingsPath},
             status = #{status},
-            update_time = #{updateTime}
+            updated_at = #{updateTime}
         WHERE api_id = #{apiId}
     </update>
 
     <delete id="deleteById" parameterType="java.lang.Long">
-        DELETE FROM ai_client_api WHERE id = #{id}
+        DELETE FROM runtime_providers WHERE id = #{id}
     </delete>
 
     <delete id="deleteByApiId" parameterType="java.lang.String">
-        DELETE FROM ai_client_api WHERE api_id = #{apiId}
+        DELETE FROM runtime_providers WHERE api_id = #{apiId}
     </delete>
 
     <select id="queryById" parameterType="java.lang.Long" resultMap="AiClientApiMap">
-        SELECT id, api_id, base_url, api_key, completions_path, api_mode, responses_path,
-               embeddings_path, status, create_time, update_time
-        FROM ai_client_api
+        SELECT id, api_id, base_url, secret_ref, secret_ciphertext, completions_path, api_mode, responses_path,
+               embeddings_path, status, created_at AS create_time, updated_at AS update_time
+        FROM runtime_providers
         WHERE id = #{id}
     </select>
 
     <select id="queryByApiId" parameterType="java.lang.String" resultMap="AiClientApiMap">
-        SELECT id, api_id, base_url, api_key, completions_path, api_mode, responses_path,
-               embeddings_path, status, create_time, update_time
-        FROM ai_client_api
+        SELECT id, api_id, base_url, secret_ref, secret_ciphertext, completions_path, api_mode, responses_path,
+               embeddings_path, status, created_at AS create_time, updated_at AS update_time
+        FROM runtime_providers
         WHERE api_id = #{apiId}
     </select>
 
     <select id="queryEnabledApis" resultMap="AiClientApiMap">
-        SELECT id, api_id, base_url, api_key, completions_path, api_mode, responses_path,
-               embeddings_path, status, create_time, update_time
-        FROM ai_client_api
+        SELECT id, api_id, base_url, secret_ref, secret_ciphertext, completions_path, api_mode, responses_path,
+               embeddings_path, status, created_at AS create_time, updated_at AS update_time
+        FROM runtime_providers
         WHERE status = 1
-        ORDER BY create_time DESC
+        ORDER BY created_at DESC
     </select>
 
     <select id="queryAll" resultMap="AiClientApiMap">
-        SELECT id, api_id, base_url, api_key, completions_path, api_mode, responses_path,
-               embeddings_path, status, create_time, update_time
-        FROM ai_client_api
-        ORDER BY create_time DESC
+        SELECT id, api_id, base_url, secret_ref, secret_ciphertext, completions_path, api_mode, responses_path,
+               embeddings_path, status, created_at AS create_time, updated_at AS update_time
+        FROM runtime_providers
+        ORDER BY created_at DESC
     </select>
 
 </mapper>

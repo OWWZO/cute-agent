@@ -21,7 +21,7 @@ public interface ChatMetricMapper extends BaseMapper<ChatMetricPO> {
             "SELECT id, metric_code AS metricCode, display_name AS displayName,",
             "synonyms, model_code AS modelCode, formula, aggregation, unit,",
             "time_column AS timeColumn, default_filter AS defaultFilter, description, status",
-            "FROM chat_metric",
+            "FROM data_metrics",
             "WHERE status = 1",
             "AND model_code IN",
             "<foreach collection='modelCodes' item='code' open='(' separator=',' close=')'>#{code}</foreach>",
@@ -35,7 +35,7 @@ public interface ChatMetricMapper extends BaseMapper<ChatMetricPO> {
             "SELECT id, metric_code AS metricCode, display_name AS displayName,",
             "synonyms, model_code AS modelCode, formula, aggregation, unit,",
             "time_column AS timeColumn, default_filter AS defaultFilter, description, status",
-            "FROM chat_metric",
+            "FROM data_metrics",
             "WHERE status = 1",
             "AND metric_code IN",
             "<foreach collection='metricCodes' item='code' open='(' separator=',' close=')'>#{code}</foreach>",
@@ -50,7 +50,7 @@ public interface ChatMetricMapper extends BaseMapper<ChatMetricPO> {
             "SELECT id, metric_code AS metricCode, display_name AS displayName,",
             "synonyms, model_code AS modelCode, formula, aggregation, unit,",
             "time_column AS timeColumn, default_filter AS defaultFilter, description, status",
-            "FROM chat_metric",
+            "FROM data_metrics",
             "<where>",
             "<if test=\"modelCode != null and modelCode != ''\">AND model_code = #{modelCode}</if>",
             "<if test=\"keyword != null and keyword != ''\">",
@@ -69,13 +69,13 @@ public interface ChatMetricMapper extends BaseMapper<ChatMetricPO> {
             "SELECT id, metric_code AS metricCode, display_name AS displayName,",
             "synonyms, model_code AS modelCode, formula, aggregation, unit,",
             "time_column AS timeColumn, default_filter AS defaultFilter, description, status",
-            "FROM chat_metric WHERE metric_code = #{metricCode} LIMIT 1"
+            "FROM data_metrics WHERE metric_code = #{metricCode} LIMIT 1"
     })
     ChatMetricPO selectByCode(@Param("metricCode") String metricCode);
 
     /** 全字段更新：允许把可选项显式清空（BaseMapper 默认忽略 null）。 */
     @Update({
-            "UPDATE chat_metric SET metric_code = #{item.metricCode},",
+            "UPDATE data_metrics SET metric_code = #{item.metricCode},",
             "display_name = #{item.displayName}, synonyms = #{item.synonyms},",
             "model_code = #{item.modelCode}, formula = #{item.formula},",
             "aggregation = #{item.aggregation}, unit = #{item.unit},",

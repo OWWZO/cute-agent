@@ -216,6 +216,8 @@ public class AgentFeaturedConversationController {
         }
         return FeaturedConversationCardRespVO.builder()
                 .featuredId(card.getFeaturedId())
+                .unitId(card.getUnitId())
+                .unitKind(card.getUnitKind())
                 .sessionId(card.getSessionId())
                 .title(card.getTitle())
                 .summary(card.getSummary())

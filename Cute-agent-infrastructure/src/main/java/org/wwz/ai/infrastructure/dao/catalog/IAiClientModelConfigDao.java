@@ -2,6 +2,8 @@ package org.wwz.ai.infrastructure.dao.catalog;
 
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
+
+import java.time.LocalDateTime;
 import org.wwz.ai.infrastructure.dao.po.catalog.AiClientModelPO;
 
 import java.util.List;
@@ -25,4 +27,20 @@ public interface IAiClientModelConfigDao {
     List<AiClientModelPO> queryEnabledLimit(@Param("limit") int limit);
     List<AiClientModelPO> queryAll();
     List<AiClientModelPO> queryPage(@Param("offset") int offset, @Param("limit") int limit);
+    /** 模型探测 work item（spec 034 第 6 批，work_class=probe）。 */
+    int insertProbeWorkItem(@Param("workId") String workId,
+                            @Param("modelId") String modelId,
+                            @Param("apiId") String apiId,
+                            @Param("probeStatus") String probeStatus,
+                            @Param("state") String state,
+                            @Param("terminalReason") String terminalReason,
+                            @Param("durationMs") Long durationMs,
+                            @Param("now") LocalDateTime now);
+
+    int insertProbeEvent(@Param("workId") String workId,
+                         @Param("modelId") String modelId,
+                         @Param("apiId") String apiId,
+                         @Param("probeStatus") String probeStatus,
+                         @Param("now") LocalDateTime now);
+
 }

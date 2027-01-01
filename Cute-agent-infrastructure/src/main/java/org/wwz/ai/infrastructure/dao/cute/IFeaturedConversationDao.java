@@ -47,4 +47,10 @@ public interface IFeaturedConversationDao {
     List<FeaturedConversationPO> queryAdminList(FeaturedConversationQueryCondition condition);
 
     Integer countAdminList(FeaturedConversationQueryCondition condition);
+    /** 同步 spaces_shares（spec 034 第 6 批）。 */
+    int upsertShare(@Param("featuredId") String featuredId);
+
+    /** 同步 feed_surface_state（spec 034 第 6 批）。 */
+    int upsertSurfaceState(@Param("featuredId") String featuredId);
+
 }

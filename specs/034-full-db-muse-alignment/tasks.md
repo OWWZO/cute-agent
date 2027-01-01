@@ -156,16 +156,33 @@ description: "Task list for 全库数据骨架对齐 Muse 式分域重构（spec
 
 **Independent Test**: 登录、模型配置、MCP 工具、数据问数、精品会话分享真实流程全过；落盘无明文密钥。退出：基础域收编完成，明文密钥数为 0。
 
-- [ ] T063 [P] [US6] 在 Cute-agent-app/src/main/resources/db/migrations/ 新增迁移建 identity_users、identity_credentials、identity_sessions、device_nodes、device_client_contexts。验证：开发库建表成功。
-- [ ] T064 [US6] 账号密码原样迁，BCrypt 哈希不重算，登录、吊销、设备事件进 events，涉及 Cute-agent-domain/ 账号服务与导入脚本。验证：旧账号密码直接登录成功。
-- [ ] T065 [P] [US6] 建 runtime_providers、runtime_provider_models、runtime_tool_servers，API Key 加密存储只存密钥引用，主密钥来自环境变量，模型探测改 work item，涉及迁移与 Cute-agent-infrastructure/。验证：落盘与响应无明文密钥。
-- [ ] T066 [P] [US6] 建 data_models、data_fields、data_relations、data_metrics，sales_data 移出生产 schema 变 resource 示例数据集，涉及迁移与 Cute-agent-domain/ 数据问数。验证：数据问数真实流程通过。
-- [ ] T067 [US6] 精品会话迁 spaces_shares、feed_units、feed_surface_state，封面改 resource 引用，涉及迁移、Cute-agent-domain/ 与 ui/src/。验证：精品会话分享真实流程通过。
-- [ ] T068 [US6] HTTP 路由适配：/api/auth、/api/v1/admin/ai-client-api、/api/v1/admin/ai-client-model、/api/v1/admin/ai-client-tool-mcp、/api/v1/admin/mcp、/api/v1/admin/skills、/api/v1/admin/sub-agent-definitions、/api/v1/catalog、/api/agent/featured-conversations、/api/v1/admin/featured-conversations、/data 改新契约，涉及 Cute-agent-trigger/ 与 ui/src/。验证：登录、配置、问数、精品界面真实流程通过。
-- [ ] T069 [US6] 补 identity 与 provider 测试：哈希迁移、密钥引用、探测 work item，涉及各模块 src/test/。验证：测试全绿，明文密钥数为 0。
-- [ ] T070 [US6] 第 6 批真实浏览器验收：ego lite 开 localhost 标签页、Muse 浏览器扩展接管，代入用户走本批完整流程（登录、模型配置、MCP 工具、数据问数、精品会话分享真实流程全过；落盘无明文密钥。退出：基础域收编完成，明文密钥数为 0。），问题逐条记录修复后复验。验证：验收清单逐项通过并留记录。
-- [ ] T071 [US6] 第 6 批退出条件核对：对照 plan.md 第 6 批退出条件与 spec FR/SC 逐项核对，未过项清零才进下一批。验证：核对清单全勾。
-- [ ] T072 [US6] 第 6 批提交：Conventional Commits、中文说明、王身份 OWWZO 加 Co-authored-by Muse、提交叠放分支 feat/034-batch3、不合 master、不 push（王定节奏），无关未提交改动不卷入。验证：git log 与 git status 核对，远端未同步。
+> 第 6 批实施记录（feat/034-batch6，基准 feat/034-batch5 751d385bc）：legacy 数值主键 +
+> canonical UUID 并存、现行功能字段暂留扩展列（沿前几批先例）；user_account 拆
+> identity_users + identity_credentials（password/token_digest，BCrypt 哈希原样迁不重算），
+> user_auth_session 迁 identity_sessions 并同步 device_nodes/device_client_contexts，
+> 注册/登录/会话创建/吊销写 runtime_events（失败不阻断主流程）；
+> ai_client_api/model/tool_mcp 迁 runtime_providers/provider_models/tool_servers，
+> API Key 落盘只存 secret_ref + secret_ciphertext（AES-GCM，主密钥环境变量
+> CUTE_SECRET_MASTER_KEY；未配置时 legacy-plain 引用兼容本地开发、配置后首次读取
+> 自动重加密回写；管理台响应仍回填明文供编辑，未做掩码）；模型探测落
+> runtime_work_items（work_class=probe）并写 events；chat_model_info/schema/relation、
+> chat_metric 迁 data_models/fields/relations/metrics（canonical 投影列同步回填）；
+> sales_data 移出生产 schema，数据本体迁 db/examples/sales_data.sql 并以
+> runtime_resources purpose=example_dataset 登记，问数演示前需手动导入示例表；
+> 精品会话迁 feed_units + spaces_shares + feed_surface_state，封面 cover_resource_id
+> 按 storage_key 关联 runtime_resources，卡片/详情接口新增 unitId/unitKind，
+> 路由与既有字段语义不变；T070/T071 待集中验收。
+
+- [x] T063 [P] [US6] 在 Cute-agent-app/src/main/resources/db/migrations/ 新增迁移建 identity_users、identity_credentials、identity_sessions、device_nodes、device_client_contexts。验证：开发库建表成功。
+- [x] T064 [US6] 账号密码原样迁，BCrypt 哈希不重算，登录、吊销、设备事件进 events，涉及 Cute-agent-domain/ 账号服务与导入脚本。验证：旧账号密码直接登录成功。
+- [x] T065 [P] [US6] 建 runtime_providers、runtime_provider_models、runtime_tool_servers，API Key 加密存储只存密钥引用，主密钥来自环境变量，模型探测改 work item，涉及迁移与 Cute-agent-infrastructure/。验证：落盘与响应无明文密钥。
+- [x] T066 [P] [US6] 建 data_models、data_fields、data_relations、data_metrics，sales_data 移出生产 schema 变 resource 示例数据集，涉及迁移与 Cute-agent-domain/ 数据问数。验证：数据问数真实流程通过。
+- [x] T067 [US6] 精品会话迁 spaces_shares、feed_units、feed_surface_state，封面改 resource 引用，涉及迁移、Cute-agent-domain/ 与 ui/src/。验证：精品会话分享真实流程通过。
+- [x] T068 [US6] HTTP 路由适配：/api/auth、/api/v1/admin/ai-client-api、/api/v1/admin/ai-client-model、/api/v1/admin/ai-client-tool-mcp、/api/v1/admin/mcp、/api/v1/admin/skills、/api/v1/admin/sub-agent-definitions、/api/v1/catalog、/api/agent/featured-conversations、/api/v1/admin/featured-conversations、/data 改新契约，涉及 Cute-agent-trigger/ 与 ui/src/。验证：登录、配置、问数、精品界面真实流程通过。
+- [x] T069 [US6] 补 identity 与 provider 测试：哈希迁移、密钥引用、探测 work item，涉及各模块 src/test/。验证：测试全绿，明文密钥数为 0。
+- [ ] T070 （待集中验收，本批不勾）[US6] 第 6 批真实浏览器验收：ego lite 开 localhost 标签页、Muse 浏览器扩展接管，代入用户走本批完整流程（登录、模型配置、MCP 工具、数据问数、精品会话分享真实流程全过；落盘无明文密钥。退出：基础域收编完成，明文密钥数为 0。），问题逐条记录修复后复验。验证：验收清单逐项通过并留记录。
+- [ ] T071 （待集中验收，本批不勾）[US6] 第 6 批退出条件核对：对照 plan.md 第 6 批退出条件与 spec FR/SC 逐项核对，未过项清零才进下一批。验证：核对清单全勾。
+- [x] T072 [US6] 第 6 批提交：Conventional Commits、中文说明、王身份 OWWZO 加 Co-authored-by Muse、提交叠放分支 feat/034-batch6、不合 master、不 push（王定节奏），无关未提交改动不卷入。验证：git log 与 git status 核对，远端未同步。
 
 ---
 

@@ -24,10 +24,10 @@ public interface ChatModelInfoMapper extends BaseMapper<ChatModelInfoPO> {
             "<script>",
             "SELECT i.code AS modelCode, i.name AS modelName, i.type AS type,",
             " LEFT(i.use_prompt, 200) AS description,",
-            " (SELECT COUNT(DISTINCT s.column_id) FROM chat_model_schema s",
+            " (SELECT COUNT(DISTINCT s.column_id) FROM data_fields s",
             "  WHERE s.model_code = i.code AND s.yn = 1) AS columnCount",
-            "FROM chat_model_info i",
-            "JOIN (SELECT MAX(id) AS max_id FROM chat_model_info WHERE yn = 1 GROUP BY code) latest",
+            "FROM data_models i",
+            "JOIN (SELECT MAX(id) AS max_id FROM data_models WHERE yn = 1 GROUP BY code) latest",
             "  ON latest.max_id = i.id",
             "WHERE i.yn = 1",
             "<if test=\"query != null and query != ''\">",
@@ -47,7 +47,7 @@ public interface ChatModelInfoMapper extends BaseMapper<ChatModelInfoPO> {
     @Select({
             "<script>",
             "SELECT COUNT(*) FROM (",
-            "  SELECT 1 FROM chat_model_info i WHERE i.yn = 1",
+            "  SELECT 1 FROM data_models i WHERE i.yn = 1",
             "  <if test=\"query != null and query != ''\">",
             "    AND (i.code LIKE CONCAT('%', #{query}, '%')",
             "     OR i.name LIKE CONCAT('%', #{query}, '%')",
@@ -65,6 +65,6 @@ public interface ChatModelInfoMapper extends BaseMapper<ChatModelInfoPO> {
      * <p>这是绕过 {@code @TableLogic} 的不可逆物理删除：会删除该 code 的全部版本。
      * 调用方应与 schema 清理处于同一事务，并核对返回的影响行数。</p>
      */
-    @Delete("DELETE FROM chat_model_info WHERE code = #{modelCode}")
+    @Delete("DELETE FROM data_models WHERE code = #{modelCode}")
     int deletePhysicalByCode(@Param("modelCode") String modelCode);
 }

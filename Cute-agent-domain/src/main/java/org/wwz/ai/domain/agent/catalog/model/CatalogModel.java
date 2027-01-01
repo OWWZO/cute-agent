@@ -14,7 +14,7 @@ import lombok.NoArgsConstructor;
 @AllArgsConstructor
 public class CatalogModel {
 
-    /** 模型唯一标识（对应 {@code ai_client_model.model_id}，已 trim）；同一目录内按此值去重。 */
+    /** 模型唯一标识（对应 {@code runtime_provider_models.model_id}，已 trim）；同一目录内按此值去重。 */
     private String modelId;
     /** 上游模型名，直接透传给模型服务；可能为 null，展示时由调用方兜底。 */
     private String modelName;

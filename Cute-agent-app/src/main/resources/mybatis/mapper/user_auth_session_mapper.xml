@@ -1,11 +1,13 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<!-- spec 034 第 6 批：identity_sessions + device_nodes/device_client_contexts -->
 <mapper namespace="org.wwz.ai.infrastructure.dao.IUserAuthSessionDao">
 
     <resultMap id="UserAuthSessionMap" type="org.wwz.ai.infrastructure.dao.po.UserAuthSessionPO">
         <id column="session_id" property="sessionId"/>
         <result column="user_id" property="userId"/>
         <result column="refresh_token_hash" property="refreshTokenHash"/>
+        <result column="device_id" property="deviceId"/>
         <result column="device_name" property="deviceName"/>
         <result column="ip" property="ip"/>
         <result column="user_agent" property="userAgent"/>
@@ -17,33 +19,55 @@
 
     <insert id="insert" parameterType="org.wwz.ai.infrastructure.dao.po.UserAuthSessionPO"
             useGeneratedKeys="false">
-        INSERT INTO user_auth_session (
-            session_id, user_id, refresh_token_hash, device_name, ip, user_agent,
+        INSERT INTO identity_sessions (
+            session_id, user_id, refresh_token_hash, device_id, device_name, ip, user_agent,
             expires_at, last_seen_at, revoked_at, created_at
         ) VALUES (
-            #{sessionId}, #{userId}, #{refreshTokenHash}, #{deviceName}, #{ip}, #{userAgent},
+            #{sessionId}, #{userId}, #{refreshTokenHash}, #{deviceId}, #{deviceName}, #{ip}, #{userAgent},
             #{expiresAt}, #{lastSeenAt}, #{revokedAt}, #{createdAt}
         )
     </insert>
 
+    <insert id="upsertDeviceNode">
+        INSERT INTO device_nodes (
+            device_id, user_id, device_key, device_kind, device_name, last_seen_at, status, created_at, updated_at
+        ) VALUES (
+            #{deviceId}, #{userId}, #{deviceKey}, 'browser', #{deviceName}, #{now}, 'active', #{now}, #{now}
+        )
+        ON DUPLICATE KEY UPDATE device_name = VALUES(device_name),
+            last_seen_at = VALUES(last_seen_at), status = 'active', updated_at = VALUES(updated_at)
+    </insert>
+
+    <insert id="upsertClientContext">
+        INSERT INTO device_client_contexts (
+            context_id, user_id, device_id, client_kind, context_json, created_at, updated_at
+        ) VALUES (
+            UUID(), #{userId}, #{deviceId}, 'web',
+            JSON_OBJECT('deviceName', #{deviceName}, 'ip', #{ip}, 'userAgent', #{userAgent}),
+            #{now}, #{now}
+        )
+        ON DUPLICATE KEY UPDATE device_id = VALUES(device_id),
+            context_json = VALUES(context_json), updated_at = VALUES(updated_at)
+    </insert>
+
     <select id="queryBySessionId" resultMap="UserAuthSessionMap">
-        SELECT session_id, user_id, refresh_token_hash, device_name, ip, user_agent,
+        SELECT session_id, user_id, refresh_token_hash, device_id, device_name, ip, user_agent,
                expires_at, last_seen_at, revoked_at, created_at
-        FROM user_auth_session
+        FROM identity_sessions
         WHERE session_id = #{sessionId}
         LIMIT 1
     </select>
 
     <select id="queryByRefreshTokenHash" resultMap="UserAuthSessionMap">
-        SELECT session_id, user_id, refresh_token_hash, device_name, ip, user_agent,
+        SELECT session_id, user_id, refresh_token_hash, device_id, device_name, ip, user_agent,
                expires_at, last_seen_at, revoked_at, created_at
-        FROM user_auth_session
+        FROM identity_sessions
         WHERE refresh_token_hash = #{refreshTokenHash}
         LIMIT 1
     </select>
 
     <update id="rotate">
-        UPDATE user_auth_session
+        UPDATE identity_sessions
         SET refresh_token_hash = #{nextRefreshTokenHash},
             last_seen_at = #{lastSeenAt},
             expires_at = LEAST(#{expiresAt}, DATE_ADD(created_at, INTERVAL 365 DAY))
@@ -55,25 +79,34 @@
     </update>
 
     <update id="revokeByRefreshTokenHash">
-        UPDATE user_auth_session
+        UPDATE identity_sessions
         SET revoked_at = #{revokedAt}
         WHERE refresh_token_hash = #{refreshTokenHash}
           AND revoked_at IS NULL
     </update>
 
     <update id="revokeByUserId">
-        UPDATE user_auth_session
+        UPDATE identity_sessions
         SET revoked_at = #{revokedAt}
         WHERE user_id = #{userId}
           AND revoked_at IS NULL
     </update>
 
     <update id="revokeByUserIdExcept">
-        UPDATE user_auth_session
+        UPDATE identity_sessions
         SET revoked_at = #{revokedAt}
         WHERE user_id = #{userId}
           AND revoked_at IS NULL
           AND session_id &lt;&gt; #{retainedSessionId}
     </update>
+
+    <insert id="insertIdentityEvent">
+        INSERT INTO runtime_events (
+            event_id, owner_user_id, event_kind, event_name, visibility, source, payload_json, created_at
+        ) VALUES (
+            UUID(), #{userId}, 'audit', #{eventName}, 'internal', 'system',
+            JSON_OBJECT('userId', #{userId}, 'deviceId', #{deviceId}), #{now}
+        )
+    </insert>
 
 </mapper>

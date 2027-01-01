@@ -7,7 +7,7 @@ import org.wwz.ai.infrastructure.dao.po.UserAuthSessionPO;
 import java.time.LocalDateTime;
 
 /**
- * user_auth_session data access object.
+ * identity_sessions data access object.
  */
 @Mapper
 public interface IUserAuthSessionDao {
@@ -39,4 +39,22 @@ public interface IUserAuthSessionDao {
     int revokeByUserIdExcept(@Param("userId") String userId,
                              @Param("retainedSessionId") String retainedSessionId,
                              @Param("revokedAt") LocalDateTime revokedAt);
+    int upsertDeviceNode(@Param("deviceId") String deviceId,
+                         @Param("userId") String userId,
+                         @Param("deviceKey") String deviceKey,
+                         @Param("deviceName") String deviceName,
+                         @Param("now") LocalDateTime now);
+
+    int upsertClientContext(@Param("userId") String userId,
+                            @Param("deviceId") String deviceId,
+                            @Param("deviceName") String deviceName,
+                            @Param("ip") String ip,
+                            @Param("userAgent") String userAgent,
+                            @Param("now") LocalDateTime now);
+
+    int insertIdentityEvent(@Param("userId") String userId,
+                            @Param("deviceId") String deviceId,
+                            @Param("eventName") String eventName,
+                            @Param("now") LocalDateTime now);
+
 }

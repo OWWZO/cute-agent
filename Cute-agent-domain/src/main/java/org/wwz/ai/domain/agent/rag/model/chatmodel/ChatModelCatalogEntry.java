@@ -13,7 +13,7 @@ public class ChatModelCatalogEntry implements Serializable {
     private static final long serialVersionUID = 2149868315723341017L;
     private String modelCode;
     private String modelName;
-    /** 模型用途说明；当前取 {@code chat_model_info.use_prompt}。 */
+    /** 模型用途说明；当前取 {@code data_models.use_prompt}。 */
     private String description;
     /** table / sql。 */
     private String type;

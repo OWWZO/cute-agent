@@ -8,7 +8,9 @@ import org.wwz.ai.domain.agent.catalog.port.IAiClientModelConfigRepository;
 import org.wwz.ai.infrastructure.dao.catalog.IAiClientModelConfigDao;
 import org.wwz.ai.infrastructure.dao.po.catalog.AiClientModelPO;
 
+import java.time.LocalDateTime;
 import java.util.List;
+import java.util.UUID;
 import java.util.Optional;
 
 /** 模型配置仓储适配器。 */
@@ -45,6 +47,23 @@ public class CatalogModelConfigRepository implements IAiClientModelConfigReposit
                     Math.max(offset, 0), normalized);
         }
         return rows;
+    }
+
+    /** spec 034 第 6 批：探测执行落 runtime_work_items（probe）并写 events，失败不阻断探测结果。 */
+    @Override
+    public void recordProbeWorkItem(AiClientModelConfig model, boolean ok, long durationMs) {
+        String workId = "probe-" + UUID.randomUUID();
+        LocalDateTime now = model.getResponsesProbeAt() == null
+                ? LocalDateTime.now() : model.getResponsesProbeAt();
+        try {
+            dao.insertProbeWorkItem(workId, model.getModelId(), model.getApiId(),
+                    model.getResponsesProbeStatus(), ok ? "completed" : "failed",
+                    ok ? null : model.getResponsesProbeError(), durationMs, now);
+            dao.insertProbeEvent(workId, model.getModelId(), model.getApiId(),
+                    model.getResponsesProbeStatus(), now);
+        } catch (RuntimeException e) {
+            log.warn("模型探测 work item 记录失败 modelId={}: {}", model.getModelId(), e.toString());
+        }
     }
 
     private static int normalizeLimit(int limit) {

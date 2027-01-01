@@ -137,7 +137,7 @@ The live `ai-agent-station` MySQL schema is authoritative. `Cute-agent-app/src/m
 - `runtime_resources` — file artifacts (input/output)
 - `runtime_tool_output_payloads` — typed payloads for `deep_search`, `data_analysis`, `multimodal_agent`, `image_generation` (spec 034 batch 3; canvas/code_interpreter deleted)
 - `ai_agent_visitor_identity` — anonymous visitor identity
-- `ai_agent_featured_conversation` — published featured sessions
+- `feed_units + spaces_shares + feed_surface_state` — published featured sessions
 
 **Derived / projection tables (not a second execution ledger):**
 - Cross-turn **working memory hydrate** uses row tables `ai_agent_working_memory_turn` + `ai_agent_working_memory_message` (self-contained messages for `Memory.preload`). Prefer these for next-turn LLM context; they are append-only projections written at **every ReAct step boundary** (idempotent by `turn_id + seq_no`), with one final idempotent append at run close. A mid-run stop therefore loses at most the in-flight step, not the whole turn. Phase-1 does not rebuild from ledger when rows are missing.

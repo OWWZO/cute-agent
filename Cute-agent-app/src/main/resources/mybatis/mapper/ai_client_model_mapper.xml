@@ -22,24 +22,27 @@
 
     <sql id="BaseColumns">
         id, model_id, api_id, model_name, model_type, model_usage,
-        supports_thinking, supports_image, responses_probe_status, responses_probe_at, responses_probe_error,
-        context_window, status, create_time, update_time
+        supports_thinking, supports_image, responses_probe_status, last_probe_at AS responses_probe_at, responses_probe_error,
+        context_window, status, created_at AS create_time, updated_at AS update_time
     </sql>
 
     <insert id="insert" parameterType="org.wwz.ai.infrastructure.dao.po.AiClientModel" useGeneratedKeys="true" keyProperty="id">
-        INSERT INTO ai_client_model (
-            model_id, api_id, model_name, model_type, model_usage,
-            supports_thinking, supports_image, responses_probe_status, responses_probe_at, responses_probe_error,
-            context_window, status, create_time, update_time
+        INSERT INTO runtime_provider_models (
+            model_uuid, provider_id, model_id, api_id, model_name, model_type, model_usage,
+            supports_thinking, supports_image, capabilities_json, responses_probe_status, last_probe_at, responses_probe_error,
+            context_window, status, created_at, updated_at
         ) VALUES (
+            UUID(), (SELECT provider_id FROM runtime_providers WHERE api_id = #{apiId} LIMIT 1),
             #{modelId}, #{apiId}, #{modelName}, #{modelType}, #{modelUsage},
-            #{supportsThinking}, #{supportsImage}, #{responsesProbeStatus}, #{responsesProbeAt}, #{responsesProbeError},
+            #{supportsThinking}, #{supportsImage},
+            JSON_OBJECT('supportsThinking', #{supportsThinking}, 'supportsImage', #{supportsImage}, 'contextWindow', #{contextWindow}),
+            #{responsesProbeStatus}, #{responsesProbeAt}, #{responsesProbeError},
             #{contextWindow}, #{status}, #{createTime}, #{updateTime}
         )
     </insert>
 
     <update id="updateById" parameterType="org.wwz.ai.infrastructure.dao.po.AiClientModel">
-        UPDATE ai_client_model SET
+        UPDATE runtime_provider_models SET
             model_id = #{modelId},
             api_id = #{apiId},
             model_name = #{modelName},
@@ -48,16 +51,16 @@
             supports_thinking = #{supportsThinking},
             supports_image = #{supportsImage},
             responses_probe_status = #{responsesProbeStatus},
-            responses_probe_at = #{responsesProbeAt},
+            last_probe_at = #{responsesProbeAt},
             responses_probe_error = #{responsesProbeError},
             context_window = #{contextWindow},
             status = #{status},
-            update_time = #{updateTime}
+            updated_at = #{updateTime}
         WHERE id = #{id}
     </update>
 
     <update id="updateByModelId" parameterType="org.wwz.ai.infrastructure.dao.po.AiClientModel">
-        UPDATE ai_client_model SET
+        UPDATE runtime_provider_models SET
             api_id = #{apiId},
             model_name = #{modelName},
             model_type = #{modelType},
@@ -65,31 +68,31 @@
             supports_thinking = #{supportsThinking},
             supports_image = #{supportsImage},
             responses_probe_status = #{responsesProbeStatus},
-            responses_probe_at = #{responsesProbeAt},
+            last_probe_at = #{responsesProbeAt},
             responses_probe_error = #{responsesProbeError},
             context_window = #{contextWindow},
             status = #{status},
-            update_time = #{updateTime}
+            updated_at = #{updateTime}
         WHERE model_id = #{modelId}
     </update>
 
     <delete id="deleteById" parameterType="java.lang.Long">
-        DELETE FROM ai_client_model WHERE id = #{id}
+        DELETE FROM runtime_provider_models WHERE id = #{id}
     </delete>
 
     <delete id="deleteByModelId" parameterType="java.lang.String">
-        DELETE FROM ai_client_model WHERE model_id = #{modelId}
+        DELETE FROM runtime_provider_models WHERE model_id = #{modelId}
     </delete>
 
     <select id="queryById" parameterType="java.lang.Long" resultMap="AiClientModelMap">
         SELECT <include refid="BaseColumns"/>
-        FROM ai_client_model
+        FROM runtime_provider_models
         WHERE id = #{id}
     </select>
 
     <select id="queryByModelId" parameterType="java.lang.String" resultMap="AiClientModelMap">
         SELECT <include refid="BaseColumns"/>
-        FROM ai_client_model
+        FROM runtime_provider_models
         WHERE model_id = #{modelId}
         ORDER BY CASE
             WHEN LOWER(TRIM(model_usage)) IN ('fallback', 'backup', '备用', '备用模型') THEN 1
@@ -100,36 +103,36 @@
 
     <select id="queryAllByModelId" parameterType="java.lang.String" resultMap="AiClientModelMap">
         SELECT <include refid="BaseColumns"/>
-        FROM ai_client_model
+        FROM runtime_provider_models
         WHERE model_id = #{modelId}
-        ORDER BY create_time DESC, id DESC
+        ORDER BY created_at DESC, id DESC
     </select>
 
     <select id="queryByApiId" parameterType="java.lang.String" resultMap="AiClientModelMap">
         SELECT <include refid="BaseColumns"/>
-        FROM ai_client_model
+        FROM runtime_provider_models
         WHERE api_id = #{apiId}
-        ORDER BY create_time DESC, id DESC
+        ORDER BY created_at DESC, id DESC
     </select>
 
     <select id="queryByModelType" parameterType="java.lang.String" resultMap="AiClientModelMap">
         SELECT <include refid="BaseColumns"/>
-        FROM ai_client_model
+        FROM runtime_provider_models
         WHERE model_type = #{modelType}
-        ORDER BY create_time DESC, id DESC
+        ORDER BY created_at DESC, id DESC
     </select>
 
     <select id="queryEnabledModels" resultMap="AiClientModelMap">
         SELECT <include refid="BaseColumns"/>
-        FROM ai_client_model
+        FROM runtime_provider_models
         WHERE status = 1
-        ORDER BY create_time DESC, id DESC
+        ORDER BY created_at DESC, id DESC
     </select>
 
     <select id="queryAll" resultMap="AiClientModelMap">
         SELECT <include refid="BaseColumns"/>
-        FROM ai_client_model
-        ORDER BY create_time DESC, id DESC
+        FROM runtime_provider_models
+        ORDER BY created_at DESC, id DESC
     </select>
 
 </mapper>

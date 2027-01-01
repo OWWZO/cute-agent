@@ -135,16 +135,16 @@ autobots:
 - `runtime_resources`: 输入/输出产物
 - `ai_agent_tool_output_*`: 分工具结构化输出表
 - `ai_agent_visitor_identity`: 匿名访客身份
-- `ai_agent_featured_conversation`: 精品会话发布
+- `feed_units + spaces_shares + feed_surface_state`: 精品会话发布
 
 **工作记忆投影（跨轮 hydrate，非 UI 回放源）：**
 - `ai_agent_working_memory_turn`: 会话内一轮工作记忆头
 - `ai_agent_working_memory_message`: 一行一条可 hydrate 的 Message（自包含）
 
 **问数 / 示例：**
-- `chat_model_info`: 模型信息表
-- `chat_model_schema`: 模型字段表
-- `sales_data`: 示例销售数据表
+- `data_models`: 模型信息表
+- `data_fields`: 模型字段表
+- `sales_data 示例数据集（db/examples/sales_data.sql，已移出生产 schema）`: 示例销售数据表
 
 **已废弃、禁止接回主路径：**
 - `ai_agent_conversation` / `ai_agent_message` / `ai_agent_message_event`（旧消息账本；与 `working_memory_*` 无关——后者是跨轮 LLM hydrate 投影）

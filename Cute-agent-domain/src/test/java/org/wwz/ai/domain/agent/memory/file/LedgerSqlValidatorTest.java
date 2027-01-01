@@ -53,7 +53,7 @@ public class LedgerSqlValidatorTest {
     public void attackSetRejected() {
         rejected("SELECT * FROM v_ledger_events WHERE 1 = 1 OR session_id = 'x'");
         rejected("SELECT event_seq FROM v_ledger_events OR 1=1");
-        rejected("SELECT event_seq FROM v_ledger_events UNION SELECT password FROM user_account");
+        rejected("SELECT event_seq FROM v_ledger_events UNION SELECT secret_hash FROM identity_credentials");
         rejected("SELECT event_seq FROM v_ledger_events; DROP TABLE sessions");
         rejected("SELECT event_seq FROM v_ledger_events -- comment");
         rejected("SELECT event_seq FROM v_ledger_events /* comment */");

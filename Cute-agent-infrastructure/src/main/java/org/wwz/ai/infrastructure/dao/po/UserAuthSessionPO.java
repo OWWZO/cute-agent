@@ -9,7 +9,7 @@ import lombok.ToString;
 import java.time.LocalDateTime;
 
 /**
- * Persistence object for user_auth_session.
+ * Persistence object for identity_sessions（spec 034 第 6 批）。
  */
 @Data
 @Builder
@@ -23,6 +23,8 @@ public class UserAuthSessionPO {
 
     @ToString.Exclude
     private String refreshTokenHash;
+
+    private String deviceId;
 
     private String deviceName;
 

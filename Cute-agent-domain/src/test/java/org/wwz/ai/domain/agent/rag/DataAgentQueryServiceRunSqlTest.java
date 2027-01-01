@@ -93,7 +93,7 @@ public class DataAgentQueryServiceRunSqlTest {
         IllegalArgumentException error = Assert.assertThrows(IllegalArgumentException.class,
                 () -> service.runSql(joinSql(), null));
 
-        Assert.assertTrue(error.getMessage().contains("JOIN 未在 chat_model_relation 中登记"));
+        Assert.assertTrue(error.getMessage().contains("JOIN 未在 data_relations 中登记"));
     }
 
     @Test

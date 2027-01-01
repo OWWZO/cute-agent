@@ -53,4 +53,8 @@ public interface IAiClientModelConfigRepository {
 
     /** 按 {@code create_time DESC, id DESC} 分页读取全部配置。实现必须把 LIMIT 下推到 SQL。 */
     List<AiClientModelConfig> findAll(int offset, int limit);
+
+    /** 记录一次模型探测为 work item（spec 034 第 6 批）；默认无操作，持久化实现覆写。 */
+    default void recordProbeWorkItem(AiClientModelConfig model, boolean ok, long durationMs) {
+    }
 }

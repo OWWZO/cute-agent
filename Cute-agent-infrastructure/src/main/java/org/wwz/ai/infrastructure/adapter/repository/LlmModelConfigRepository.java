@@ -10,6 +10,7 @@ import org.wwz.ai.infrastructure.dao.IAiClientApiDao;
 import org.wwz.ai.infrastructure.dao.IAiClientModelDao;
 import org.wwz.ai.infrastructure.dao.po.AiClientApi;
 import org.wwz.ai.infrastructure.dao.po.AiClientModel;
+import org.wwz.ai.infrastructure.security.ProviderSecretCipher;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -17,7 +18,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * 从 {@code ai_client_model} + {@code ai_client_api} 组装可出站模型绑定。
+ * 从 {@code runtime_provider_models} + {@code runtime_providers} 组装可出站模型绑定（spec 034 第 6 批，密钥解密后仅内存使用）。
  */
 @Slf4j
 @Repository
@@ -40,6 +41,8 @@ public class LlmModelConfigRepository implements ILlmModelConfigRepository {
         if (enabledApis != null) {
             for (AiClientApi api : enabledApis) {
                 if (api != null && StringUtils.hasText(api.getApiId())) {
+                    String decrypted = ProviderSecretCipher.decrypt(api.getSecretRef(), api.getSecretCiphertext());
+                    if (decrypted != null) { api.setApiKey(decrypted); }
                     enabledApisById.putIfAbsent(api.getApiId(), api);
                 }
             }

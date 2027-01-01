@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<!-- spec 034 第 6 批：identity_users + identity_credentials（凭据拆表，哈希原样） -->
 <mapper namespace="org.wwz.ai.infrastructure.dao.IUserAccountDao">
 
     <resultMap id="UserAccountMap" type="org.wwz.ai.infrastructure.dao.po.UserAccountPO">
@@ -22,59 +23,89 @@
         <result column="last_login_at" property="lastLoginAt"/>
     </resultMap>
 
+    <sql id="accountColumns">
+        u.id, u.user_id, td.secret_hash AS token_digest, u.status, u.first_seen_at, u.last_seen_at,
+        u.last_ip, u.last_user_agent, u.username, u.created_at AS create_time, u.updated_at AS update_time,
+        u.deleted, u.login_name, pw.secret_hash AS password_hash, u.nickname, u.role, u.last_login_at
+    </sql>
+
+    <sql id="accountFrom">
+        FROM identity_users u
+        LEFT JOIN identity_credentials pw
+               ON pw.user_id = u.user_id AND pw.credential_kind = 'password' AND pw.status = 'active'
+        LEFT JOIN identity_credentials td
+               ON td.user_id = u.user_id AND td.credential_kind = 'token_digest' AND td.status = 'active'
+    </sql>
+
     <insert id="insert" parameterType="org.wwz.ai.infrastructure.dao.po.UserAccountPO"
             useGeneratedKeys="true" keyProperty="id">
-        INSERT INTO user_account (
-            user_id, token_digest, status, first_seen_at, last_seen_at, last_ip, last_user_agent,
-            username, create_time, update_time, deleted, login_name, password_hash, nickname, role, last_login_at
+        INSERT INTO identity_users (
+            user_id, status, first_seen_at, last_seen_at, last_ip, last_user_agent,
+            username, created_at, updated_at, deleted, login_name, nickname, role, last_login_at
         ) VALUES (
-            #{userId}, #{tokenDigest}, #{status}, #{firstSeenAt}, #{lastSeenAt}, #{lastIp}, #{lastUserAgent},
-            #{username}, #{createTime}, #{updateTime}, #{deleted}, #{loginName}, #{passwordHash}, #{nickname},
+            #{userId}, #{status}, #{firstSeenAt}, #{lastSeenAt}, #{lastIp}, #{lastUserAgent},
+            #{username}, #{createTime}, #{updateTime}, #{deleted}, #{loginName}, #{nickname},
             #{role}, #{lastLoginAt}
         )
     </insert>
 
+    <insert id="insertCredential">
+        INSERT INTO identity_credentials (
+            credential_id, user_id, credential_kind, secret_hash, status, created_at, updated_at
+        ) VALUES (
+            UUID(), #{userId}, #{credentialKind}, #{secretHash}, 'active', #{now}, #{now}
+        )
+        ON DUPLICATE KEY UPDATE secret_hash = VALUES(secret_hash), status = 'active', updated_at = VALUES(updated_at)
+    </insert>
+
     <select id="queryById" resultMap="UserAccountMap">
-        SELECT id, user_id, token_digest, status, first_seen_at, last_seen_at, last_ip, last_user_agent,
-               username, create_time, update_time, deleted, login_name, password_hash, nickname, role, last_login_at
-        FROM user_account
-        WHERE id = #{id}
-          AND deleted = 0
+        SELECT <include refid="accountColumns"/>
+        <include refid="accountFrom"/>
+        WHERE u.id = #{id}
+          AND u.deleted = 0
         LIMIT 1
     </select>
 
     <select id="queryByUserId" resultMap="UserAccountMap">
-        SELECT id, user_id, token_digest, status, first_seen_at, last_seen_at, last_ip, last_user_agent,
-               username, create_time, update_time, deleted, login_name, password_hash, nickname, role, last_login_at
-        FROM user_account
-        WHERE user_id = #{userId}
-          AND deleted = 0
+        SELECT <include refid="accountColumns"/>
+        <include refid="accountFrom"/>
+        WHERE u.user_id = #{userId}
+          AND u.deleted = 0
         LIMIT 1
     </select>
 
     <select id="queryByLoginName" resultMap="UserAccountMap">
-        SELECT id, user_id, token_digest, status, first_seen_at, last_seen_at, last_ip, last_user_agent,
-               username, create_time, update_time, deleted, login_name, password_hash, nickname, role, last_login_at
-        FROM user_account
-        WHERE login_name = #{loginName}
-          AND deleted = 0
+        SELECT <include refid="accountColumns"/>
+        <include refid="accountFrom"/>
+        WHERE u.login_name = #{loginName}
+          AND u.deleted = 0
         LIMIT 1
     </select>
 
     <update id="updatePassword">
-        UPDATE user_account
-        SET password_hash = #{passwordHash},
-            update_time = #{updateTime}
+        INSERT INTO identity_credentials (
+            credential_id, user_id, credential_kind, secret_hash, status, created_at, updated_at
+        ) VALUES (
+            UUID(), #{userId}, 'password', #{passwordHash}, 'active', #{updateTime}, #{updateTime}
+        )
+        ON DUPLICATE KEY UPDATE secret_hash = VALUES(secret_hash), status = 'active', updated_at = VALUES(updated_at)
+    </update>
+
+    <update id="updateLastLoginAt">
+        UPDATE identity_users
+        SET last_login_at = #{lastLoginAt},
+            updated_at = #{lastLoginAt}
         WHERE user_id = #{userId}
           AND deleted = 0
     </update>
 
-    <update id="updateLastLoginAt">
-        UPDATE user_account
-        SET last_login_at = #{lastLoginAt},
-            update_time = #{lastLoginAt}
-        WHERE user_id = #{userId}
-          AND deleted = 0
-    </update>
+    <insert id="insertIdentityEvent">
+        INSERT INTO runtime_events (
+            event_id, owner_user_id, event_kind, event_name, visibility, source, payload_json, created_at
+        ) VALUES (
+            UUID(), #{userId}, 'audit', #{eventName}, 'internal', 'system',
+            JSON_OBJECT('userId', #{userId}), #{now}
+        )
+    </insert>
 
 </mapper>
