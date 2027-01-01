@@ -90,7 +90,7 @@ public class SessionInboxMapperIntegrationTest {
             List<SessionInboxItem> claimed = inbox.claimPending(
                     "sess-inbox", "run-1", SessionInboxItem.KIND_USER_MESSAGE, 10);
             Assert.assertEquals(1, claimed.size());
-            jdbc.update("UPDATE ai_agent_session_inbox SET lease_until_ms = 0 WHERE id = ?", first.getId());
+            jdbc.update("UPDATE agent_message_mailbox SET lease_until_ms = 0 WHERE legacy_id = ?", first.getId());
 
             Assert.assertEquals("租约过期后同一 run 可重新认领",
                     1, inbox.claimPending(
@@ -117,16 +117,16 @@ public class SessionInboxMapperIntegrationTest {
                     "sess-inbox", "run-1", SessionInboxItem.KIND_USER_MESSAGE, 10).size());
 
             // failExhausted 先于 ACK 抢跑：行已 FAILED，但消息其实已经写进工作记忆。
-            jdbc.update("UPDATE ai_agent_session_inbox"
+            jdbc.update("UPDATE agent_message_mailbox"
                     + " SET state = 'FAILED', claimed_by_run_id = NULL, lease_until_ms = NULL"
-                    + " WHERE id = ?", item.getId());
+                    + " WHERE legacy_id = ?", item.getId());
 
             Assert.assertEquals(1, inbox.ackDelivered(
                     "sess-inbox", List.of(item.getId()), "run-1"));
             Assert.assertEquals("重复 ACK 必须幂等",
                     1, inbox.ackDelivered("sess-inbox", List.of(item.getId()), "run-1"));
             Assert.assertEquals("DELIVERED", jdbc.queryForObject(
-                    "SELECT state FROM ai_agent_session_inbox WHERE id = ?",
+                    "SELECT state FROM agent_message_mailbox WHERE legacy_id = ?",
                     String.class, item.getId()));
             Assert.assertTrue(inbox.listOutstandingUserMessages("sess-inbox", 10).isEmpty());
         }
@@ -197,28 +197,33 @@ public class SessionInboxMapperIntegrationTest {
     }
 
     private static void createSchema(JdbcTemplate jdbc) {
-        jdbc.execute("CREATE TABLE ai_agent_session_inbox ("
-                + "id BIGINT AUTO_INCREMENT PRIMARY KEY,"
+        // spec 034 第 10 批：inbox 已收编 agent_message_mailbox，测试 DDL 与生产表同构（列子集）。
+        jdbc.execute("CREATE TABLE agent_message_mailbox ("
+                + "legacy_id BIGINT AUTO_INCREMENT PRIMARY KEY,"
+                + "submission_id VARCHAR(36) NOT NULL,"
                 + "session_id VARCHAR(128) NOT NULL,"
-                + "kind VARCHAR(32) NOT NULL,"
-                + "visibility VARCHAR(16) NOT NULL,"
-                + "state VARCHAR(16) NOT NULL DEFAULT 'PENDING',"
+                + "agent_id VARCHAR(128),"
+                + "accepted_ordinal BIGINT NOT NULL DEFAULT 0,"
+                + "submission_kind VARCHAR(32) NOT NULL,"
+                + "routing_scope VARCHAR(32) NOT NULL DEFAULT 'session',"
+                + "state VARCHAR(32) NOT NULL DEFAULT 'PENDING',"
                 + "idempotency_key VARCHAR(160) NOT NULL,"
-                + "payload_json VARCHAR(2000) NOT NULL,"
-                + "source_run_id VARCHAR(64),"
-                + "claimed_by_run_id VARCHAR(64),"
+                + "payload_json VARCHAR(2000),"
+                + "source_run_id VARCHAR(128),"
+                + "claimed_by_run_id VARCHAR(128),"
                 + "lease_until_ms BIGINT,"
                 + "attempt_count INT NOT NULL DEFAULT 0,"
                 + "next_attempt_at_ms BIGINT,"
                 + "last_attempt_at_ms BIGINT,"
                 + "last_error_code VARCHAR(64),"
-                + "last_error_msg VARCHAR(512),"
-                + "created_at_ms BIGINT NOT NULL,"
+                + "last_error_msg VARCHAR(1024),"
+                + "created_at_ms BIGINT,"
                 + "delivered_at_ms BIGINT,"
+                + "accepted_at TIMESTAMP,"
                 + "create_time TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,"
                 + "update_time TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,"
                 + "deleted TINYINT NOT NULL DEFAULT 0,"
-                + "UNIQUE KEY uk_session_inbox_key (session_id, idempotency_key, deleted)"
+                + "UNIQUE KEY uk_mailbox_idempotency (session_id, idempotency_key, deleted)"
                 + ")");
     }
 }

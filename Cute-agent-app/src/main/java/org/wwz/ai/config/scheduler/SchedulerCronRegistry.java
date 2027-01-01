@@ -58,6 +58,8 @@ public class SchedulerCronRegistry {
         List<CronDefinition> definitions = new ArrayList<>();
         definitions.add(new CronDefinition("memory-distill-nightly",
                 "0 30 3 * * *", "Asia/Shanghai", "MemoryDistillScheduler.nightly"));
+        definitions.add(new CronDefinition("derived-retention-cleanup",
+                "0 45 3 * * *", "Asia/Shanghai", "DerivedRetentionCleanupJob.nightlyCleanup"));
         if (hotspotScheduleProvider.getIfAvailable() != null) {
             String zone = "Asia/Shanghai";
             String source = "HotspotWorkerSchedule";

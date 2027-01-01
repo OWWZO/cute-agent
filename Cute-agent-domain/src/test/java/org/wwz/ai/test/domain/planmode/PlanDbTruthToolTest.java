@@ -16,7 +16,7 @@ import java.util.HashMap;
 import java.util.Map;
 
 /**
- * 阶段3阻断9：计划正文双真相收敛以 DB（session_state plan）为准。
+ * 阶段3阻断9：计划正文双真相收敛以 DB（agent_restart_checkpoints plan）为准。
  * 模型 write/read/edit .cute/plan.md 只走 DB，不落 Home 文件；
  * readPlan 有生产调用（workspace_read 计划路径）。
  */

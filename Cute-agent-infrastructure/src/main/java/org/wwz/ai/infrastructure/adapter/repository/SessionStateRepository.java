@@ -12,7 +12,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
- * {@link SessionStatePort} 的 MyBatis 实现（session_state 表）。
+ * {@link SessionStatePort} 的 MyBatis 实现（agent_restart_checkpoints 表）。
  * 迁移未执行时容错回退空状态（状态丢了只是多读一次文件），
  * 不拖垮会话装配；写失败只记日志。
  */
@@ -34,7 +34,7 @@ public class SessionStateRepository implements SessionStatePort {
                 result.put(row.getKind(), row.getPayloadJson());
             }
         } catch (RuntimeException e) {
-            log.warn("load session_state failed, sessionId={}", sessionId, e);
+            log.warn("load agent_restart_checkpoints failed, sessionId={}", sessionId, e);
         }
         return result;
     }
@@ -56,7 +56,7 @@ public class SessionStateRepository implements SessionStatePort {
             row.setPayloadJson(payloadJson);
             dao.upsert(row);
         } catch (RuntimeException e) {
-            log.warn("upsert session_state failed, sessionId={}, kind={}", sessionId, kind, e);
+            log.warn("upsert agent_restart_checkpoints failed, sessionId={}, kind={}", sessionId, kind, e);
         }
     }
 
@@ -68,7 +68,7 @@ public class SessionStateRepository implements SessionStatePort {
         try {
             dao.deleteOne(sessionId, kind);
         } catch (RuntimeException e) {
-            log.warn("delete session_state failed, sessionId={}, kind={}", sessionId, kind, e);
+            log.warn("delete agent_restart_checkpoints failed, sessionId={}, kind={}", sessionId, kind, e);
         }
     }
 }

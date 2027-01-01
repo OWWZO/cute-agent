@@ -10,7 +10,7 @@ import java.util.Map;
 /**
  * 账本 JSON 列的安全序列化。
  *
- * <p>{@code ai_agent_tool_invocation.input_json} 是 MySQL JSON 列，
+ * <p>{@code runtime_tool_calls.input_json} 是 MySQL JSON 列，
  * 任何非 JSON 字符串都会让整条 run 在写账本时失败。这里统一保证写入值是
  * 一个合法 JSON object：合法对象原样保留，非对象包成 {@code _value}，
  * 非法文本包成 {@code _invalid + _raw}，从而把“展示摘要”和“JSON 列”解耦。</p>

@@ -22,7 +22,7 @@ import java.nio.file.Path;
 import java.util.Map;
 
 /**
- * 跨轮：readState 元数据进 session_state 后，新 AgentContext hydrate 可 stub 去重并允许 edit。
+ * 跨轮：readState 元数据进 agent_restart_checkpoints 后，新 AgentContext hydrate 可 stub 去重并允许 edit。
  */
 public class WorkspaceReadStateCrossTurnTest {
 

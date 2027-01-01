@@ -118,7 +118,7 @@ public class WorkspaceEditTool extends AbstractWorkspacePathTool {
         PlanArtifactStore store = context == null ? null : context.planArtifactStore();
         if (store == null) {
             return argumentError("plan_store_unavailable",
-                    "Plan storage (session_state) unavailable; plan not saved.",
+                    "Plan storage (agent_restart_checkpoints) unavailable; plan not saved.",
                     "Retry later; do not write the plan to a workspace file instead.");
         }
         String current = store.readPlan(context.getSessionId()).orElse("");
@@ -146,7 +146,7 @@ public class WorkspaceEditTool extends AbstractWorkspacePathTool {
         }
         if (store.writePlan(context.getSessionId(), updated).isEmpty()) {
             return argumentError("plan_store_unavailable",
-                    "Plan storage (session_state) unavailable; plan not saved.",
+                    "Plan storage (agent_restart_checkpoints) unavailable; plan not saved.",
                     "Retry later.");
         }
         if (context.getPlanModeState() != null) {

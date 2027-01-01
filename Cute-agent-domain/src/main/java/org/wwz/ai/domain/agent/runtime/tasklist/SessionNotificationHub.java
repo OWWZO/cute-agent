@@ -11,7 +11,7 @@ import java.util.concurrent.TimeUnit;
 /**
  * 进程内按 session 排队的后台任务完成通知。
  * <p>跨 run 存活：主 Agent 的下一步边界 drain 注入，或由唤醒轮第一步取走；
- * 进程重启后丢失的待投递通知由 {@code ai_agent_background_task.notified=0} 补投。</p>
+ * 进程重启后丢失的待投递通知由 {@code runtime_work_items（work_class=background，notified=0）} 补投。</p>
  */
 public final class SessionNotificationHub {
 

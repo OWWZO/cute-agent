@@ -20,14 +20,14 @@
     </sql>
 
     <delete id="deleteByProgram">
-        DELETE FROM ai_agent_cuteui_repair_intent
+        DELETE FROM runtime_cuteui_repair_intents
         WHERE session_id = #{sessionId}
           AND message_id = #{messageId}
           AND program_hash = #{programHash}
     </delete>
 
     <insert id="insert" parameterType="org.wwz.ai.infrastructure.dao.po.CuteUiRepairIntentPO" useGeneratedKeys="true" keyProperty="id">
-        INSERT INTO ai_agent_cuteui_repair_intent (
+        INSERT INTO runtime_cuteui_repair_intents (
             session_id, message_id, program_hash, intent_index,
             search_text, replace_text, model, created_at
         ) VALUES (
@@ -37,7 +37,7 @@
     </insert>
 
     <insert id="insertBatch">
-        INSERT INTO ai_agent_cuteui_repair_intent (
+        INSERT INTO runtime_cuteui_repair_intents (
             session_id, message_id, program_hash, intent_index,
             search_text, replace_text, model, created_at
         ) VALUES
@@ -51,7 +51,7 @@
 
     <select id="listByProgram" resultMap="CuteUiRepairIntentMap">
         SELECT <include refid="BaseColumns"/>
-        FROM ai_agent_cuteui_repair_intent
+        FROM runtime_cuteui_repair_intents
         WHERE session_id = #{sessionId}
           AND message_id = #{messageId}
           AND program_hash = #{programHash}

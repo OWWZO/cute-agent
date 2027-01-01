@@ -18,7 +18,7 @@ import java.util.Locale;
 @Component
 public class GitHubWebhookAdapter implements ExternalEventAdapter {
 
-    /** 与 ai_agent_external_event.summary 的 VARCHAR(1024) 对齐。 */
+    /** 与 runtime_work_items.ext_summary 的 VARCHAR(1024) 对齐。 */
     private static final int MAX_SUMMARY_CHARS = 1024;
 
     private final EventGatewayProperties properties;

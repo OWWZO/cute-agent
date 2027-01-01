@@ -120,33 +120,34 @@ Agent 主链路已收敛为：
 - Agent 逻辑线程不得被外部中断，否则收尾 JDBC 写入会一起被打断，run 会永久停在 `RUNNING`。
 - `STOPPED` 必须带原因码（`TASK_STOP` / `USER_STOP` / `PARENT_CANCELLED` / `SERVER_RESTART`）；前端和树形图读 `error_code`，不能只显示笼统的“已暂停”。
 - 立即停止路径不做工作记忆重放（worker 可能还在追加）；只有看门狗/历史修复这类“执行体已确认不在”的路径才重放。
-- 孤儿收敛只由窄看门狗负责：扫描“后台任务已终态但 run 仍 RUNNING”。`ai_agent_dialogue_run.boot_id` 区分同进程漏结算与跨进程死亡；同 bootId 按任务终态补结算，跨 bootId 才标 `SERVER_RESTART`。
+- 孤儿收敛只由窄看门狗负责：扫描“后台任务已终态但 run 仍 RUNNING”。`runtime_work_items.boot_id`（work_class=run） 区分同进程漏结算与跨进程死亡；同 bootId 按任务终态补结算，跨 bootId 才标 `SERVER_RESTART`。
 
 ### Persistence Architecture
 
-**Single source of truth: Execution Ledger (013/014/017).**
+**Single source of truth: spec 034 分域表（第 10 批收官，92 张旧表清零）。**
 
-Conversation write path, history list, history replay projection, and session context memory all read/write through the ledger.
-The live `ai-agent-station` MySQL schema is authoritative. `Cute-agent-app/src/main/resources/db/schema.sql` is a derived initialization/reference snapshot and may lag behind the database.
+Conversation write path, history list, history replay projection, and session context all read/write through the domain tables below. `Cute-agent-app/src/main/resources/db/schema.sql` 是建库真相（110 张分域表 + 9 视图）；已有旧库按 `db/migrations/*_034_batch*.sql` 顺序手动迁移，退役清单以 batch10 迁移 DROP 为准，`LegacySchemaPurgeTest` 守卫清零。字段级设计见 `specs/034-full-db-muse-alignment/data-model.md`，现行口径见 `docs/architecture/data-model.md`。
 
-**Ledger core tables:**
-- `ai_agent_dialogue_session` — session head (title, counts, latest activity)
-- `ai_agent_dialogue_run` — one user request / execution run
-- `ai_agent_llm_invocation` — LLM call records
-- `ai_agent_tool_invocation` — tool call records
+**Core tables:**
+- `sessions` — session head (title, counts, latest activity)；`agent_agents` — agent identity
+- `runtime_work_items` (work_class=run) — one user request / execution run；`runtime_run_view` 只读视图
+- `runtime_requests` / `runtime_messages` — request causality / message bodies (正文只存一份)
+- `runtime_events` — canonical events, `event_seq` 全库水位
+- `runtime_llm_calls` (+ provider_state / reasoning / `agent_token_usage`) — LLM call records
+- `runtime_tool_calls` / `runtime_tool_outputs` — tool call records
 - `runtime_resources` — file artifacts (input/output)
-- `runtime_tool_output_payloads` — typed payloads for `deep_search`, `data_analysis`, `multimodal_agent`, `image_generation` (spec 034 batch 3; canvas/code_interpreter deleted)
-- `ai_agent_visitor_identity` — anonymous visitor identity
+- `runtime_tool_output_payloads` — typed payloads for `deep_search`, `data_analysis`, `multimodal_agent`, `image_generation` (canvas/code_interpreter deleted)
+- `identity_users` / `identity_credentials` / `identity_sessions` — accounts and login sessions
 - `feed_units + spaces_shares + feed_surface_state` — published featured sessions
+- 热点产品/基础设施：`feed_*` / `ingest_*` / `media_items` / `scheduler_*` / `eval_*`（旧热点表已清零）
 
-**Derived / projection tables (not a second execution ledger):**
-- Cross-turn **working memory hydrate** uses row tables `ai_agent_working_memory_turn` + `ai_agent_working_memory_message` (self-contained messages for `Memory.preload`). Prefer these for next-turn LLM context; they are append-only projections written at **every ReAct step boundary** (idempotent by `turn_id + seq_no`), with one final idempotent append at run close. A mid-run stop therefore loses at most the in-flight step, not the whole turn. Phase-1 does not rebuild from ledger when rows are missing.
-- Legacy `SessionContextMemoryService.buildHistoryDialogue` remains for debug/`legacy-system-prompt` mode only; default mode is hydrate into `Memory` (prompt-cache friendly).
-- Frontend history replay still projects from ledger via `ConversationHistoryReplayService` + tool projectors — **do not** read working_memory tables for UI replay.
+**Context & memory:**
+- Cross-turn context assembly reads `agent_context_items` + active `agent_compactions` checkpoint (summary + replaced range only, no body copies).
+- Long-term memory truth is the per-user Home Markdown layer (`MEMORY.md` core + `memory/topics|people|groups` + daily notes); `memory_claims` 等六表与 `runtime_search_documents` 是可重建索引。工具面 `memory_search/get/explain`、`chat_read_messages`、`forget_plan/confirm`、受限 `ledger_sql`。
+- Derived layer (`runtime_outbox`, search documents, progress, payload fields) is rebuildable; retention cleanup runs nightly 03:45 (`DerivedRetentionCleanupJob`), fact layer is never auto-deleted.
 
 **Deprecated / do not reconnect to main paths:**
-- Old message ledger: `ai_agent_conversation`, `ai_agent_message`, `ai_agent_message_event`
-- Planned-but-not-landed transcript model (012): `ai_agent_turn`, `ai_agent_transcript_block`, `ai_agent_display_event`, `ai_agent_session_memory`
+- 全部退役旧表（batch10 迁移 DROP 清单）不得再建、再引用；不要引入第二条消息主链路。
 - Historical design docs under `docs/plans/archive/superpowers/**` that still describe dual systems are archive context only; they are **not** the current runtime contract
 
 ### Frontend Architecture
@@ -200,7 +201,7 @@ The React frontend (`ui/`) communicates with the backend via SSE (Server-Sent Ev
 - For new interfaces, Agent types, MCP tools, or RAG capabilities: add specs and acceptance criteria before implementation.
 - **Database changes require synchronized updates to:** PO classes, DAO interfaces, Mapper XML, `schema.sql`, test data, and related admin interfaces.
 - **Streaming, message events, and task orchestration** must include persistence, event logging, error handling, and observability — no "main path only" half-implementations.
-- **Persistence hard rule:** running code paths must only use Execution Ledger tables (`ai_agent_dialogue_session` / `runtime_work_items`+`runtime_run_view` / `runtime_llm_calls` / `runtime_tool_calls` / `runtime_resources` / `runtime_tool_output_payloads` and related visitor/featured tables) plus the delivery-only `agent_message_mailbox` queue. `agent_message_mailbox` 只负责用户中途输入与后台通知的可靠投递，不是 Execution Ledger 内容源。Do **not** reconnect `ai_agent_message*`, and do **not** introduce `ai_agent_turn` / `ai_agent_transcript_block` / `ai_agent_display_event` / `ai_agent_session_memory` as a second main path.
+- **Persistence hard rule:** running code paths must only use spec 034 domain tables (`sessions` / `agent_agents` / `runtime_work_items`+`runtime_run_view` / `runtime_messages` / `runtime_events` / `runtime_llm_calls` / `runtime_tool_calls` / `runtime_resources` / `runtime_tool_output_payloads` and related identity/featured/feed tables) plus the delivery-only `agent_message_mailbox` queue. `agent_message_mailbox` 只负责用户中途输入与后台通知的可靠投递，不是内容源。Do **not** reconnect any retired legacy table (batch10 DROP list), and do **not** introduce a second message main path.
 - Do not modify executable files, cookie files, or runtime artifacts in `cute-tool/` without explicit need.
 - The repo may have uncommitted changes; verify file state before modifying to avoid overwriting.
 
@@ -292,7 +293,7 @@ To run excluded tests individually, use `-Dtest=ClassName` with `-DskipTests=fal
 后台子 Agent 完成时不再依赖模型主动调用 `TaskOutput`：
 
 - 完成路径把结果格式化为 `<task-notification>`，入 `SessionNotificationHub`，由 `BaseAgent` 步进边界 drain 成 **model-only USER 消息**（`visibility=MODEL_ONLY`），随工作记忆持久化；成功收口后才 `markNotified`，失败/崩溃由 `notified=0` 下轮补投（at-least-once）
-- 用户中途输入与后台通知统一持久化到 `ai_agent_session_inbox`；数据库是唯一事实源，内存队列只作即时唤醒提示。消息先入队再判活，Run 必须先删除 ActiveRun 再做收尾复查，覆盖终答窗口内的并发到达。迁移脚本 `db/migrations/20261106_session_inbox.sql`
+- 用户中途输入与后台通知统一持久化到 `agent_message_mailbox`；数据库是唯一事实源，内存队列只作即时唤醒提示。消息先入队再判活，Run 必须先删除 ActiveRun 再做收尾复查，覆盖终答窗口内的并发到达
 - 主 run 存活 → 下一步注入（A）；HITL 挂起 → resume 轮捎带（B）；完全空闲 → 500ms 合并窗口后由 `BackgroundTaskAutoContinuationApplicationService` 开唤醒轮（C），前端靠 `run_wake` / `run_wake_failed` 控制帧建占位 chat
 - `AgentSessionPrinter` 在根终答产生点直接推送 IM（成功带附件，失败推「任务失败：原因」，用户停止不推）；旧 `ChannelObserver*` 已删除
 - `TaskOutput` 工具已删除；`TaskToolNames.TASK_OUTPUT` 与 `ToolObservationFormatter.projectTaskOutput` 仅为旧历史回放保留

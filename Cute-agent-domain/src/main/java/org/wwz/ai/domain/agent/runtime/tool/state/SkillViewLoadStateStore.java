@@ -13,7 +13,7 @@ import org.wwz.ai.domain.agent.runtime.agent.AgentContext;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
-/** skill_view 跨轮已加载标记（阶段3）：session_state kind=skill_view，只记 hash。 */
+/** skill_view 跨轮已加载标记（阶段3）：agent_restart_checkpoints kind=skill_view，只记 hash。 */
 @Slf4j
 @Component
 public class SkillViewLoadStateStore {

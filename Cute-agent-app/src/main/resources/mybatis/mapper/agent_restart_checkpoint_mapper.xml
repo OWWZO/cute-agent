@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
-<!-- spec 034 第3批：session_state 拆分删除，承接 agent_restart_checkpoints（mode=kind）。 -->
+<!-- spec 034 第3批：agent_restart_checkpoints 拆分删除，承接 agent_restart_checkpoints（mode=kind）。 -->
 <mapper namespace="org.wwz.ai.infrastructure.dao.cute.ISessionStateDao">
     <resultMap id="SessionStateMap" type="org.wwz.ai.infrastructure.dao.cute.po.SessionStatePO">
         <id column="session_id" property="sessionId"/>

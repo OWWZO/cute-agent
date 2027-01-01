@@ -12,7 +12,7 @@ import java.nio.file.Path;
 import java.util.Optional;
 
 /**
- * 会话计划（阶段3，5.11）：以 session_state kind=plan 为准，不落磁盘
+ * 会话计划（阶段3，5.11）：以 agent_restart_checkpoints kind=plan 为准，不落磁盘
  * {@code .cute/plan.md}。RELATIVE_PLAN_PATH 只保留作模型可见的逻辑
  * 提示路径与 plan mode 唯一可写判定，不再对应真实文件。
  */
@@ -24,7 +24,7 @@ public class PlanArtifactStore {
 
     /**
      * 模型给的路径是否指向逻辑计划文件。计划正文唯一真相是 DB
-     * session_state(kind=plan)：workspace_write/read/edit 命中此路径
+     * agent_restart_checkpoints(kind=plan)：workspace_write/read/edit 命中此路径
      * 一律走本 store，不落 Home 文件（删双真相的另一真相）。
      */
     public static boolean isPlanPath(String rawPath) {

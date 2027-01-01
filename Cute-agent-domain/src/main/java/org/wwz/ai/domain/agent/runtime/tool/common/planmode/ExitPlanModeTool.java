@@ -56,7 +56,7 @@ public class ExitPlanModeTool implements BaseTool {
 
         Map<String, Object> properties = new LinkedHashMap<>();
         properties.put("plan", plan);
-        // 计划正文唯一真相是 DB session_state；.cute/plan.md 只是逻辑路径，不暴露 planFilePath 参数。
+        // 计划正文唯一真相是 DB agent_restart_checkpoints；.cute/plan.md 只是逻辑路径，不暴露 planFilePath 参数。
 
         Map<String, Object> parameters = new LinkedHashMap<>();
         parameters.put("type", "object");

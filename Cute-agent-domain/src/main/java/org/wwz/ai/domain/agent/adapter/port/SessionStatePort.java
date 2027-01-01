@@ -4,7 +4,7 @@ import java.util.Map;
 
 /**
  * 会话状态端口（阶段3，5.11）：已读/CuteUi 目录/技能视图/计划四类
- * 会话私有记性进 Java MySQL {@code session_state}，不走文件通道、
+ * 会话私有记性进 Java MySQL {@code agent_restart_checkpoints}，不走文件通道、
  * 不落磁盘 JSON。装配一条查询捞全部 kind，轮次结束 upsert 写回。
  */
 public interface SessionStatePort {

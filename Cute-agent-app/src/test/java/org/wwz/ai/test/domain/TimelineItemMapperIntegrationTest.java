@@ -66,10 +66,10 @@ public class TimelineItemMapperIntegrationTest {
         Configuration configuration = new Configuration(new Environment(
                 "test", new JdbcTransactionFactory(), dataSource));
         try (InputStream input = getClass().getClassLoader()
-                .getResourceAsStream("mybatis/mapper/timeline_item_mapper.xml")) {
-            assertNotNull("timeline_item_mapper.xml 应在 classpath", input);
+                .getResourceAsStream("mybatis/mapper/timeline_read_mapper.xml")) {
+            assertNotNull("timeline_read_mapper.xml 应在 classpath", input);
             new XMLMapperBuilder(input, configuration,
-                    "mybatis/mapper/timeline_item_mapper.xml",
+                    "mybatis/mapper/timeline_read_mapper.xml",
                     configuration.getSqlFragments()).parse();
         }
         SqlSessionFactory factory = new SqlSessionFactoryBuilder().build(configuration);
