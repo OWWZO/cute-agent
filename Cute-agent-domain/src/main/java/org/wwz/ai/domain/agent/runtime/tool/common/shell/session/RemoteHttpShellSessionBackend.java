@@ -93,14 +93,14 @@ public class RemoteHttpShellSessionBackend implements ShellSessionBackend {
         try {
             CuteConfig config = context.getRuntimeDependencies().requireCuteConfig();
             String endpoint = SandboxRemoteEndpoint.toolUrl(
-                    config.getCodeInterpreterUrl(), path);
+                    config.getCuteToolUrl(), path);
             RemoteHttpPort port = context.getRuntimeDependencies().requireRemoteHttpPort();
             if (abortTarget != null && StringUtils.isNotBlank(abortTarget.sessionId())) {
                 // 停止语义：cancel OkHttp（经 abortHookRegistrar）+ terminate
                 // Python 会话。hook 必须非阻塞，terminate 投到守护线程；
                 // start 还在途、会话未创建时 Python 侧记墓碑自清理。
                 String terminateUrl = SandboxRemoteEndpoint.toolUrl(
-                        config.getCodeInterpreterUrl(),
+                        config.getCuteToolUrl(),
                         "/v1/shell/sessions/"
                                 + ShellSessionIds.requireValid(abortTarget.sessionId())
                                 + "/terminate");

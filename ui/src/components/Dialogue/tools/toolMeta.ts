@@ -22,7 +22,6 @@ const NAME_ALIASES: Record<string, string> = {
   exec: "bash",
   execute: "bash",
   execute_command: "bash",
-  code_interpreter: "bash",
   ripgrep: "grep",
   rg: "grep",
   find: "glob",
@@ -104,7 +103,6 @@ const TOOL_LABELS: Record<string, string> = {
   list_mcp_resources: "MCP 资源",
   list_mcp_resource_templates: "MCP 资源模板",
   read_mcp_resource: "读取资源",
-  canvas_publish: "发布画布",
   html: "发布画布",
   list_data_sources: "数据目录",
   recall_schema: "召回数据",
@@ -286,7 +284,6 @@ export function toolSummary(
         const path = filePath(d);
         return path ? c(`${path}  created`) : fallback();
       }
-      case "canvas_publish":
       case "html": {
         const path = str(d.html_path);
         return path ? c(path) : fallback();

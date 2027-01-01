@@ -51,7 +51,7 @@ autobots:
   autoagent:
     # eval 专用 cute-tool 地址：默认指向本机评测服务，允许通过环境变量替换。
     # 不复用 dev/prod 的私有配置，避免评测误连开发环境。
-    code_interpreter_url: "${AUTOBOTS_AUTOAGENT_CODE_INTERPRETER_URL:http://127.0.0.1:1601}"
+    cute_tool_url: "${AUTOBOTS_AUTOAGENT_CODE_INTERPRETER_URL:http://127.0.0.1:1601}"
     # WorkBuddy Code 题目信息都在本地工作区；Web 工具只会制造 502/timeout/未配置噪音。
     tool_list: '{"default":"search,code_execution,image_ocr,image_generation,list_data_sources,recall_schema,get_model_schema,run_sql,openui"}'
     skill:

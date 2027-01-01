@@ -1,0 +1,255 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<!-- spec 034 第3批：runtime 侧表 / spawn / ancestors / progress / guidance / recovery / lease。
+     owner 条件写死在 SQL，跨 owner 查询返回空。 -->
+<mapper namespace="org.wwz.ai.infrastructure.dao.cute.IRuntimeLedgerDao">
+
+    <insert id="upsertToolOutput">
+        INSERT INTO runtime_tool_outputs
+            (tool_output_id, owner_user_id, tool_call_id, tool_call_legacy_id, status, status_code,
+             output_text, model_content_json, error_text)
+        VALUES (UUID(), #{ownerUserId}, #{toolCallId}, #{toolCallLegacyId},
+                CASE COALESCE(#{statusCode},0) WHEN 1 THEN 'success' WHEN 2 THEN 'failed' WHEN 3 THEN 'timeout' ELSE 'running' END,
+                COALESCE(#{statusCode},0), #{outputText}, #{modelContentJson}, #{errorText})
+        ON DUPLICATE KEY UPDATE
+            owner_user_id = COALESCE(VALUES(owner_user_id), owner_user_id),
+            status = VALUES(status), status_code = VALUES(status_code),
+            output_text = COALESCE(VALUES(output_text), output_text),
+            model_content_json = COALESCE(VALUES(model_content_json), model_content_json),
+            error_text = COALESCE(VALUES(error_text), error_text)
+    </insert>
+
+    <update id="backfillToolCallIdentity">
+        UPDATE runtime_tool_calls
+        SET owner_user_id = COALESCE(#{ownerUserId}, owner_user_id),
+            session_id = COALESCE(#{sessionId}, session_id),
+            agent_id = COALESCE(#{sessionId}, agent_id),
+            request_id = COALESCE(#{requestId}, request_id)
+        WHERE legacy_id = #{toolCallLegacyId}
+    </update>
+
+    <insert id="upsertTokenUsage">
+        INSERT INTO agent_token_usage
+            (usage_id, run_id, llm_call_id, prompt_tokens, completion_tokens, total_tokens,
+             cache_read_tokens, cache_write_tokens, reasoning_tokens,
+             prompt_text_tokens, prompt_audio_tokens, prompt_image_tokens,
+             completion_text_tokens, completion_audio_tokens,
+             est_total_tokens, est_system_tokens, est_message_tokens, est_tool_tokens,
+             context_breakdown_json)
+        VALUES (UUID(), #{runId}, #{id},
+                COALESCE(#{promptTokens},0), COALESCE(#{completionTokens},0), COALESCE(#{totalTokens},0),
+                COALESCE(#{cachedPromptTokens},0), #{cacheWritePromptTokens}, #{reasoningTokens},
+                #{promptTextTokens}, #{promptAudioTokens}, #{promptImageTokens},
+                #{completionTextTokens}, #{completionAudioTokens},
+                #{estTotalTokens}, #{estSystemTokens}, #{estMessageTokens}, #{estToolTokens},
+                #{contextBreakdownJson})
+        ON DUPLICATE KEY UPDATE
+            run_id = VALUES(run_id),
+            prompt_tokens = VALUES(prompt_tokens), completion_tokens = VALUES(completion_tokens),
+            total_tokens = VALUES(total_tokens), cache_read_tokens = VALUES(cache_read_tokens),
+            cache_write_tokens = VALUES(cache_write_tokens), reasoning_tokens = VALUES(reasoning_tokens),
+            prompt_text_tokens = VALUES(prompt_text_tokens), prompt_audio_tokens = VALUES(prompt_audio_tokens),
+            prompt_image_tokens = VALUES(prompt_image_tokens),
+            completion_text_tokens = VALUES(completion_text_tokens),
+            completion_audio_tokens = VALUES(completion_audio_tokens),
+            est_total_tokens = VALUES(est_total_tokens), est_system_tokens = VALUES(est_system_tokens),
+            est_message_tokens = VALUES(est_message_tokens), est_tool_tokens = VALUES(est_tool_tokens),
+            context_breakdown_json = VALUES(context_breakdown_json)
+    </insert>
+
+    <insert id="upsertProviderState">
+        INSERT INTO runtime_llm_provider_state
+            (llm_call_id, provider_request_id, system_fingerprint, provider_state_json)
+        VALUES (#{id}, #{providerRequestId}, #{systemFingerprint}, #{providerStateJson})
+        ON DUPLICATE KEY UPDATE
+            provider_request_id = COALESCE(VALUES(provider_request_id), provider_request_id),
+            system_fingerprint = COALESCE(VALUES(system_fingerprint), system_fingerprint),
+            provider_state_json = COALESCE(VALUES(provider_state_json), provider_state_json)
+    </insert>
+
+    <insert id="upsertReasoning">
+        INSERT INTO runtime_llm_reasoning (llm_call_id, reasoning_text)
+        VALUES (#{id}, #{reasoningContent})
+        ON DUPLICATE KEY UPDATE reasoning_text = VALUES(reasoning_text)
+    </insert>
+
+    <update id="backfillLlmCallIdentity">
+        UPDATE runtime_llm_calls
+        SET owner_user_id = COALESCE(#{ownerUserId}, owner_user_id),
+            session_id = COALESCE(#{sessionId}, session_id),
+            agent_id = COALESCE(#{sessionId}, agent_id),
+            request_id = COALESCE(#{requestId}, request_id)
+        WHERE legacy_id = #{llmCallLegacyId}
+    </update>
+
+    <select id="queryMaxSpawnRunNo" resultType="java.lang.Integer">
+        SELECT MAX(run_no) FROM agent_subagent_spawns WHERE child_agent_id = #{childAgentId}
+    </select>
+
+    <!-- 同 child+run_no 重复记录只更新状态/终态报告，不覆盖已有报告行身份。 -->
+    <insert id="insertSpawn">
+        INSERT INTO agent_subagent_spawns
+            (spawn_id, owner_user_id, parent_agent_id, child_agent_id, parent_session_id,
+             child_session_id, parent_request_id, child_request_id, spawn_tool_call_id,
+             agent_type, prompt_text, status, run_no, approval_reuse_from_run_no)
+        VALUES (#{spawnId}, #{ownerUserId}, #{parentAgentId}, #{childAgentId}, #{parentSessionId},
+                #{childSessionId}, #{parentRequestId}, #{childRequestId}, #{spawnToolCallId},
+                #{agentType}, #{promptText}, #{status}, #{runNo}, #{approvalReuseFromRunNo})
+        ON DUPLICATE KEY UPDATE
+            status = VALUES(status),
+            child_request_id = COALESCE(VALUES(child_request_id), child_request_id),
+            prompt_text = COALESCE(prompt_text, VALUES(prompt_text))
+    </insert>
+
+    <update id="completeSpawn">
+        UPDATE agent_subagent_spawns
+        SET status = #{status}, final_response_text = #{finalResponseText}, completed_at = NOW(3)
+        WHERE child_agent_id = #{childAgentId} AND run_no = #{runNo}
+    </update>
+
+    <select id="querySpawnsByParentSession" resultType="java.util.Map">
+        SELECT spawn_id, owner_user_id, parent_agent_id, child_agent_id, parent_session_id,
+               child_session_id, parent_request_id, child_request_id, spawn_tool_call_id,
+               agent_type, prompt_text, status, run_no, approval_reuse_from_run_no,
+               final_response_text, completed_at, created_at, updated_at
+        FROM agent_subagent_spawns
+        WHERE owner_user_id = #{ownerUserId} AND parent_session_id = #{parentSessionId}
+        ORDER BY created_at DESC, run_no DESC
+        LIMIT #{limit}
+    </select>
+
+    <select id="querySpawnReports" resultType="java.util.Map">
+        SELECT spawn_id, child_agent_id, status, run_no, approval_reuse_from_run_no,
+               final_response_text, completed_at, created_at
+        FROM agent_subagent_spawns
+        WHERE owner_user_id = #{ownerUserId} AND child_agent_id = #{childAgentId}
+        ORDER BY run_no ASC
+    </select>
+
+    <insert id="insertAncestor">
+        INSERT INTO agent_ancestors (agent_id, ancestor_agent_id, owner_user_id, distance)
+        VALUES (#{agentId}, #{ancestorAgentId}, #{ownerUserId}, #{distance})
+        ON DUPLICATE KEY UPDATE distance = LEAST(distance, VALUES(distance)),
+                                owner_user_id = COALESCE(owner_user_id, VALUES(owner_user_id))
+    </insert>
+
+    <select id="queryAncestors" resultType="java.util.Map">
+        SELECT agent_id, ancestor_agent_id, owner_user_id, distance
+        FROM agent_ancestors WHERE agent_id = #{agentId} ORDER BY distance ASC
+    </select>
+
+    <select id="queryDescendantAgentIds" resultType="java.lang.String">
+        SELECT agent_id FROM agent_ancestors
+        WHERE ancestor_agent_id = #{ancestorAgentId} ORDER BY distance ASC, agent_id ASC
+    </select>
+
+    <insert id="upsertProgress">
+        INSERT INTO agent_subagent_progress
+            (child_agent_id, owner_user_id, parent_agent_id, parent_session_id, child_session_id,
+             status, current_step, last_tool_name, run_no, started_at)
+        VALUES (#{childAgentId}, #{ownerUserId}, #{parentAgentId}, #{parentSessionId}, #{childSessionId},
+                #{status}, LEFT(#{currentStep},255), #{lastToolName}, #{runNo}, NOW(3))
+        ON DUPLICATE KEY UPDATE
+            owner_user_id = COALESCE(VALUES(owner_user_id), owner_user_id),
+            parent_agent_id = COALESCE(VALUES(parent_agent_id), parent_agent_id),
+            parent_session_id = COALESCE(VALUES(parent_session_id), parent_session_id),
+            child_session_id = COALESCE(VALUES(child_session_id), child_session_id),
+            status = VALUES(status),
+            current_step = COALESCE(LEFT(VALUES(current_step),255), current_step),
+            last_tool_name = COALESCE(VALUES(last_tool_name), last_tool_name),
+            run_no = GREATEST(run_no, VALUES(run_no))
+    </insert>
+
+    <insert id="insertProgressToolEvent">
+        INSERT INTO agent_subagent_progress_tool_events
+            (progress_event_id, child_agent_id, owner_user_id, tool_call_id, tool_name, status, duration_ms)
+        VALUES (#{progressEventId}, #{childAgentId}, #{ownerUserId}, #{toolCallId}, #{toolName}, #{status}, #{durationMs})
+    </insert>
+
+    <insert id="insertProgressMessageEvent">
+        INSERT INTO agent_subagent_progress_message_events
+            (progress_event_id, child_agent_id, owner_user_id, message_id, summary_text)
+        VALUES (#{progressEventId}, #{childAgentId}, #{ownerUserId}, #{messageId}, LEFT(#{summaryText},512))
+    </insert>
+
+    <select id="queryProgressByParentSession" resultType="java.util.Map">
+        SELECT child_agent_id, owner_user_id, parent_agent_id, parent_session_id, child_session_id,
+               status, current_step, last_tool_name, last_event_seq, run_no, started_at, updated_at
+        FROM agent_subagent_progress
+        WHERE owner_user_id = #{ownerUserId} AND parent_session_id = #{parentSessionId}
+        ORDER BY updated_at DESC
+    </select>
+
+    <insert id="insertGuidance">
+        INSERT INTO agent_message_mailbox
+            (submission_id, owner_user_id, session_id, agent_id, accepted_ordinal,
+             submission_kind, routing_scope, state, idempotency_key, payload_json, accepted_at)
+        VALUES (#{submissionId}, #{ownerUserId}, #{sessionId}, #{agentId}, #{acceptedOrdinal},
+                'guidance', 'session', 'queued', #{idempotencyKey}, #{payloadJson}, NOW(3))
+    </insert>
+
+    <select id="queryQueuedGuidance" resultType="java.util.Map">
+        SELECT legacy_id, submission_id, session_id, agent_id, payload_json, accepted_ordinal
+        FROM agent_message_mailbox
+        WHERE session_id = #{sessionId} AND submission_kind = 'guidance'
+          AND state = 'queued' AND deleted = 0
+        ORDER BY accepted_ordinal ASC, legacy_id ASC
+    </select>
+
+    <select id="countQueuedGuidance" resultType="java.lang.Integer">
+        SELECT COUNT(*) FROM agent_message_mailbox
+        WHERE session_id = #{sessionId} AND submission_kind = 'guidance'
+          AND state = 'queued' AND deleted = 0
+    </select>
+
+    <update id="markGuidanceMerged">
+        UPDATE agent_message_mailbox
+        SET state = 'terminal', terminalized_at = NOW(3)
+        WHERE legacy_id IN
+        <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
+          AND submission_kind = 'guidance' AND state = 'queued'
+    </update>
+
+    <select id="queryMaxRecoveryGeneration" resultType="java.lang.Integer">
+        SELECT MAX(generation) FROM agent_recovery_owners WHERE agent_id = #{agentId}
+    </select>
+
+    <insert id="insertRecoveryOwner">
+        INSERT INTO agent_recovery_owners
+            (recovery_owner_id, owner_user_id, recovery_class, agent_id, session_id, generation, boot_id)
+        VALUES (#{recoveryOwnerId}, #{ownerUserId}, #{recoveryClass}, #{agentId}, #{sessionId}, #{generation}, #{bootId})
+    </insert>
+
+    <update id="terminalizeRecoveryOwner">
+        UPDATE agent_recovery_owners
+        SET terminal_at = NOW(3), terminal_status = #{terminalStatus}
+        WHERE agent_id = #{agentId} AND generation = #{generation} AND terminal_at IS NULL
+    </update>
+
+    <select id="queryExpiredRunningWorkItems" resultType="java.util.Map">
+        SELECT work_id, legacy_id, owner_user_id, session_id, agent_id, request_id,
+               work_class, state, heartbeat_at, lease_owner, lease_until, boot_id
+        FROM runtime_work_items
+        WHERE state = 'running' AND deleted = 0
+          AND (lease_until IS NULL OR lease_until &lt; NOW(3))
+        ORDER BY heartbeat_at ASC
+        LIMIT #{limit}
+    </select>
+
+    <!-- lease claim：无租约、租约过期或同持有者才可认领，接管不重跑。 -->
+    <update id="claimWorkLease">
+        UPDATE runtime_work_items
+        SET lease_owner = #{leaseOwner},
+            lease_until = DATE_ADD(NOW(3), INTERVAL #{leaseSeconds} SECOND),
+            heartbeat_at = NOW(3)
+        WHERE work_id = #{workId}
+          AND (lease_until IS NULL OR lease_until &lt; NOW(3) OR lease_owner = #{leaseOwner})
+    </update>
+
+    <update id="touchWorkHeartbeat">
+        UPDATE runtime_work_items
+        SET heartbeat_at = NOW(3),
+            lease_until = DATE_ADD(NOW(3), INTERVAL #{leaseSeconds} SECOND)
+        WHERE work_id = #{workId} AND lease_owner = #{leaseOwner}
+    </update>
+</mapper>

@@ -567,7 +567,7 @@ public class ImageGenerationToolTest {
         return new CuteConfig();
     }
 
-    /** image_* 已从 CuteConfig 拆到 ImageGenerationProperties；codeInterpreterUrl 仍在 CuteConfig。 */
+    /** image_* 已从 CuteConfig 拆到 ImageGenerationProperties；cuteToolUrl 仍在 CuteConfig。 */
     private static ImageGenerationProperties buildImageGenerationProperties() {
         return ImageGenerationProperties.builder()
                 .baseUrl("https://image-provider.example")

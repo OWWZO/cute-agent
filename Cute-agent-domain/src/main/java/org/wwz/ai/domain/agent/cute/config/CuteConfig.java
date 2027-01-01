@@ -184,8 +184,9 @@ public class CuteConfig {
     @Value("${autobots.autoagent.llm-timeout-seconds:1200}")
     private Integer llmTimeoutSeconds;
 
-    @Value("${autobots.autoagent.code_interpreter_url:}")
-    private String codeInterpreterUrl;
+    /** cute-tool 边车基址（spec 034 第3批由 code_interpreter_url 更名，旧键作回退）。 */
+    @Value("${autobots.autoagent.cute_tool_url:${autobots.autoagent.code_interpreter_url:}}")
+    private String cuteToolUrl;
 
     @Value("${autobots.autoagent.deep_search_url:}")
     private String deepSearchUrl;

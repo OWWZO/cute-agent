@@ -13,12 +13,10 @@ import org.wwz.ai.domain.agent.ledger.timeline.ITimelineItemRepository;
 import org.wwz.ai.domain.agent.runtime.askuser.IUserQuestionRepository;
 import org.wwz.ai.domain.agent.runtime.desktopcontrol.IDesktopControlRepository;
 import org.wwz.ai.domain.agent.runtime.planmode.IPlanApprovalRepository;
-import org.wwz.ai.domain.agent.ledger.replay.projector.impl.CanvasPublishToolInvocationProjector;
 import org.wwz.ai.domain.agent.ledger.replay.projector.impl.BrowserToolInvocationProjector;
 import org.wwz.ai.domain.agent.ledger.replay.projector.impl.AskUserQuestionToolInvocationProjector;
 import org.wwz.ai.domain.agent.ledger.replay.projector.impl.PlanApprovalToolInvocationProjector;
 import org.wwz.ai.domain.agent.ledger.replay.projector.impl.RequestDesktopControlToolInvocationProjector;
-import org.wwz.ai.domain.agent.ledger.replay.projector.impl.CodeInterpreterToolInvocationProjector;
 import org.wwz.ai.domain.agent.ledger.replay.projector.impl.DataAnalysisToolInvocationProjector;
 import org.wwz.ai.domain.agent.ledger.replay.projector.impl.DefaultToolInvocationProjector;
 import org.wwz.ai.domain.agent.ledger.replay.projector.impl.DeepSearchToolInvocationProjector;
@@ -58,31 +56,6 @@ public class ReplayProjectorAutoConfiguration {
         return new DeepSearchToolInvocationProjector();
     }
 
-    /**
-     * 旧账本 file_tool 行的回放投影器（实时链路已改用 workspace_* 工具）。
-     */
-    @Bean
-    public FileToolInvocationProjector fileToolInvocationProjector() {
-        return new FileToolInvocationProjector();
-    }
-
-    /**
-     * 旧账本 planning 行的回放投影器（实时链路已改用 tasklist 任务模型）。
-     */
-    @Bean
-    public PlanningToolInvocationProjector planningToolInvocationProjector() {
-        return new PlanningToolInvocationProjector();
-    }
-
-    @Bean
-    public CodeInterpreterToolInvocationProjector codeInterpreterToolInvocationProjector() {
-        return new CodeInterpreterToolInvocationProjector();
-    }
-
-    @Bean
-    public CanvasPublishToolInvocationProjector canvasPublishToolInvocationProjector() {
-        return new CanvasPublishToolInvocationProjector();
-    }
 
     @Bean
     public DataAnalysisToolInvocationProjector dataAnalysisToolInvocationProjector() {

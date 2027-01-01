@@ -9,8 +9,6 @@ import org.wwz.ai.domain.agent.ledger.entity.ArtifactRecord;
 import org.wwz.ai.domain.agent.ledger.model.ArtifactView;
 import org.wwz.ai.domain.agent.ledger.model.ExecutionLedgerConstants;
 import org.wwz.ai.domain.agent.ledger.model.ToolInvocationView;
-import org.wwz.ai.domain.agent.ledger.model.tooloutput.CanvasPublishToolOutput;
-import org.wwz.ai.domain.agent.ledger.model.tooloutput.CodeInterpreterToolOutput;
 import org.wwz.ai.domain.agent.ledger.model.tooloutput.DataAnalysisToolOutput;
 import org.wwz.ai.domain.agent.ledger.model.tooloutput.DeepSearchChapter;
 import org.wwz.ai.domain.agent.ledger.model.tooloutput.DeepSearchDoc;
@@ -27,8 +25,6 @@ import org.wwz.ai.domain.agent.runtime.tool.contract.ToolNameAliases;
 import org.wwz.ai.domain.agent.ledger.replay.ArtifactRelativePath;
 import org.wwz.ai.domain.agent.ledger.tooloutput.ToolOutputReader;
 import org.wwz.ai.infrastructure.dao.cute.IArtifactLedgerDao;
-import org.wwz.ai.infrastructure.dao.cute.IToolOutputCanvasPublishDao;
-import org.wwz.ai.infrastructure.dao.cute.IToolOutputCodeInterpreterDao;
 import org.wwz.ai.infrastructure.dao.cute.IToolOutputDataAnalysisDao;
 import org.wwz.ai.infrastructure.dao.cute.IToolOutputDeepSearchDao;
 import org.wwz.ai.infrastructure.dao.cute.IToolOutputImageGenerationDao;
@@ -62,11 +58,9 @@ import java.util.Set;
 public class ToolOutputReaderImpl implements ToolOutputReader {
 
     private final IToolOutputDeepSearchDao deepSearchDao;
-    private final IToolOutputCodeInterpreterDao codeInterpreterDao;
     private final IToolOutputDataAnalysisDao dataAnalysisDao;
     private final IToolOutputMultimodalAgentDao multimodalAgentDao;
     private final IToolOutputImageGenerationDao imageGenerationDao;
-    private final IToolOutputCanvasPublishDao canvasPublishDao;
     private final IArtifactLedgerDao artifactLedgerDao;
 
     @Override
@@ -79,11 +73,9 @@ public class ToolOutputReaderImpl implements ToolOutputReader {
         // 已有 invocation 主键时直接命中对应输出表，避免跨表扫描；未知工具按“没有结构化输出”处理。
         return switch (toolName) {
             case ToolOutputNames.DEEP_SEARCH -> Optional.ofNullable(toDeepSearchOutput(deepSearchDao.queryByToolInvocationId(toolInvocationId)));
-            case ToolOutputNames.CODE_INTERPRETER -> Optional.ofNullable(toCodeInterpreterOutput(codeInterpreterDao.queryByToolInvocationId(toolInvocationId)));
             case ToolOutputNames.DATA_ANALYSIS -> Optional.ofNullable(toDataAnalysisOutput(dataAnalysisDao.queryByToolInvocationId(toolInvocationId)));
             case ToolOutputNames.MULTIMODAL_AGENT -> Optional.ofNullable(toMultimodalOutput(multimodalAgentDao.queryByToolInvocationId(toolInvocationId)));
             case ToolOutputNames.IMAGE_GENERATION -> Optional.ofNullable(toImageGenerationOutput(imageGenerationDao.queryByToolInvocationId(toolInvocationId)));
-            case ToolOutputNames.CANVAS_PUBLISH -> Optional.ofNullable(toCanvasPublishOutput(canvasPublishDao.queryByToolInvocationId(toolInvocationId)));
             default -> Optional.empty();
         };
     }
@@ -157,11 +149,9 @@ public class ToolOutputReaderImpl implements ToolOutputReader {
         // 旧回放或缺少 invocationId 时只能跨保留的 rich-tool 表查找；多表命中说明关联字段不唯一，不能猜测正确结果。
         List<ToolOutputView> matches = new ArrayList<>();
         addIfPresent(matches, ToolOutputNames.DEEP_SEARCH, deepSearchDao.queryByRequestToolCall(requestId, toolCallId));
-        addIfPresent(matches, ToolOutputNames.CODE_INTERPRETER, codeInterpreterDao.queryByRequestToolCall(requestId, toolCallId));
         addIfPresent(matches, ToolOutputNames.DATA_ANALYSIS, dataAnalysisDao.queryByRequestToolCall(requestId, toolCallId));
         addIfPresent(matches, ToolOutputNames.MULTIMODAL_AGENT, multimodalAgentDao.queryByRequestToolCall(requestId, toolCallId));
         addIfPresent(matches, ToolOutputNames.IMAGE_GENERATION, imageGenerationDao.queryByRequestToolCall(requestId, toolCallId));
-        addIfPresent(matches, ToolOutputNames.CANVAS_PUBLISH, canvasPublishDao.queryByRequestToolCall(requestId, toolCallId));
         if (matches.size() > 1) {
             log.warn("tool output direct lookup conflict, requestId={}, toolCallId={}, matchedTools={}",
                     requestId, toolCallId, matches.stream().map(ToolOutputView::getToolName).toList());
@@ -174,11 +164,9 @@ public class ToolOutputReaderImpl implements ToolOutputReader {
         // DAO 行先恢复为领域结构化输出，再包装为带账本元数据的视图，保持回放层不依赖数据库列名。
         ToolStructuredOutput output = switch (toolName) {
             case ToolOutputNames.DEEP_SEARCH -> toDeepSearchOutput(row);
-            case ToolOutputNames.CODE_INTERPRETER -> toCodeInterpreterOutput(row);
             case ToolOutputNames.DATA_ANALYSIS -> toDataAnalysisOutput(row);
             case ToolOutputNames.MULTIMODAL_AGENT -> toMultimodalOutput(row);
             case ToolOutputNames.IMAGE_GENERATION -> toImageGenerationOutput(row);
-            case ToolOutputNames.CANVAS_PUBLISH -> toCanvasPublishOutput(row);
             default -> null;
         };
         ToolOutputView view = toView(toolName, row, output);
@@ -190,11 +178,9 @@ public class ToolOutputReaderImpl implements ToolOutputReader {
     private List<Map<String, Object>> queryByToolInvocationIds(String toolName, List<Long> invocationIds) {
         return switch (toolName) {
             case ToolOutputNames.DEEP_SEARCH -> deepSearchDao.queryByToolInvocationIds(invocationIds);
-            case ToolOutputNames.CODE_INTERPRETER -> codeInterpreterDao.queryByToolInvocationIds(invocationIds);
             case ToolOutputNames.DATA_ANALYSIS -> dataAnalysisDao.queryByToolInvocationIds(invocationIds);
             case ToolOutputNames.MULTIMODAL_AGENT -> multimodalAgentDao.queryByToolInvocationIds(invocationIds);
             case ToolOutputNames.IMAGE_GENERATION -> imageGenerationDao.queryByToolInvocationIds(invocationIds);
-            case ToolOutputNames.CANVAS_PUBLISH -> canvasPublishDao.queryByToolInvocationIds(invocationIds);
             default -> List.of();
         };
     }
@@ -204,11 +190,9 @@ public class ToolOutputReaderImpl implements ToolOutputReader {
                                                      Map<Long, List<ArtifactView>> artifactsByInvocationId) {
         return switch (toolName) {
             case ToolOutputNames.DEEP_SEARCH -> toDeepSearchOutput(row);
-            case ToolOutputNames.CODE_INTERPRETER -> toCodeInterpreterOutput(row, artifactsByInvocationId);
             case ToolOutputNames.DATA_ANALYSIS -> toDataAnalysisOutput(row, artifactsByInvocationId);
             case ToolOutputNames.MULTIMODAL_AGENT -> toMultimodalOutput(row, artifactsByInvocationId);
             case ToolOutputNames.IMAGE_GENERATION -> toImageGenerationOutput(row, artifactsByInvocationId);
-            case ToolOutputNames.CANVAS_PUBLISH -> toCanvasPublishOutput(row, artifactsByInvocationId);
             default -> null;
         };
     }
@@ -255,46 +239,6 @@ public class ToolOutputReaderImpl implements ToolOutputReader {
             ));
         }
         return chapters;
-    }
-
-    private ToolStructuredOutput toCodeInterpreterOutput(Map<String, Object> row) {
-        return toCodeInterpreterOutput(row, null);
-    }
-
-    private ToolStructuredOutput toCodeInterpreterOutput(Map<String, Object> row,
-                                                         Map<Long, List<ArtifactView>> artifactsByInvocationId) {
-        if (row == null) {
-            return null;
-        }
-        return CodeInterpreterToolOutput.builder()
-                .codeOutput(stringValue(row, "code_output", "codeOutput"))
-                .content(stringValue(row, "content"))
-                .code(stringValue(row, "code"))
-                .explain(stringValue(row, "explain"))
-                .fileRefs(resolveFileRefs(row, artifactsByInvocationId))
-                .build();
-    }
-
-
-    private ToolStructuredOutput toCanvasPublishOutput(Map<String, Object> row) {
-        return toCanvasPublishOutput(row, null);
-    }
-
-    private ToolStructuredOutput toCanvasPublishOutput(Map<String, Object> row,
-                                                       Map<Long, List<ArtifactView>> artifactsByInvocationId) {
-        if (row == null) {
-            return null;
-        }
-        return CanvasPublishToolOutput.builder()
-                .title(stringValue(row, "title"))
-                .mode(stringValue(row, "mode"))
-                .primaryFileName(stringValue(row, "primary_file_name", "primaryFileName"))
-                .previewUrl(stringValue(row, "preview_url", "previewUrl"))
-                .downloadUrl(stringValue(row, "download_url", "downloadUrl"))
-                .openInPanel(booleanValue(row, "open_in_panel", "openInPanel"))
-                .salvaged(booleanValue(row, "salvaged"))
-                .fileRefs(resolveFileRefs(row, artifactsByInvocationId))
-                .build();
     }
 
     private ToolStructuredOutput toDataAnalysisOutput(Map<String, Object> row) {

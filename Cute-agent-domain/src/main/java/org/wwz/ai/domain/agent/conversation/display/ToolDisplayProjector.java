@@ -79,8 +79,8 @@ public final class ToolDisplayProjector {
     private static final Set<String> ASK_USER_TOOLS = Set.of("ask_user_question");
     private static final Set<String> SKILL_TOOLS = Set.of("skill_view", "skillview", "skill");
     private static final Set<String> ARTIFACT_TOOLS = Set.of(
-            "image_generation", "image_ocr", "canvas_publish",
-            "code_interpreter", "data_analysis", "document_generate"
+            "image_generation", "image_ocr",
+            "data_analysis", "document_generate"
     );
     private static final Set<String> AGENT_DISPATCH_TOOLS = Set.of("agent", "task");
     private static final Set<String> BROWSER_TOOLS = Set.of(

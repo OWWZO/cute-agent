@@ -27,7 +27,7 @@ public class CodeExecutionToolRelativePathTest {
                  "deletedFiles":[{"relativePath":"tmp/old.txt","status":"synced"}]}
                 """;
         CuteConfig config = new CuteConfig();
-        ReflectionTestUtils.setField(config, "codeInterpreterUrl", "http://cute-tool");
+        ReflectionTestUtils.setField(config, "cuteToolUrl", "http://cute-tool");
         AgentContext context = AgentContext.builder()
                 .requestId("req-code-relative")
                 .sessionId("session-code-relative")
@@ -72,7 +72,7 @@ public class CodeExecutionToolRelativePathTest {
                  "fileSize":497}]}
                 """;
         CuteConfig config = new CuteConfig();
-        ReflectionTestUtils.setField(config, "codeInterpreterUrl", "http://cute-tool");
+        ReflectionTestUtils.setField(config, "cuteToolUrl", "http://cute-tool");
         AgentContext context = AgentContext.builder()
                 .requestId("req-code-home")
                 .sessionId("session-code-home")

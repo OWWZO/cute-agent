@@ -49,7 +49,6 @@ public final class ConversationRowMapper {
             "run_sql",
             "workspace_write",
             "workspace_edit",
-            "code_interpreter",
             "code_execution",
             "data_analysis",
             "browser",

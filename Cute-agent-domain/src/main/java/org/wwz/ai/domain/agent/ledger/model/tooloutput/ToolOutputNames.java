@@ -1,6 +1,5 @@
 package org.wwz.ai.domain.agent.ledger.model.tooloutput;
 
-import org.wwz.ai.domain.agent.runtime.tool.common.canvas.CanvasToolNames;
 import org.wwz.ai.domain.agent.runtime.tool.contract.ToolNameAliases;
 
 import java.util.Set;
@@ -14,11 +13,8 @@ public final class ToolOutputNames {
     public static final String DEEP_SEARCH = "deep_search";
     /** Legacy output names kept only so old ledger rows remain readable. */
     public static final String FILE_TOOL = "file_tool";
-    public static final String CODE_INTERPRETER = "code_interpreter";
     /** Legacy output name kept only so old ledger rows remain readable. */
     public static final String REPORT_TOOL = "report_tool";
-    /** Structured tool name; not yet a dedicated output table (artifact + projector). */
-    public static final String CANVAS_PUBLISH = CanvasToolNames.CANVAS_PUBLISH;
     public static final String DATA_ANALYSIS = "data_analysis";
     public static final String MULTIMODAL_AGENT = "multimodal_agent";
     public static final String IMAGE_GENERATION = "image_generation";
@@ -26,14 +22,12 @@ public final class ToolOutputNames {
     /** Legacy output name kept only so old ledger rows remain readable. */
     public static final String PLANNING = "planning";
 
-    /** 当前仍落到专用数据库输出表的 rich tool。 */
+    /** spec 034 第3批：四类结构化输出落 runtime_tool_output_payloads typed payload。 */
     public static final Set<String> PERSISTED_TOOL_NAMES = Set.of(
             DEEP_SEARCH,
-            CODE_INTERPRETER,
             DATA_ANALYSIS,
             MULTIMODAL_AGENT,
-            IMAGE_GENERATION,
-            CANVAS_PUBLISH
+            IMAGE_GENERATION
     );
 
     private ToolOutputNames() {

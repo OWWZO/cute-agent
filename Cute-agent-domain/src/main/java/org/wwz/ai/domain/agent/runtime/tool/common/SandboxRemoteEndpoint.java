@@ -13,18 +13,18 @@ public final class SandboxRemoteEndpoint {
     public static String requireHttpBaseUrl(String rawUrl) {
         String value = StringUtils.trimToEmpty(rawUrl);
         if (value.isEmpty()) {
-            throw new IllegalStateException("codeInterpreterUrl 未配置，无法调用沙箱");
+            throw new IllegalStateException("cuteToolUrl 未配置，无法调用沙箱");
         }
         final URI uri;
         try {
             uri = URI.create(value);
         } catch (IllegalArgumentException e) {
-            throw new IllegalStateException("codeInterpreterUrl 格式无效，必须是 http/https 地址", e);
+            throw new IllegalStateException("cuteToolUrl 格式无效，必须是 http/https 地址", e);
         }
         String scheme = StringUtils.lowerCase(uri.getScheme());
         if (!"http".equals(scheme) && !"https".equals(scheme)
                 || StringUtils.isBlank(uri.getHost())) {
-            throw new IllegalStateException("codeInterpreterUrl 格式无效，必须是 http/https 地址");
+            throw new IllegalStateException("cuteToolUrl 格式无效，必须是 http/https 地址");
         }
         return StringUtils.removeEnd(value, "/");
     }

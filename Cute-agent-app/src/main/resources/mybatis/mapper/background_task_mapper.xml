@@ -50,17 +50,17 @@
     </sql>
 
     <select id="selectBySessionId" resultMap="BackgroundTaskMap">
-        SELECT *
-        FROM ai_agent_background_task
-        WHERE session_id = #{sessionId}
+        SELECT legacy_id AS id, session_id, task_id, task_type AS type, state AS status, description, command, agent_id, agent_type, child_session_id, child_request_id, parent_session_id, parent_request_id, parent_tool_use_id, parent_agent_id, owner_agent_id, root_session_id, delegation_depth, phase, execution_mode, closing_turn_count, prompt_text AS prompt, output_text AS output, error_msg, total_tool_use_count, total_duration_ms, total_tokens, started_at_ms, ended_at_ms, notified, created_at AS create_time, updated_at AS update_time, deleted
+        FROM runtime_work_items
+        WHERE work_class = 'background' AND session_id = #{sessionId}
           AND deleted = 0
-        ORDER BY id ASC
+        ORDER BY legacy_id ASC
     </select>
 
     <select id="selectByParentSessionId" resultMap="BackgroundTaskMap">
-        SELECT *
-        FROM ai_agent_background_task
-        WHERE deleted = 0
+        SELECT legacy_id AS id, session_id, task_id, task_type AS type, state AS status, description, command, agent_id, agent_type, child_session_id, child_request_id, parent_session_id, parent_request_id, parent_tool_use_id, parent_agent_id, owner_agent_id, root_session_id, delegation_depth, phase, execution_mode, closing_turn_count, prompt_text AS prompt, output_text AS output, error_msg, total_tool_use_count, total_duration_ms, total_tokens, started_at_ms, ended_at_ms, notified, created_at AS create_time, updated_at AS update_time, deleted
+        FROM runtime_work_items
+        WHERE work_class = 'background' AND deleted = 0
           AND (
               parent_session_id = #{parentSessionId}
               OR (
@@ -68,108 +68,108 @@
                   AND session_id = #{parentSessionId}
               )
           )
-        ORDER BY COALESCE(ended_at_ms, started_at_ms) DESC, id DESC
+        ORDER BY COALESCE(ended_at_ms, started_at_ms) DESC, legacy_id DESC
         LIMIT #{limit}
     </select>
 
     <select id="selectActiveByParentSessionId" resultMap="BackgroundTaskMap">
-        SELECT *
-        FROM ai_agent_background_task
-        WHERE <include refid="parentTaskPredicate"/>
-          AND status = 'running'
-        ORDER BY started_at_ms DESC, id DESC
+        SELECT legacy_id AS id, session_id, task_id, task_type AS type, state AS status, description, command, agent_id, agent_type, child_session_id, child_request_id, parent_session_id, parent_request_id, parent_tool_use_id, parent_agent_id, owner_agent_id, root_session_id, delegation_depth, phase, execution_mode, closing_turn_count, prompt_text AS prompt, output_text AS output, error_msg, total_tool_use_count, total_duration_ms, total_tokens, started_at_ms, ended_at_ms, notified, created_at AS create_time, updated_at AS update_time, deleted
+        FROM runtime_work_items
+        WHERE work_class = 'background' AND <include refid="parentTaskPredicate"/>
+          AND state = 'running'
+        ORDER BY started_at_ms DESC, legacy_id DESC
         LIMIT #{limit}
     </select>
 
     <select id="selectByParentSessionIdAndChildSessionIds" resultMap="BackgroundTaskMap">
-        SELECT *
-        FROM ai_agent_background_task
-        WHERE <include refid="parentTaskPredicate"/>
+        SELECT legacy_id AS id, session_id, task_id, task_type AS type, state AS status, description, command, agent_id, agent_type, child_session_id, child_request_id, parent_session_id, parent_request_id, parent_tool_use_id, parent_agent_id, owner_agent_id, root_session_id, delegation_depth, phase, execution_mode, closing_turn_count, prompt_text AS prompt, output_text AS output, error_msg, total_tool_use_count, total_duration_ms, total_tokens, started_at_ms, ended_at_ms, notified, created_at AS create_time, updated_at AS update_time, deleted
+        FROM runtime_work_items
+        WHERE work_class = 'background' AND <include refid="parentTaskPredicate"/>
           AND child_session_id IN
         <foreach collection="childSessionIds" item="childSessionId" open="(" separator="," close=")">
             #{childSessionId}
         </foreach>
-        ORDER BY COALESCE(ended_at_ms, started_at_ms) DESC, id DESC
+        ORDER BY COALESCE(ended_at_ms, started_at_ms) DESC, legacy_id DESC
         LIMIT #{limit}
     </select>
 
     <select id="selectTerminalUnboundByParentSessionId" resultMap="BackgroundTaskMap">
-        SELECT *
-        FROM ai_agent_background_task
-        WHERE <include refid="parentTaskPredicate"/>
+        SELECT legacy_id AS id, session_id, task_id, task_type AS type, state AS status, description, command, agent_id, agent_type, child_session_id, child_request_id, parent_session_id, parent_request_id, parent_tool_use_id, parent_agent_id, owner_agent_id, root_session_id, delegation_depth, phase, execution_mode, closing_turn_count, prompt_text AS prompt, output_text AS output, error_msg, total_tool_use_count, total_duration_ms, total_tokens, started_at_ms, ended_at_ms, notified, created_at AS create_time, updated_at AS update_time, deleted
+        FROM runtime_work_items
+        WHERE work_class = 'background' AND <include refid="parentTaskPredicate"/>
           AND (child_session_id IS NULL OR child_session_id = '')
-          AND status IN ('completed', 'stopped', 'failed', 'lost')
-        ORDER BY COALESCE(ended_at_ms, started_at_ms) DESC, id DESC
+          AND state IN ('completed', 'stopped', 'failed', 'lost')
+        ORDER BY COALESCE(ended_at_ms, started_at_ms) DESC, legacy_id DESC
         LIMIT #{limit}
     </select>
 
     <select id="countTerminalUnboundByParentSessionId" resultType="int">
         SELECT COUNT(*)
-        FROM ai_agent_background_task
-        WHERE <include refid="parentTaskPredicate"/>
+        FROM runtime_work_items
+        WHERE work_class = 'background' AND <include refid="parentTaskPredicate"/>
           AND (child_session_id IS NULL OR child_session_id = '')
-          AND status IN ('completed', 'stopped', 'failed', 'lost')
+          AND state IN ('completed', 'stopped', 'failed', 'lost')
     </select>
 
     <select id="selectBySessionAndTaskId" resultMap="BackgroundTaskMap">
-        SELECT *
-        FROM ai_agent_background_task
-        WHERE session_id = #{sessionId}
+        SELECT legacy_id AS id, session_id, task_id, task_type AS type, state AS status, description, command, agent_id, agent_type, child_session_id, child_request_id, parent_session_id, parent_request_id, parent_tool_use_id, parent_agent_id, owner_agent_id, root_session_id, delegation_depth, phase, execution_mode, closing_turn_count, prompt_text AS prompt, output_text AS output, error_msg, total_tool_use_count, total_duration_ms, total_tokens, started_at_ms, ended_at_ms, notified, created_at AS create_time, updated_at AS update_time, deleted
+        FROM runtime_work_items
+        WHERE work_class = 'background' AND session_id = #{sessionId}
           AND task_id = #{taskId}
           AND deleted = 0
         LIMIT 1
     </select>
 
     <select id="selectByTaskId" resultMap="BackgroundTaskMap">
-        SELECT *
-        FROM ai_agent_background_task
-        WHERE task_id = #{taskId}
+        SELECT legacy_id AS id, session_id, task_id, task_type AS type, state AS status, description, command, agent_id, agent_type, child_session_id, child_request_id, parent_session_id, parent_request_id, parent_tool_use_id, parent_agent_id, owner_agent_id, root_session_id, delegation_depth, phase, execution_mode, closing_turn_count, prompt_text AS prompt, output_text AS output, error_msg, total_tool_use_count, total_duration_ms, total_tokens, started_at_ms, ended_at_ms, notified, created_at AS create_time, updated_at AS update_time, deleted
+        FROM runtime_work_items
+        WHERE work_class = 'background' AND task_id = #{taskId}
           AND deleted = 0
-        ORDER BY id DESC
+        ORDER BY legacy_id DESC
         LIMIT 1
     </select>
 
     <select id="selectActiveByChildSessionId" resultMap="BackgroundTaskMap">
-        SELECT *
-        FROM ai_agent_background_task
-        WHERE child_session_id = #{childSessionId}
-          AND status = 'running'
+        SELECT legacy_id AS id, session_id, task_id, task_type AS type, state AS status, description, command, agent_id, agent_type, child_session_id, child_request_id, parent_session_id, parent_request_id, parent_tool_use_id, parent_agent_id, owner_agent_id, root_session_id, delegation_depth, phase, execution_mode, closing_turn_count, prompt_text AS prompt, output_text AS output, error_msg, total_tool_use_count, total_duration_ms, total_tokens, started_at_ms, ended_at_ms, notified, created_at AS create_time, updated_at AS update_time, deleted
+        FROM runtime_work_items
+        WHERE work_class = 'background' AND child_session_id = #{childSessionId}
+          AND state = 'running'
           AND deleted = 0
-        ORDER BY id DESC
+        ORDER BY legacy_id DESC
         LIMIT 1
     </select>
 
     <select id="selectRunningByOwnerAgentId" resultMap="BackgroundTaskMap">
-        SELECT *
-        FROM ai_agent_background_task
-        WHERE root_session_id = #{rootSessionId}
+        SELECT legacy_id AS id, session_id, task_id, task_type AS type, state AS status, description, command, agent_id, agent_type, child_session_id, child_request_id, parent_session_id, parent_request_id, parent_tool_use_id, parent_agent_id, owner_agent_id, root_session_id, delegation_depth, phase, execution_mode, closing_turn_count, prompt_text AS prompt, output_text AS output, error_msg, total_tool_use_count, total_duration_ms, total_tokens, started_at_ms, ended_at_ms, notified, created_at AS create_time, updated_at AS update_time, deleted
+        FROM runtime_work_items
+        WHERE work_class = 'background' AND root_session_id = #{rootSessionId}
           AND owner_agent_id = #{ownerAgentId}
-          AND status = 'running'
+          AND state = 'running'
           AND deleted = 0
-        ORDER BY id ASC
+        ORDER BY legacy_id ASC
     </select>
 
     <select id="selectOrphanedRunning" resultMap="BackgroundTaskMap">
-        SELECT *
-        FROM ai_agent_background_task
-        WHERE status = 'running'
+        SELECT legacy_id AS id, session_id, task_id, task_type AS type, state AS status, description, command, agent_id, agent_type, child_session_id, child_request_id, parent_session_id, parent_request_id, parent_tool_use_id, parent_agent_id, owner_agent_id, root_session_id, delegation_depth, phase, execution_mode, closing_turn_count, prompt_text AS prompt, output_text AS output, error_msg, total_tool_use_count, total_duration_ms, total_tokens, started_at_ms, ended_at_ms, notified, created_at AS create_time, updated_at AS update_time, deleted
+        FROM runtime_work_items
+        WHERE work_class = 'background' AND state = 'running'
           AND deleted = 0
           AND started_at_ms &lt; #{startedBeforeMs}
-        ORDER BY started_at_ms ASC, id ASC
+        ORDER BY started_at_ms ASC, legacy_id ASC
         LIMIT #{limit}
     </select>
 
     <insert id="upsert" parameterType="org.wwz.ai.infrastructure.dao.cute.po.BackgroundTaskPO">
-        INSERT INTO ai_agent_background_task (
-            session_id, task_id, type, status, description, command,
+        INSERT INTO runtime_work_items (
+            work_id, work_class, session_id, task_id, task_type, state, description, command,
             agent_id, agent_type, child_session_id,
             child_request_id, parent_session_id, parent_request_id, parent_tool_use_id, parent_agent_id,
             owner_agent_id, root_session_id, delegation_depth, phase, execution_mode, closing_turn_count,
-            prompt, output, error_msg,
+            prompt_text, output_text, error_msg,
             total_tool_use_count, total_duration_ms, total_tokens, started_at_ms, ended_at_ms, notified,
-            create_time, update_time, deleted
+            created_at, updated_at, deleted
         ) VALUES (
-            #{sessionId}, #{taskId}, #{type}, #{status}, #{description}, #{command},
+            CONCAT(#{sessionId}, ':', #{taskId}), 'background', #{sessionId}, #{taskId}, #{type}, #{status}, #{description}, #{command},
             #{agentId}, #{agentType}, #{childSessionId},
             #{childRequestId}, #{parentSessionId}, #{parentRequestId}, #{parentToolUseId}, #{parentAgentId},
             #{ownerAgentId}, #{rootSessionId}, #{delegationDepth}, #{phase}, #{executionMode}, #{closingTurnCount},
@@ -178,8 +178,8 @@
             NOW(), NOW(), 0
         )
         ON DUPLICATE KEY UPDATE
-            type = VALUES(type),
-            status = VALUES(status),
+            task_type = VALUES(task_type),
+            state = VALUES(state),
             description = VALUES(description),
             command = VALUES(command),
             agent_id = VALUES(agent_id),
@@ -196,8 +196,8 @@
             phase = VALUES(phase),
             execution_mode = VALUES(execution_mode),
             closing_turn_count = VALUES(closing_turn_count),
-            prompt = VALUES(prompt),
-            output = VALUES(output),
+            prompt_text = VALUES(prompt_text),
+            output_text = VALUES(output_text),
             error_msg = VALUES(error_msg),
             total_tool_use_count = VALUES(total_tool_use_count),
             total_duration_ms = VALUES(total_duration_ms),
@@ -206,12 +206,12 @@
             ended_at_ms = VALUES(ended_at_ms),
             notified = VALUES(notified),
             deleted = 0,
-            update_time = NOW()
+            updated_at = NOW(3)
     </insert>
 
     <delete id="deleteBySessionAndTaskId">
-        DELETE FROM ai_agent_background_task
-        WHERE session_id = #{sessionId}
+        DELETE FROM runtime_work_items
+        WHERE work_class = 'background' AND session_id = #{sessionId}
           AND task_id = #{taskId}
     </delete>
 </mapper>

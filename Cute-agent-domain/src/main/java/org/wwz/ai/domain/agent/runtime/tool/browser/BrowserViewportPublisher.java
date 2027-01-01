@@ -55,7 +55,7 @@ public final class BrowserViewportPublisher {
             // 每次视口截图必须是独立产物：同一会话多次截图共用固定文件名会让前端和回放串图。
             String fileName = "browser-viewport-" + viewportFileNameSuffix(source) + ".png";
             FileArtifactPort fileArtifactPort = agentContext.getRuntimeDependencies().requireFileArtifactPort();
-            String serviceUrl = agentContext.getRuntimeDependencies().requireCuteConfig().getCodeInterpreterUrl();
+            String serviceUrl = agentContext.getRuntimeDependencies().requireCuteConfig().getCuteToolUrl();
             FileRequest request = FileRequest.builder()
                     .requestId(agentContext.fileScopeId())
                     .fileName(fileName)

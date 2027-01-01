@@ -7,8 +7,6 @@ import org.apache.commons.lang3.StringUtils;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.wwz.ai.domain.agent.ledger.model.ExecutionLedgerConstants;
-import org.wwz.ai.domain.agent.ledger.model.tooloutput.CanvasPublishToolOutput;
-import org.wwz.ai.domain.agent.ledger.model.tooloutput.CodeInterpreterToolOutput;
 import org.wwz.ai.domain.agent.ledger.model.tooloutput.DataAnalysisToolOutput;
 import org.wwz.ai.domain.agent.ledger.model.tooloutput.DeepSearchToolOutput;
 import org.wwz.ai.domain.agent.ledger.model.tooloutput.ImageGenerationToolOutput;
@@ -18,8 +16,6 @@ import org.wwz.ai.domain.agent.ledger.model.tooloutput.ToolOutputPersistCommand;
 import org.wwz.ai.domain.agent.ledger.model.tooloutput.ToolStructuredOutput;
 import org.wwz.ai.domain.agent.runtime.tool.contract.ToolNameAliases;
 import org.wwz.ai.domain.agent.ledger.tooloutput.ToolOutputWriter;
-import org.wwz.ai.infrastructure.dao.cute.IToolOutputCanvasPublishDao;
-import org.wwz.ai.infrastructure.dao.cute.IToolOutputCodeInterpreterDao;
 import org.wwz.ai.infrastructure.dao.cute.IToolOutputDataAnalysisDao;
 import org.wwz.ai.infrastructure.dao.cute.IToolOutputDeepSearchDao;
 import org.wwz.ai.infrastructure.dao.cute.IToolOutputImageGenerationDao;
@@ -45,11 +41,9 @@ import java.util.Map;
 public class ToolOutputWriterImpl implements ToolOutputWriter {
 
     private final IToolOutputDeepSearchDao deepSearchDao;
-    private final IToolOutputCodeInterpreterDao codeInterpreterDao;
     private final IToolOutputDataAnalysisDao dataAnalysisDao;
     private final IToolOutputMultimodalAgentDao multimodalAgentDao;
     private final IToolOutputImageGenerationDao imageGenerationDao;
-    private final IToolOutputCanvasPublishDao canvasPublishDao;
 
     @Override
     public void write(ToolOutputPersistCommand command) {
@@ -84,11 +78,9 @@ public class ToolOutputWriterImpl implements ToolOutputWriter {
             switch (toolName) {
                 // Deep Research 在运行中会持续刷新同一份阶段快照，终态也必须覆盖它。
                 case ToolOutputNames.DEEP_SEARCH -> handleInsertResult(command, deepSearchDao.upsert(buildDeepSearchRow(command, cast(command, DeepSearchToolOutput.class))), strict);
-                case ToolOutputNames.CODE_INTERPRETER -> handleInsertResult(command, codeInterpreterDao.insert(buildCodeInterpreterRow(command, cast(command, CodeInterpreterToolOutput.class))), strict);
                 case ToolOutputNames.DATA_ANALYSIS -> handleInsertResult(command, dataAnalysisDao.insert(buildDataAnalysisRow(command, cast(command, DataAnalysisToolOutput.class))), strict);
                 case ToolOutputNames.MULTIMODAL_AGENT -> handleInsertResult(command, multimodalAgentDao.insert(buildMultimodalRow(command, cast(command, MultimodalAgentToolOutput.class))), strict);
                 case ToolOutputNames.IMAGE_GENERATION -> handleInsertResult(command, imageGenerationDao.insert(buildImageGenerationRow(command, cast(command, ImageGenerationToolOutput.class))), strict);
-                case ToolOutputNames.CANVAS_PUBLISH -> handleInsertResult(command, canvasPublishDao.insert(buildCanvasPublishRow(command, cast(command, CanvasPublishToolOutput.class))), strict);
                 default -> log.debug("skip unsupported tool output persist, toolName={}", toolName);
             }
         } catch (DuplicateKeyException e) {
@@ -106,15 +98,6 @@ public class ToolOutputWriterImpl implements ToolOutputWriter {
         row.put("query", output.getQuery());
         row.put("answerSummary", output.getAnswerSummary());
         row.put("stagesJson", toJson(output.getStages()));
-        return row;
-    }
-
-    private Map<String, Object> buildCodeInterpreterRow(ToolOutputPersistCommand command, CodeInterpreterToolOutput output) {
-        Map<String, Object> row = baseRow(command);
-        row.put("codeOutput", output.getCodeOutput());
-        row.put("content", output.getContent());
-        row.put("code", output.getCode());
-        row.put("explain", output.getExplain());
         return row;
     }
 
@@ -143,18 +126,6 @@ public class ToolOutputWriterImpl implements ToolOutputWriter {
         row.put("sourceImageCount", output.getSourceImageCount());
         row.put("maskImageCount", output.getMaskImageCount());
         row.put("usedFallback", output.getUsedFallback());
-        return row;
-    }
-
-    private Map<String, Object> buildCanvasPublishRow(ToolOutputPersistCommand command, CanvasPublishToolOutput output) {
-        Map<String, Object> row = baseRow(command);
-        row.put("title", output.getTitle());
-        row.put("mode", output.getMode());
-        row.put("primaryFileName", output.getPrimaryFileName());
-        row.put("previewUrl", output.getPreviewUrl());
-        row.put("downloadUrl", output.getDownloadUrl());
-        row.put("openInPanel", output.getOpenInPanel() == null ? null : (Boolean.TRUE.equals(output.getOpenInPanel()) ? 1 : 0));
-        row.put("salvaged", output.getSalvaged() == null ? null : (Boolean.TRUE.equals(output.getSalvaged()) ? 1 : 0));
         return row;
     }
 

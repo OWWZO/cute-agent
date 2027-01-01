@@ -43,7 +43,7 @@ public class DesktopSessionRemoteTest {
     private static DesktopSessionRemote.OpenResult open(String url) throws Exception {
         RemoteHttpPort port = request -> "{\"url\":\"" + url + "\",\"holdUntil\":123.0}";
         CuteConfig config = new CuteConfig();
-        ReflectionTestUtils.setField(config, "codeInterpreterUrl", "http://cute-tool");
+        ReflectionTestUtils.setField(config, "cuteToolUrl", "http://cute-tool");
         return DesktopSessionRemote.open(port, config, "req-1", "sess-1", "owner-1", 60);
     }
 }

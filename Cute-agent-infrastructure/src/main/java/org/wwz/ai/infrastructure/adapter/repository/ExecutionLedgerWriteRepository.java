@@ -34,6 +34,7 @@ public class ExecutionLedgerWriteRepository implements IExecutionLedgerWriteRepo
     private final IToolInvocationLedgerDao toolInvocationLedgerDao;
     private final IArtifactLedgerDao artifactLedgerDao;
     private final SkeletonLedgerService skeletonLedgerService;
+    private final Batch3LedgerService batch3LedgerService;
 
     @Autowired
     public ExecutionLedgerWriteRepository(IDialogueRunLedgerDao dialogueRunLedgerDao,
@@ -41,13 +42,15 @@ public class ExecutionLedgerWriteRepository implements IExecutionLedgerWriteRepo
                                           ILlmInvocationLedgerDao llmInvocationLedgerDao,
                                           IToolInvocationLedgerDao toolInvocationLedgerDao,
                                           IArtifactLedgerDao artifactLedgerDao,
-                                          SkeletonLedgerService skeletonLedgerService) {
+                                          SkeletonLedgerService skeletonLedgerService,
+                                          Batch3LedgerService batch3LedgerService) {
         this.dialogueRunLedgerDao = dialogueRunLedgerDao;
         this.dialogueSessionLedgerDao = dialogueSessionLedgerDao;
         this.llmInvocationLedgerDao = llmInvocationLedgerDao;
         this.toolInvocationLedgerDao = toolInvocationLedgerDao;
         this.artifactLedgerDao = artifactLedgerDao;
         this.skeletonLedgerService = skeletonLedgerService;
+        this.batch3LedgerService = batch3LedgerService;
     }
 
     /** 测试夹具构造：骨架写入为空操作，生产走 Spring 注入的六参构造。 */
@@ -57,7 +60,8 @@ public class ExecutionLedgerWriteRepository implements IExecutionLedgerWriteRepo
                                           IToolInvocationLedgerDao toolInvocationLedgerDao,
                                           IArtifactLedgerDao artifactLedgerDao) {
         this(dialogueRunLedgerDao, dialogueSessionLedgerDao, llmInvocationLedgerDao,
-                toolInvocationLedgerDao, artifactLedgerDao, new SkeletonLedgerService(null));
+                toolInvocationLedgerDao, artifactLedgerDao, new SkeletonLedgerService(null),
+                new Batch3LedgerService(null));
     }
 
     @Override
@@ -65,6 +69,7 @@ public class ExecutionLedgerWriteRepository implements IExecutionLedgerWriteRepo
     public int insertRun(DialogueRun run) {
         int affected = dialogueRunLedgerDao.insertRun(run);
         skeletonLedgerService.onRunStart(run);
+        batch3LedgerService.onRunStart(run);
         return affected;
     }
 
@@ -112,6 +117,7 @@ public class ExecutionLedgerWriteRepository implements IExecutionLedgerWriteRepo
                 }
             }
             skeletonLedgerService.onRunFinish(run);
+            batch3LedgerService.onRunFinish(run);
         }
         return affected;
     }
@@ -225,8 +231,10 @@ public class ExecutionLedgerWriteRepository implements IExecutionLedgerWriteRepo
     }
 
     @Override
+    @Transactional
     public void insertLlmInvocation(LlmInvocation invocation) {
         llmInvocationLedgerDao.insertLlmInvocation(invocation);
+        batch3LedgerService.onLlmInvocation(invocation, queryRunById(invocation.getRunId()));
     }
 
     @Override
@@ -244,6 +252,7 @@ public class ExecutionLedgerWriteRepository implements IExecutionLedgerWriteRepo
             runId = existing == null ? null : existing.getRunId();
         }
         DialogueRun run = queryRunById(runId);
+        batch3LedgerService.onLlmInvocation(invocation, run);
         if (run != null) {
             skeletonLedgerService.onToolOrLlm(run.getUserId(), run.getSessionId(), run.getRequestId(),
                     String.valueOf(invocation.getRunId()), "llm_response",
@@ -258,8 +267,10 @@ public class ExecutionLedgerWriteRepository implements IExecutionLedgerWriteRepo
     }
 
     @Override
+    @Transactional
     public void insertToolInvocation(ToolInvocation invocation) {
         toolInvocationLedgerDao.insertToolInvocation(invocation);
+        batch3LedgerService.onToolInvocation(invocation, queryRunById(invocation.getRunId()));
     }
 
     @Override
@@ -283,6 +294,7 @@ public class ExecutionLedgerWriteRepository implements IExecutionLedgerWriteRepo
         int affected = toolInvocationLedgerDao.batchInsertToolInvocations(invocations);
         for (ToolInvocation invocation : invocations) {
             DialogueRun run = queryRunById(invocation.getRunId());
+            batch3LedgerService.onToolInvocation(invocation, run);
             if (run != null) {
                 skeletonLedgerService.onToolOrLlm(run.getUserId(), run.getSessionId(), run.getRequestId(),
                         String.valueOf(invocation.getRunId()), "tool_call", invocation.getToolCallId(),
@@ -307,6 +319,13 @@ public class ExecutionLedgerWriteRepository implements IExecutionLedgerWriteRepo
             String toolName = invocation.getToolName() != null ? invocation.getToolName()
                     : existing == null ? null : existing.getToolName();
             DialogueRun run = queryRunById(runId);
+            // 终态输出在 finish 入参，existing 的 output join 可能尚无行，先合并再落侧表。
+            ToolInvocation merged = existing != null ? existing : invocation;
+            if (invocation.getToolResult() != null) merged.setToolResult(invocation.getToolResult());
+            if (invocation.getModelContentJson() != null) merged.setModelContentJson(invocation.getModelContentJson());
+            if (invocation.getErrorMsg() != null) merged.setErrorMsg(invocation.getErrorMsg());
+            if (invocation.getStatus() != null) merged.setStatus(invocation.getStatus());
+            batch3LedgerService.onToolInvocation(merged, run);
             if (run != null) {
                 skeletonLedgerService.onToolOrLlm(run.getUserId(), run.getSessionId(), run.getRequestId(),
                         String.valueOf(runId), "tool_output", toolCallId,
@@ -322,8 +341,15 @@ public class ExecutionLedgerWriteRepository implements IExecutionLedgerWriteRepo
                                                  String toolCallId,
                                                  String childSessionId,
                                                  String childRequestId) {
-        return toolInvocationLedgerDao.updateToolInvocationChildIdentity(
+        int affected = toolInvocationLedgerDao.updateToolInvocationChildIdentity(
                 runId, toolCallId, childSessionId, childRequestId);
+        if (affected > 0) {
+            ToolInvocation invocation = toolInvocationLedgerDao.queryByRunIdAndToolCallId(runId, toolCallId);
+            if (invocation != null) {
+                batch3LedgerService.onToolInvocation(invocation, queryRunById(runId));
+            }
+        }
+        return affected;
     }
 
     @Override

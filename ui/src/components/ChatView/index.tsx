@@ -112,7 +112,6 @@ import type { StickToBottomContext } from "use-stick-to-bottom";
 import { Bot, ChartColumn, ClipboardCheck, ChevronUp, FolderOpen, PanelRightClose, PanelRightOpen } from "lucide-react";
 import { useConversationStream } from "./useConversationStream";
 import {
-  isCanvasPublishPreviewTask,
   isPlanTask,
   isRunSqlPanelWorthy,
   isWorkspacePreviewableTask,
@@ -988,7 +987,6 @@ const ChatView: CuteType.FC<Props> = (props) => {
     onFocusModeChange?.(isFocusMode);
   }, [isFocusMode, onFocusModeChange]);
   const actionViewRef = ActionView.useActionView();
-  const lastAutoOpenedCanvasPreviewKeyRef = useRef("");
   const lastAutoOpenedSessionPreviewRef = useRef("");
   // 本轮刚流式完成、终态预览还没定位到本次交付的会话 key。
   // 清单刷新滞后时先挂起，文件到齐后由终态 effect 消费；
@@ -1037,7 +1035,6 @@ const ChatView: CuteType.FC<Props> = (props) => {
       // 自动跟随按轮生效，上一轮的手动关闭不该管住下一轮。
       userClosedWorkspaceRef.current = false;
       lastAutoFollowTaskKeyRef.current = "";
-      lastAutoOpenedCanvasPreviewKeyRef.current = "";
     },
     onTurnSettled: () => {
       if (workspaceSessionKey) {
@@ -1124,7 +1121,6 @@ const ChatView: CuteType.FC<Props> = (props) => {
       hasWorkspacePanelState(workspacePanelScope, workspaceSessionKey) &&
       !storedPanel.open;
     lastAutoFollowTaskKeyRef.current = "";
-    lastAutoOpenedCanvasPreviewKeyRef.current = "";
     lastAutoOpenedSessionPreviewRef.current = "";
     lastAutoOpenedDesktopControlRef.current = "";
     autoOpenedDataQueryTurnRef.current = { turnKey: "", count: 0 };
@@ -1461,31 +1457,6 @@ const ChatView: CuteType.FC<Props> = (props) => {
       openWorkspaceIntent({ kind: "file", file });
     }
   );
-
-  useEffect(() => {
-    if (!streamLoading || !workspaceStreamTask) {
-      return;
-    }
-    if (!isCanvasPublishPreviewTask(workspaceStreamTask)) {
-      return;
-    }
-    const displayPath = workspaceStreamTask.files[0]?.path;
-    if (!displayPath) {
-      return;
-    }
-    const key = workspaceStreamTask.key || displayPath;
-    if (!key || lastAutoOpenedCanvasPreviewKeyRef.current === key) {
-      return;
-    }
-    lastAutoOpenedCanvasPreviewKeyRef.current = key;
-    const file = sessionWorkspaceFiles.find(
-      (candidate) =>
-        (candidate.relativePath || candidate.name) === displayPath
-    );
-    if (file) {
-      changeFile(file, "auto");
-    }
-  }, [changeFile, sessionWorkspaceFiles, streamLoading, workspaceStreamTask]);
 
   // 流式完成边沿：挂起一次终态定位。历史进入（没经历流式）不挂起，
   // 保持「已有标签不抢面板」；本轮刚完成则必须定位本次交付。

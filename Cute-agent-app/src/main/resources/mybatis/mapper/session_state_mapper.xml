@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<!-- spec 034 第3批：session_state 拆分删除，承接 agent_restart_checkpoints（mode=kind）。 -->
 <mapper namespace="org.wwz.ai.infrastructure.dao.cute.ISessionStateDao">
     <resultMap id="SessionStateMap" type="org.wwz.ai.infrastructure.dao.cute.po.SessionStatePO">
         <id column="session_id" property="sessionId"/>
@@ -9,18 +10,21 @@
         <result column="updated_at" property="updatedAt"/>
     </resultMap>
     <select id="selectBySessionId" resultMap="SessionStateMap">
-        SELECT * FROM session_state WHERE session_id = #{sessionId}
+        SELECT session_id, mode AS kind, payload_json, version, updated_at
+        FROM agent_restart_checkpoints WHERE session_id = #{sessionId}
     </select>
     <select id="selectOne" resultMap="SessionStateMap">
-        SELECT * FROM session_state WHERE session_id = #{sessionId} AND kind = #{kind} LIMIT 1
+        SELECT session_id, mode AS kind, payload_json, version, updated_at
+        FROM agent_restart_checkpoints WHERE session_id = #{sessionId} AND mode = #{kind} LIMIT 1
     </select>
     <insert id="upsert">
-        INSERT INTO session_state (session_id, kind, payload_json, version, updated_at)
-        VALUES (#{sessionId}, #{kind}, #{payloadJson}, 1, NOW())
+        INSERT INTO agent_restart_checkpoints
+            (checkpoint_id, agent_id, session_id, mode, payload_json, version, updated_at)
+        VALUES (UUID(), #{sessionId}, #{sessionId}, #{kind}, #{payloadJson}, 1, NOW(3))
         ON DUPLICATE KEY UPDATE payload_json = VALUES(payload_json),
-                                version = version + 1, updated_at = NOW()
+                                version = version + 1, updated_at = NOW(3)
     </insert>
     <delete id="deleteOne">
-        DELETE FROM session_state WHERE session_id = #{sessionId} AND kind = #{kind}
+        DELETE FROM agent_restart_checkpoints WHERE session_id = #{sessionId} AND mode = #{kind}
     </delete>
 </mapper>

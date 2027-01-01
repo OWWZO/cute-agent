@@ -97,7 +97,7 @@ public abstract class AbstractDocRemoteTool implements BaseTool {
             // 工具输入可能来自 JSON 字符串或结构化 Map，先统一成字符串键的参数表。
             Map<String, Object> params = ToolArgs.map(input);
             CuteConfig config = context.requireRuntimeDependencies().requireCuteConfig();
-            String base = StringUtils.trimToEmpty(config.getCodeInterpreterUrl());
+            String base = StringUtils.trimToEmpty(config.getCuteToolUrl());
             if (StringUtils.isBlank(base)) {
                 return failure(getName() + " 执行失败：未配置 autobots.autoagent.code_interpreter_url");
             }

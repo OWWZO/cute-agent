@@ -318,7 +318,7 @@ public class ExecCommandToolTest {
 
     private static AgentContext context(RemoteHttpPort port) {
         CuteConfig config = new CuteConfig();
-        ReflectionTestUtils.setField(config, "codeInterpreterUrl", "http://cute-tool");
+        ReflectionTestUtils.setField(config, "cuteToolUrl", "http://cute-tool");
         return AgentContext.builder()
                 .requestId("req-shell")
                 .sessionId("session-shell")

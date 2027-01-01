@@ -19,7 +19,6 @@ import org.wwz.ai.domain.agent.runtime.tool.contract.ToolContractRegistry;
 import org.wwz.ai.domain.agent.runtime.tool.contract.ToolInputRules;
 import org.wwz.ai.domain.agent.runtime.tool.contract.ToolInputSchemaValidator;
 import org.wwz.ai.domain.agent.runtime.tool.contract.ToolOutputSchemaValidator;
-import org.wwz.ai.domain.agent.runtime.tool.canvas.CanvasPublishArgSalvage;
 import org.wwz.ai.domain.agent.runtime.tool.common.WebFetchTool;
 import org.wwz.ai.domain.agent.runtime.tool.common.WebSearchTool;
 import org.wwz.ai.domain.agent.runtime.askuser.UserInputRequiredException;
@@ -577,16 +576,7 @@ final class ToolExecutionPipeline {
     private Map<String, Object> trySalvageToolArguments(String toolName,
                                                         String normalizedPayload,
                                                         Exception parseError) {
-        AgentContext context = agent.getContext();
-        if (CanvasPublishArgSalvage.isCanvasPublish(toolName)) {
-            Map<String, Object> salvaged = CanvasPublishArgSalvage.parseOrSalvage(normalizedPayload);
-            if (salvaged != null && !salvaged.isEmpty()) {
-                log.warn("{} canvas_publish args salvaged after parse failure: {}",
-                        context == null ? "-" : context.getRequestId(),
-                        parseError.getMessage());
-                return salvaged;
-            }
-        }
+        // spec 034 第3批：canvas 发布工具已删除，参数解析失败不再做专用抢救。
         return null;
     }
 

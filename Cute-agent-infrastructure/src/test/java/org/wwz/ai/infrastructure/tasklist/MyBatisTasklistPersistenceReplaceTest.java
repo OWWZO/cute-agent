@@ -2,27 +2,26 @@ package org.wwz.ai.infrastructure.tasklist;
 
 import org.junit.Assert;
 import org.junit.Test;
+import org.mockito.ArgumentCaptor;
 import org.wwz.ai.domain.agent.runtime.tasklist.SessionTaskItem;
 import org.wwz.ai.infrastructure.dao.cute.IBackgroundTaskDao;
 import org.wwz.ai.infrastructure.dao.cute.ISessionTodoDao;
-import org.wwz.ai.infrastructure.dao.cute.po.SessionTodoPO;
 
 import java.util.List;
 
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.inOrder;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
- * 整表替换必须「先物理删除、再逐条插入」，并且写入异常不能被吞。
+ * spec 034 第3批：整表替换 = 追加一条 todo 快照，写入异常不能被吞。
  */
 public class MyBatisTasklistPersistenceReplaceTest {
 
     @Test
-    public void replaceTodosDeletesThenUpsertsEachItem() {
+    public void replaceTodosAppendsSnapshotWithAllItems() {
         ISessionTodoDao todoDao = mock(ISessionTodoDao.class);
         MyBatisTasklistPersistence persistence =
                 new MyBatisTasklistPersistence(todoDao, mock(IBackgroundTaskDao.class));
@@ -31,31 +30,27 @@ public class MyBatisTasklistPersistenceReplaceTest {
                 item("1", "任务 A", SessionTaskItem.STATUS_COMPLETED),
                 item("2", "任务 B", SessionTaskItem.STATUS_PENDING)));
 
-        var ordered = inOrder(todoDao);
-        ordered.verify(todoDao).deleteAllBySessionId("sess-1");
-        ordered.verify(todoDao, times(2)).upsert(any(SessionTodoPO.class));
+        ArgumentCaptor<String> json = ArgumentCaptor.forClass(String.class);
+        verify(todoDao).insertSnapshot(eq("sess-1"), json.capture());
+        Assert.assertTrue(json.getValue().contains("任务 A"));
+        Assert.assertTrue(json.getValue().contains("任务 B"));
     }
 
     @Test
-    public void emptyReplaceStillDeletesExistingRows() {
+    public void emptyReplaceStillAppendsEmptySnapshot() {
         ISessionTodoDao todoDao = mock(ISessionTodoDao.class);
         MyBatisTasklistPersistence persistence =
                 new MyBatisTasklistPersistence(todoDao, mock(IBackgroundTaskDao.class));
 
         persistence.replaceTodos("sess-empty", List.of());
 
-        verify(todoDao).deleteAllBySessionId("sess-empty");
-        verify(todoDao, times(0)).upsert(any(SessionTodoPO.class));
+        verify(todoDao).insertSnapshot("sess-empty", "[]");
     }
 
-    /**
-     * 写入失败必须向外抛，交给事务回滚；旧实现会被 SessionTaskListStore 静默吞掉，
-     * 造成「内存已更新、库里还是旧快照」的分叉。
-     */
     @Test
-    public void upsertFailurePropagates() {
+    public void snapshotFailurePropagates() {
         ISessionTodoDao todoDao = mock(ISessionTodoDao.class);
-        when(todoDao.upsert(any(SessionTodoPO.class)))
+        when(todoDao.insertSnapshot(anyString(), anyString()))
                 .thenThrow(new IllegalStateException("subject too long"));
         MyBatisTasklistPersistence persistence =
                 new MyBatisTasklistPersistence(todoDao, mock(IBackgroundTaskDao.class));
@@ -63,18 +58,26 @@ public class MyBatisTasklistPersistenceReplaceTest {
         try {
             persistence.replaceTodos("sess-fail", List.of(
                     item("1", "任务 A", SessionTaskItem.STATUS_PENDING)));
-            Assert.fail("写入失败必须抛出，交给事务回滚");
+            Assert.fail("expected IllegalStateException");
         } catch (IllegalStateException expected) {
-            Assert.assertEquals("subject too long", expected.getMessage());
+            Assert.assertTrue(expected.getMessage().contains("sess-fail"));
         }
     }
 
+    @Test
+    public void loadTodosReadsLatestSnapshot() {
+        ISessionTodoDao todoDao = mock(ISessionTodoDao.class);
+        when(todoDao.selectLatestTodoJson("sess-1")).thenReturn(
+                "[{\"id\":\"1\",\"subject\":\"任务 A\",\"status\":\"completed\"}]");
+        MyBatisTasklistPersistence persistence =
+                new MyBatisTasklistPersistence(todoDao, mock(IBackgroundTaskDao.class));
+
+        List<SessionTaskItem> items = persistence.loadTodos("sess-1");
+        Assert.assertEquals(1, items.size());
+        Assert.assertEquals("任务 A", items.get(0).getSubject());
+    }
+
     private static SessionTaskItem item(String id, String subject, String status) {
-        return SessionTaskItem.builder()
-                .id(id)
-                .subject(subject)
-                .description(subject)
-                .status(status)
-                .build();
+        return SessionTaskItem.builder().id(id).subject(subject).status(status).build();
     }
 }

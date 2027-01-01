@@ -65,47 +65,51 @@
     </resultMap>
 
     <sql id="dialogueRunColumns">
-        id, run_uid, request_id, turn_id, client_command_id, session_id, user_id, entry_agent, boot_id, heartbeat_at, trigger_source, turn_origin, turn_origin_meta_json, status, query_text, final_summary_text,
+        legacy_id AS id, work_id AS run_uid, request_id, turn_id, client_command_id, session_id, owner_user_id AS user_id, entry_agent, boot_id, heartbeat_at, trigger_source, turn_origin, turn_origin_meta_json, status_code AS status, query_text, final_summary_text,
         llm_call_count, tool_call_count, artifact_count,
         prompt_tokens_total, completion_tokens_total, total_tokens_total,
         error_code, error_msg, started_at, finished_at, duration_ms,
-        create_time, update_time, deleted
+        created_at AS create_time, updated_at AS update_time, deleted
     </sql>
 
     <sql id="dialogueRunViewColumns">
-        id, run_uid, request_id, turn_id, session_id, user_id, entry_agent, trigger_source, turn_origin, turn_origin_meta_json, status, query_text, final_summary_text,
+        legacy_id AS id, work_id AS run_uid, request_id, turn_id, session_id, owner_user_id AS user_id, entry_agent, trigger_source, turn_origin, turn_origin_meta_json, status_code AS status, query_text, final_summary_text,
         llm_call_count, tool_call_count, artifact_count,
         prompt_tokens_total, completion_tokens_total, total_tokens_total,
-        error_code, error_msg, started_at, finished_at, duration_ms, create_time
+        error_code, error_msg, started_at, finished_at, duration_ms, created_at AS create_time
     </sql>
 
     <sql id="dialogueRunSummaryViewColumns">
-        id, run_uid, request_id, turn_id, session_id, user_id, entry_agent, trigger_source, turn_origin, turn_origin_meta_json, status,
+        legacy_id AS id, work_id AS run_uid, request_id, turn_id, session_id, owner_user_id AS user_id, entry_agent, trigger_source, turn_origin, turn_origin_meta_json, status_code AS status,
         LEFT(query_text, 241) AS query_text,
         final_summary_text,
         llm_call_count, tool_call_count, artifact_count, total_tokens_total,
-        started_at, finished_at, duration_ms, create_time
+        started_at, finished_at, duration_ms, created_at AS create_time
     </sql>
 
-    <insert id="insertRun" parameterType="org.wwz.ai.domain.agent.ledger.entity.DialogueRun" useGeneratedKeys="true" keyProperty="id">
-        INSERT INTO ai_agent_dialogue_run (
-            run_uid, request_id, turn_id, client_command_id, session_id, user_id, entry_agent, boot_id, heartbeat_at, trigger_source, turn_origin, turn_origin_meta_json, status, query_text, final_summary_text,
+    <insert id="insertRun" parameterType="org.wwz.ai.domain.agent.ledger.entity.DialogueRun" useGeneratedKeys="true" keyProperty="id" keyColumn="legacy_id">
+        INSERT INTO runtime_work_items (
+            work_id, run_uid, work_class, source, state, agent_id, request_id, turn_id, client_command_id, session_id, owner_user_id, entry_agent, boot_id, heartbeat_at, trigger_source, turn_origin, turn_origin_meta_json, status_code, query_text, final_summary_text,
             llm_call_count, tool_call_count, artifact_count,
             prompt_tokens_total, completion_tokens_total, total_tokens_total,
             error_code, error_msg, started_at, finished_at, duration_ms,
-            create_time, update_time, deleted
+            created_at, updated_at, deleted
         ) VALUES (
-            #{runUid}, #{requestId}, #{turnId}, #{clientCommandId}, #{sessionId}, #{userId}, #{entryAgent}, #{bootId}, NOW(3), #{triggerSource}, #{turnOrigin}, #{turnOriginMetaJson}, #{status}, #{queryText}, #{finalSummaryText},
+            COALESCE(#{runUid}, #{requestId}), #{runUid}, 'run', 'web',
+            CASE COALESCE(#{status},0) WHEN 0 THEN 'running' WHEN 1 THEN 'completed' WHEN 4 THEN 'cancelled' ELSE 'failed' END,
+            #{sessionId}, #{requestId}, #{turnId}, #{clientCommandId}, #{sessionId}, #{userId}, #{entryAgent}, #{bootId}, NOW(3), #{triggerSource}, #{turnOrigin}, #{turnOriginMetaJson}, #{status}, #{queryText}, #{finalSummaryText},
             #{llmCallCount}, #{toolCallCount}, #{artifactCount},
             #{promptTokensTotal}, #{completionTokensTotal}, #{totalTokensTotal},
             #{errorCode}, #{errorMsg}, #{startedAt}, #{finishedAt}, #{durationMs},
-            NOW(), NOW(), 0
+            NOW(3), NOW(3), 0
         )
     </insert>
 
     <update id="updateRunFinish" parameterType="org.wwz.ai.domain.agent.ledger.entity.DialogueRun">
-        UPDATE ai_agent_dialogue_run
-        SET status = #{status},
+        UPDATE runtime_work_items
+        SET status_code = #{status},
+            state = CASE COALESCE(#{status},0) WHEN 0 THEN 'running' WHEN 1 THEN 'completed' WHEN 4 THEN 'cancelled' ELSE 'failed' END,
+            terminalized_at = CASE WHEN #{status} IN (1,2,3,4) THEN NOW(3) ELSE terminalized_at END,
             final_summary_text = #{finalSummaryText},
             llm_call_count = #{llmCallCount},
             tool_call_count = #{toolCallCount},
@@ -117,122 +121,123 @@
             error_msg = #{errorMsg},
             finished_at = #{finishedAt},
             duration_ms = #{durationMs},
-            update_time = NOW()
-        WHERE id = #{id}
+            updated_at = NOW(3)
+        WHERE legacy_id = #{id}
+          AND work_class = 'run'
           AND deleted = 0
           <!-- 终态（1=成功 2=失败 3=超时 4=停止）不可被覆盖：
                陈旧/迟到的结束回调无法改写已结束的 run，同时保证会话计数只在首次进入终态时累加一次 -->
-          AND status NOT IN (1, 2, 3, 4)
+          AND COALESCE(status_code,0) NOT IN (1, 2, 3, 4)
     </update>
 
     <select id="queryByRequestId" resultMap="DialogueRunMap">
         SELECT <include refid="dialogueRunColumns"/>
-        FROM ai_agent_dialogue_run
-        WHERE request_id = #{requestId}
+        FROM runtime_work_items
+        WHERE work_class = 'run' AND request_id = #{requestId}
           AND deleted = 0
         LIMIT 1
     </select>
 
     <select id="queryByClientCommandId" resultMap="DialogueRunMap">
         SELECT <include refid="dialogueRunColumns"/>
-        FROM ai_agent_dialogue_run
-        WHERE session_id = #{sessionId}
+        FROM runtime_work_items
+        WHERE work_class = 'run' AND session_id = #{sessionId}
           AND client_command_id = #{clientCommandId}
           AND deleted = 0
-        ORDER BY id DESC
+        ORDER BY legacy_id DESC
         LIMIT 1
     </select>
 
     <select id="queryById" resultMap="DialogueRunMap">
         SELECT <include refid="dialogueRunColumns"/>
-        FROM ai_agent_dialogue_run
-        WHERE id = #{id}
+        FROM runtime_work_items
+        WHERE work_class = 'run' AND legacy_id = #{id}
           AND deleted = 0
         LIMIT 1
     </select>
 
     <select id="querySummaryByRequestId" resultMap="DialogueRunMap">
-        SELECT id, run_uid, request_id, turn_id, session_id, user_id, entry_agent, status,
+        SELECT legacy_id AS id, work_id AS run_uid, request_id, turn_id, session_id, owner_user_id AS user_id, entry_agent, status_code AS status,
                LEFT(query_text, 241) AS query_text,
                LEFT(final_summary_text, 241) AS final_summary_text,
                llm_call_count, tool_call_count, artifact_count, total_tokens_total,
-               started_at, finished_at, duration_ms, create_time
-        FROM ai_agent_dialogue_run
-        WHERE request_id = #{requestId}
+               started_at, finished_at, duration_ms, created_at AS create_time
+        FROM runtime_work_items
+        WHERE work_class = 'run' AND request_id = #{requestId}
           AND deleted = 0
         LIMIT 1
     </select>
 
     <select id="queryRecentBySessionId" resultMap="DialogueRunViewMap">
         SELECT <include refid="dialogueRunViewColumns"/>
-        FROM ai_agent_dialogue_run
-        WHERE session_id = #{sessionId}
+        FROM runtime_work_items
+        WHERE work_class = 'run' AND session_id = #{sessionId}
           AND deleted = 0
-        ORDER BY create_time DESC, id DESC
+        ORDER BY created_at DESC, legacy_id DESC
         LIMIT #{limit}
     </select>
 
     <select id="queryBySessionIdAndTurnId" resultMap="DialogueRunViewMap">
         SELECT <include refid="dialogueRunViewColumns"/>
-        FROM ai_agent_dialogue_run
-        WHERE session_id = #{sessionId}
+        FROM runtime_work_items
+        WHERE work_class = 'run' AND session_id = #{sessionId}
           AND turn_id = #{turnId}
           AND deleted = 0
-        ORDER BY create_time ASC, id ASC
+        ORDER BY created_at ASC, legacy_id ASC
     </select>
 
     <select id="queryLatestBySessionIds" resultMap="DialogueRunViewMap">
         SELECT <include refid="dialogueRunViewColumns"/>
-        FROM ai_agent_dialogue_run r
-        WHERE r.deleted = 0
+        FROM runtime_work_items r
+        WHERE r.work_class = 'run' AND r.deleted = 0
           AND r.session_id IN
           <foreach collection="sessionIds" item="sessionId" open="(" separator="," close=")">
               #{sessionId}
           </foreach>
           AND NOT EXISTS (
               SELECT 1
-              FROM ai_agent_dialogue_run newer
-              WHERE newer.deleted = 0
+              FROM runtime_work_items newer
+              WHERE newer.work_class = 'run' AND newer.deleted = 0
                 AND newer.session_id = r.session_id
-                AND (newer.create_time &gt; r.create_time
-                     OR (newer.create_time = r.create_time AND newer.id &gt; r.id))
+                AND (newer.created_at &gt; r.created_at
+                     OR (newer.created_at = r.created_at AND newer.legacy_id &gt; r.legacy_id))
           )
-        ORDER BY r.session_id ASC, r.create_time DESC, r.id DESC
+        ORDER BY r.session_id ASC, r.created_at DESC, r.legacy_id DESC
     </select>
 
     <select id="queryBySessionId" resultMap="DialogueRunViewMap">
         SELECT <include refid="dialogueRunViewColumns"/>
-        FROM ai_agent_dialogue_run
-        WHERE session_id = #{sessionId}
+        FROM runtime_work_items
+        WHERE work_class = 'run' AND session_id = #{sessionId}
           AND deleted = 0
-        ORDER BY create_time ASC, id ASC
+        ORDER BY created_at ASC, legacy_id ASC
         LIMIT #{offset}, #{limit}
     </select>
 
     <select id="queryByTimeRangeAfter" resultMap="DialogueRunViewMap">
         SELECT <include refid="dialogueRunViewColumns"/>
-        FROM ai_agent_dialogue_run
-        WHERE deleted = 0
-          AND create_time &gt;= #{from}
-          AND create_time &lt; #{to}
+        FROM runtime_work_items
+        WHERE work_class = 'run' AND deleted = 0
+          AND created_at &gt;= #{from}
+          AND created_at &lt; #{to}
           <if test="statuses != null and !statuses.isEmpty()">
-              AND status IN
+              AND status_code IN
               <foreach collection="statuses" item="status" open="(" separator="," close=")">
                   #{status}
               </foreach>
           </if>
           <if test="afterCreateTime != null and afterId != null">
-              AND (create_time &gt; #{afterCreateTime}
-                   OR (create_time = #{afterCreateTime} AND id &gt; #{afterId}))
+              AND (created_at &gt; #{afterCreateTime}
+                   OR (created_at = #{afterCreateTime} AND legacy_id &gt; #{afterId}))
           </if>
-        ORDER BY create_time ASC, id ASC
+        ORDER BY created_at ASC, legacy_id ASC
         LIMIT #{limit}
     </select>
 
     <select id="queryOrphanedRunningRuns" resultMap="DialogueRunMap">
         SELECT <include refid="dialogueRunColumns"/>
-        FROM ai_agent_dialogue_run
-        WHERE status = 0
+        FROM runtime_work_items
+        WHERE work_class = 'run' AND COALESCE(status_code,0) = 0
           AND deleted = 0
           AND started_at &lt; #{startedBefore}
         ORDER BY started_at ASC, id ASC
@@ -258,14 +263,14 @@
     </resultMap>
 
     <select id="queryRunsWithTerminalTask" resultMap="RunTaskMismatchMap">
-        SELECT r.id AS run_id,
+        SELECT r.legacy_id AS run_id,
                r.request_id,
                r.session_id,
                r.boot_id,
                r.heartbeat_at,
                t.task_id,
-               t.status AS task_status,
-               t.output AS task_output,
+               t.state AS task_status,
+               t.output_text AS task_output,
                t.error_msg AS task_error_msg,
                t.parent_session_id,
                t.parent_request_id,
@@ -273,37 +278,38 @@
                t.agent_id,
                t.child_session_id,
                t.root_session_id
-        FROM ai_agent_dialogue_run r
-        INNER JOIN ai_agent_background_task t ON t.child_request_id = r.request_id
-        WHERE r.status = 0
+        FROM runtime_work_items r
+        INNER JOIN runtime_work_items t ON t.work_class = 'background' AND t.child_request_id = r.request_id
+        WHERE r.work_class = 'run' AND COALESCE(r.status_code,0) = 0
           AND r.deleted = 0
           AND t.deleted = 0
-          AND t.status IN ('completed', 'failed', 'stopped', 'lost')
+          AND t.state IN ('completed', 'failed', 'stopped', 'lost')
           <!-- 多实例：只处理本实例、历史无归属、或心跳已过期的行。
                其它实例心跳仍新鲜时说明它活着，交给它自己结算。 -->
           AND (r.boot_id = #{currentBootId}
                OR r.boot_id IS NULL
                OR r.heartbeat_at IS NULL
                OR r.heartbeat_at &lt; #{staleBefore})
-        ORDER BY r.id ASC
+        ORDER BY r.legacy_id ASC
         LIMIT #{limit}
     </select>
 
     <update id="touchRunningRunHeartbeats">
-        UPDATE ai_agent_dialogue_run
+        UPDATE runtime_work_items
         SET heartbeat_at = #{now}
-        WHERE boot_id = #{bootId}
-          AND status = 0
+        WHERE work_class = 'run'
+          AND boot_id = #{bootId}
+          AND COALESCE(status_code,0) = 0
           AND deleted = 0
     </update>
 
     <select id="queryFirstNonBlankQueriesBySessionIds" resultMap="DialogueRunViewMap">
         SELECT r.session_id, r.query_text
-        FROM ai_agent_dialogue_run r
+        FROM runtime_work_items r
         INNER JOIN (
-            SELECT session_id, MIN(id) AS first_id
-            FROM ai_agent_dialogue_run
-            WHERE deleted = 0
+            SELECT session_id, MIN(legacy_id) AS first_id
+            FROM runtime_work_items
+            WHERE work_class = 'run' AND deleted = 0
               AND query_text IS NOT NULL
               AND TRIM(query_text) &lt;&gt; ''
               AND session_id IN
@@ -311,30 +317,30 @@
                   #{sessionId}
               </foreach>
             GROUP BY session_id
-        ) first_run ON first_run.first_id = r.id
+        ) first_run ON first_run.first_id = r.legacy_id
     </select>
 
     <select id="queryBySessionIdAfter" resultMap="DialogueRunViewMap">
         SELECT <include refid="dialogueRunSummaryViewColumns"/>
-        FROM ai_agent_dialogue_run
-        WHERE session_id = #{sessionId}
+        FROM runtime_work_items
+        WHERE work_class = 'run' AND session_id = #{sessionId}
           AND deleted = 0
           <if test="afterCreateTime != null and afterId != null">
-              AND (create_time &gt; #{afterCreateTime}
-                   OR (create_time = #{afterCreateTime} AND id &gt; #{afterId}))
+              AND (created_at &gt; #{afterCreateTime}
+                   OR (created_at = #{afterCreateTime} AND legacy_id &gt; #{afterId}))
           </if>
-        ORDER BY create_time ASC, id ASC
+        ORDER BY created_at ASC, legacy_id ASC
         LIMIT #{limit}
     </select>
 
     <select id="queryBySessionIdBefore" resultMap="DialogueRunViewMap">
         SELECT <include refid="dialogueRunSummaryViewColumns"/>
-        FROM ai_agent_dialogue_run
-        WHERE session_id = #{sessionId}
+        FROM runtime_work_items
+        WHERE work_class = 'run' AND session_id = #{sessionId}
           AND deleted = 0
-          AND (create_time &lt; #{beforeCreateTime}
-               OR (create_time = #{beforeCreateTime} AND id &lt; #{beforeId}))
-        ORDER BY create_time DESC, id DESC
+          AND (created_at &lt; #{beforeCreateTime}
+               OR (created_at = #{beforeCreateTime} AND legacy_id &lt; #{beforeId}))
+        ORDER BY created_at DESC, legacy_id DESC
         LIMIT #{limit}
     </select>
 
@@ -350,18 +356,19 @@
           AND deleted = 0
           AND run_id IN (
               SELECT request_id
-              FROM ai_agent_dialogue_run
-              WHERE session_id = #{sessionId}
+              FROM runtime_work_items
+              WHERE work_class = 'run' AND session_id = #{sessionId}
                 AND deleted = 0
                 AND turn_id = #{turnId}
           )
     </update>
 
     <update id="softDeleteRunsByTurn">
-        UPDATE ai_agent_dialogue_run
+        UPDATE runtime_work_items
         SET deleted = 1,
-            update_time = NOW()
-        WHERE session_id = #{sessionId}
+            updated_at = NOW(3)
+        WHERE work_class = 'run'
+          AND session_id = #{sessionId}
           AND deleted = 0
           AND turn_id = #{turnId}
     </update>
@@ -373,46 +380,46 @@
     <update id="recomputeSessionAfterRewind">
         UPDATE sessions
         SET run_count = (
-                SELECT COUNT(*) FROM ai_agent_dialogue_run r
-                WHERE r.session_id = #{sessionId} AND r.deleted = 0
+                SELECT COUNT(*) FROM runtime_work_items r
+                WHERE r.work_class = 'run' AND r.session_id = #{sessionId} AND r.deleted = 0
             ),
             finished_run_count = (
-                SELECT COUNT(*) FROM ai_agent_dialogue_run r
-                WHERE r.session_id = #{sessionId} AND r.deleted = 0 AND r.status = 1
+                SELECT COUNT(*) FROM runtime_work_items r
+                WHERE r.work_class = 'run' AND r.session_id = #{sessionId} AND r.deleted = 0 AND r.status_code = 1
             ),
             failed_run_count = (
-                SELECT COUNT(*) FROM ai_agent_dialogue_run r
-                WHERE r.session_id = #{sessionId} AND r.deleted = 0
-                  AND r.status IN (2, 3, 4)
+                SELECT COUNT(*) FROM runtime_work_items r
+                WHERE r.work_class = 'run' AND r.session_id = #{sessionId} AND r.deleted = 0
+                  AND r.status_code IN (2, 3, 4)
             ),
             latest_request_id = (
-                SELECT r.request_id FROM ai_agent_dialogue_run r
-                WHERE r.session_id = #{sessionId} AND r.deleted = 0
-                ORDER BY r.create_time DESC, r.id DESC LIMIT 1
+                SELECT r.request_id FROM runtime_work_items r
+                WHERE r.work_class = 'run' AND r.session_id = #{sessionId} AND r.deleted = 0
+                ORDER BY r.created_at DESC, r.legacy_id DESC LIMIT 1
             ),
             latest_query_text = (
-                SELECT r.query_text FROM ai_agent_dialogue_run r
-                WHERE r.session_id = #{sessionId} AND r.deleted = 0
-                ORDER BY r.create_time DESC, r.id DESC LIMIT 1
+                SELECT r.query_text FROM runtime_work_items r
+                WHERE r.work_class = 'run' AND r.session_id = #{sessionId} AND r.deleted = 0
+                ORDER BY r.created_at DESC, r.legacy_id DESC LIMIT 1
             ),
             latest_summary_text = (
-                SELECT r.final_summary_text FROM ai_agent_dialogue_run r
-                WHERE r.session_id = #{sessionId} AND r.deleted = 0
-                ORDER BY r.create_time DESC, r.id DESC LIMIT 1
+                SELECT r.final_summary_text FROM runtime_work_items r
+                WHERE r.work_class = 'run' AND r.session_id = #{sessionId} AND r.deleted = 0
+                ORDER BY r.created_at DESC, r.legacy_id DESC LIMIT 1
             ),
             title = CASE
                 WHEN title_source IN ('default', 'first_input', 'generated') THEN
                     CASE
                         WHEN (
-                            SELECT r.query_text FROM ai_agent_dialogue_run r
-                            WHERE r.session_id = #{sessionId} AND r.deleted = 0
+                            SELECT r.query_text FROM runtime_work_items r
+                            WHERE r.work_class = 'run' AND r.session_id = #{sessionId} AND r.deleted = 0
                               AND r.query_text IS NOT NULL AND TRIM(r.query_text) &lt;&gt; ''
-                            ORDER BY r.create_time ASC, r.id ASC LIMIT 1
+                            ORDER BY r.created_at ASC, r.legacy_id ASC LIMIT 1
                         ) IS NOT NULL THEN LEFT(TRIM((
-                            SELECT r.query_text FROM ai_agent_dialogue_run r
-                            WHERE r.session_id = #{sessionId} AND r.deleted = 0
+                            SELECT r.query_text FROM runtime_work_items r
+                            WHERE r.work_class = 'run' AND r.session_id = #{sessionId} AND r.deleted = 0
                               AND r.query_text IS NOT NULL AND TRIM(r.query_text) &lt;&gt; ''
-                            ORDER BY r.create_time ASC, r.id ASC LIMIT 1
+                            ORDER BY r.created_at ASC, r.legacy_id ASC LIMIT 1
                         )), 30)
                         ELSE '新对话'
                     END
@@ -430,31 +437,31 @@
                 WHEN title_source IN ('default', 'first_input', 'generated') THEN
                     CASE
                         WHEN (
-                            SELECT r.query_text FROM ai_agent_dialogue_run r
-                            WHERE r.session_id = #{sessionId} AND r.deleted = 0
+                            SELECT r.query_text FROM runtime_work_items r
+                            WHERE r.work_class = 'run' AND r.session_id = #{sessionId} AND r.deleted = 0
                               AND r.query_text IS NOT NULL AND TRIM(r.query_text) &lt;&gt; ''
-                            ORDER BY r.create_time ASC, r.id ASC LIMIT 1
+                            ORDER BY r.created_at ASC, r.legacy_id ASC LIMIT 1
                         ) IS NOT NULL THEN 'first_input'
                         ELSE 'default'
                     END
                 ELSE title_source
             END,
             run_status = COALESCE((
-                SELECT r.status FROM ai_agent_dialogue_run r
-                WHERE r.session_id = #{sessionId} AND r.deleted = 0
-                ORDER BY r.create_time DESC, r.id DESC LIMIT 1
+                SELECT r.status_code FROM runtime_work_items r
+                WHERE r.work_class = 'run' AND r.session_id = #{sessionId} AND r.deleted = 0
+                ORDER BY r.created_at DESC, r.legacy_id DESC LIMIT 1
             ), 1),
             last_active_at = COALESCE((
-                SELECT COALESCE(r.finished_at, r.started_at, r.create_time)
-                FROM ai_agent_dialogue_run r
-                WHERE r.session_id = #{sessionId} AND r.deleted = 0
-                ORDER BY r.create_time DESC, r.id DESC LIMIT 1
+                SELECT COALESCE(r.finished_at, r.started_at, r.created_at)
+                FROM runtime_work_items r
+                WHERE r.work_class = 'run' AND r.session_id = #{sessionId} AND r.deleted = 0
+                ORDER BY r.created_at DESC, r.legacy_id DESC LIMIT 1
             ), NOW()),
             updated_at = COALESCE((
-                SELECT COALESCE(r.finished_at, r.started_at, r.create_time)
-                FROM ai_agent_dialogue_run r
-                WHERE r.session_id = #{sessionId} AND r.deleted = 0
-                ORDER BY r.create_time DESC, r.id DESC LIMIT 1
+                SELECT COALESCE(r.finished_at, r.started_at, r.created_at)
+                FROM runtime_work_items r
+                WHERE r.work_class = 'run' AND r.session_id = #{sessionId} AND r.deleted = 0
+                ORDER BY r.created_at DESC, r.legacy_id DESC LIMIT 1
             ), NOW())
         WHERE session_id = #{sessionId}
           AND status &lt;&gt; 'deleted'

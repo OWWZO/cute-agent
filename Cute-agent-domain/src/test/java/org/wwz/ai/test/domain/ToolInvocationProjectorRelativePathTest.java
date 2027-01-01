@@ -6,11 +6,9 @@ import org.wwz.ai.domain.agent.ledger.model.ArtifactView;
 import org.wwz.ai.domain.agent.ledger.model.ToolInvocationView;
 import org.wwz.ai.domain.agent.runtime.llm.content.ModelContent;
 import org.wwz.ai.domain.agent.ledger.model.replay.ProjectedReplayEvent;
-import org.wwz.ai.domain.agent.ledger.model.tooloutput.CanvasPublishToolOutput;
 import org.wwz.ai.domain.agent.ledger.model.tooloutput.ImageGenerationToolOutput;
 import org.wwz.ai.domain.agent.ledger.model.tooloutput.ToolFileRef;
 import org.wwz.ai.domain.agent.ledger.model.tooloutput.ToolFileRefMapper;
-import org.wwz.ai.domain.agent.ledger.replay.projector.impl.CanvasPublishToolInvocationProjector;
 import org.wwz.ai.domain.agent.ledger.replay.projector.impl.DefaultToolInvocationProjector;
 import org.wwz.ai.domain.agent.ledger.replay.projector.impl.ImageGenerationToolInvocationProjector;
 import org.wwz.ai.domain.agent.runtime.stream.AgentStreamAccumulator;
@@ -44,40 +42,6 @@ public class ToolInvocationProjectorRelativePathTest {
         Assert.assertEquals("site/css/style.css", events.get(0).getArtifactRefs().get(0).get("originFileName"));
     }
 
-    @Test
-    public void canvasReplayEnrichesFileInfoFromArtifactMetadata() {
-        ArtifactView html = ArtifactView.builder()
-                .fileName("index.html")
-                .storageKey("artifact-index")
-                .downloadUrl("https://file.example.com/site/index.html")
-                .previewUrl("https://file.example.com/preview/site/index.html")
-                .metadataJson("{\"relativePath\":\"site/index.html\"}")
-                .build();
-        CanvasPublishToolOutput output = CanvasPublishToolOutput.builder()
-                .title("页面")
-                .primaryFileName("index.html")
-                .previewUrl(html.getPreviewUrl())
-                .downloadUrl(html.getDownloadUrl())
-                .fileRefs(List.of(ToolFileRef.builder()
-                        .fileName("index.html")
-                        .downloadUrl(html.getDownloadUrl())
-                        .previewUrl(html.getPreviewUrl())
-                        .build()))
-                .build();
-        ToolInvocationView invocation = ToolInvocationView.builder()
-                .toolCallId("call-canvas-001")
-                .toolName("canvas_publish")
-                .structuredOutput(output)
-                .build();
-
-        List<ProjectedReplayEvent> events = new CanvasPublishToolInvocationProjector()
-                .project(invocation, List.of(html), new AgentStreamAccumulator());
-
-        Map<String, Object> response = castMap(events.get(0).getResultMap());
-        List<?> fileInfo = (List<?>) response.get("fileInfo");
-        Assert.assertEquals("site/index.html", castMap(fileInfo.get(0)).get("relativePath"));
-        Assert.assertEquals("site/index.html", events.get(0).getArtifactRefs().get(0).get("relativePath"));
-    }
 
     @Test
     public void mapperKeepsRelativePathFromFileInfo() {

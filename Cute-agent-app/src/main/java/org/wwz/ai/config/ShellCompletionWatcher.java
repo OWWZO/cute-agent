@@ -79,7 +79,7 @@ public class ShellCompletionWatcher {
 
     private void pollOnce() throws Exception {
         CuteConfig config = dependencies.getCuteConfig();
-        if (config == null || StringUtils.isBlank(config.getCodeInterpreterUrl())
+        if (config == null || StringUtils.isBlank(config.getCuteToolUrl())
                 || dependencies.getRemoteHttpPort() == null) {
             return;
         }
@@ -90,7 +90,7 @@ public class ShellCompletionWatcher {
             log.debug("shell completion sweep skipped: internal secret is not configured");
             return;
         }
-        String base = StringUtils.removeEnd(config.getCodeInterpreterUrl().trim(), "/");
+        String base = StringUtils.removeEnd(config.getCuteToolUrl().trim(), "/");
         String pendingPath = "/v1/shell/completions/pending?limit=" + PENDING_LIMIT;
         String body = dependencies.getRemoteHttpPort().execute(
                 RemoteHttpRequest.builder()

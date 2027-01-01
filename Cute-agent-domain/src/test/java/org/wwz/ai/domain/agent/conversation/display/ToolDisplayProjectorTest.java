@@ -433,7 +433,7 @@ public class ToolDisplayProjectorTest {
     @Test
     public void projectsProducedFilesRelativePathAsHomePathIdentity() {
         ToolDisplayProjector.Projection projection = ToolDisplayProjector.project(
-                "code_interpreter",
+                "data_analysis",
                 Map.of("code", "plot()"),
                 Map.of("produced_files", List.of(Map.of(
                         "file_name", "chart.png",
@@ -627,37 +627,6 @@ public class ToolDisplayProjectorTest {
         Assert.assertEquals("cat.png", display.files().get(0).name());
         Assert.assertEquals("data/cat.png", display.files().get(0).path());
         Assert.assertEquals("https://files.example.com/cat.png", display.files().get(0).url());
-        Assert.assertNull(display.text());
-        Assert.assertEquals("", projection.text());
-    }
-
-    @Test
-    public void projectsCanvasPublishAsArtifactFileWithoutRawJson() {
-        ToolDisplayProjector.Projection projection = ToolDisplayProjector.project(
-                "canvas_publish",
-                Map.of("html_path", "pages/index.html"),
-                Map.of(
-                        "tool", "canvas_publish",
-                        "ok", true,
-                        "message", "Canvas published.",
-                        "title", "工具实测预览页",
-                        "mode", "html",
-                        "fileName", "index.html",
-                        "relativePath", "pages/index.html",
-                        "openInPanel", false,
-                        "salvaged", false
-                ),
-                null,
-                Map.of(),
-                false,
-                false
-        );
-
-        Assert.assertEquals("artifacts", projection.display().kind());
-        ToolDisplay.Artifacts display = (ToolDisplay.Artifacts) projection.display();
-        Assert.assertEquals("工具实测预览页", display.summary());
-        Assert.assertEquals(1, display.files().size());
-        Assert.assertEquals("pages/index.html", display.files().get(0).path());
         Assert.assertNull(display.text());
         Assert.assertEquals("", projection.text());
     }

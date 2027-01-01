@@ -24,7 +24,7 @@ public class CodeExecutionToolTest {
                  "fileInfo":[{"fileName":"chart.png","domainUrl":"https://file.example.com/preview/chart.png","ossUrl":"https://file.example.com/download/chart.png","fileSize":42}]}
                 """;
         CuteConfig config = new CuteConfig();
-        ReflectionTestUtils.setField(config, "codeInterpreterUrl", "http://cute-tool");
+        ReflectionTestUtils.setField(config, "cuteToolUrl", "http://cute-tool");
         AgentContext context = AgentContext.builder()
                 .requestId("req-code-001")
                 .sessionId("session-code-001")
@@ -67,7 +67,7 @@ public class CodeExecutionToolTest {
                 "error", errorPath,
                 "fileInfo", java.util.List.of()));
         CuteConfig config = new CuteConfig();
-        ReflectionTestUtils.setField(config, "codeInterpreterUrl", "http://cute-tool");
+        ReflectionTestUtils.setField(config, "cuteToolUrl", "http://cute-tool");
         AgentContext context = AgentContext.builder()
                 .requestId("req-code-paths")
                 .sessionId("session-code-paths")
@@ -141,7 +141,7 @@ public class CodeExecutionToolTest {
 
     private static ToolResultPayload executeWith(RemoteHttpPort httpPort, String source) {
         CuteConfig config = new CuteConfig();
-        ReflectionTestUtils.setField(config, "codeInterpreterUrl", "http://cute-tool");
+        ReflectionTestUtils.setField(config, "cuteToolUrl", "http://cute-tool");
         AgentContext context = AgentContext.builder()
                 .requestId("req-code-business")
                 .sessionId("session-code-business")
@@ -173,7 +173,7 @@ public class CodeExecutionToolTest {
                     """;
         };
         CuteConfig config = new CuteConfig();
-        ReflectionTestUtils.setField(config, "codeInterpreterUrl", "http://cute-tool");
+        ReflectionTestUtils.setField(config, "cuteToolUrl", "http://cute-tool");
         String workspaceRoot = java.nio.file.Path.of(
                         System.getProperty("java.io.tmpdir"), "cute-ws-align", "session-code-001")
                 .toAbsolutePath()

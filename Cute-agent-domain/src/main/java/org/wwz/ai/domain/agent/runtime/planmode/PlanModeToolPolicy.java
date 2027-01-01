@@ -67,8 +67,6 @@ public final class PlanModeToolPolicy {
     private static final Set<String> MUTATING = Set.of(
             "workspace_write",
             "workspace_edit",
-            "code_interpreter",
-            "canvas_publish",
             "image_generation",
             DataQueryToolNames.RUN_SQL,
             "multimodal_agent"

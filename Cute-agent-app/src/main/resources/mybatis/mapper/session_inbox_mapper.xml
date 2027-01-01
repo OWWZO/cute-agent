@@ -26,26 +26,26 @@
     </resultMap>
 
     <sql id="columns">
-        id, session_id, kind, visibility, state, idempotency_key, payload_json,
+        legacy_id AS id, session_id, submission_kind AS kind, routing_scope AS visibility, state, idempotency_key, payload_json,
         source_run_id, claimed_by_run_id, lease_until_ms, attempt_count,
         next_attempt_at_ms, last_attempt_at_ms, last_error_code, last_error_msg, created_at_ms,
         delivered_at_ms, create_time, update_time, deleted
     </sql>
 
     <insert id="insertIfAbsent" parameterType="org.wwz.ai.infrastructure.dao.cute.po.SessionInboxPO">
-        INSERT INTO ai_agent_session_inbox (
-            session_id, kind, visibility, state, idempotency_key, payload_json,
-            source_run_id, created_at_ms, create_time, update_time, deleted
+        INSERT INTO agent_message_mailbox (
+            submission_id, session_id, agent_id, accepted_ordinal, submission_kind, routing_scope, state,
+            idempotency_key, payload_json, source_run_id, created_at_ms, accepted_at, create_time, update_time, deleted
         ) VALUES (
-            #{sessionId}, #{kind}, #{visibility}, #{state}, #{idempotencyKey}, #{payloadJson},
-            #{sourceRunId}, #{createdAtMs}, NOW(), NOW(), 0
+            UUID(), #{sessionId}, #{sessionId}, COALESCE(#{createdAtMs}, 0), #{kind}, #{visibility}, #{state},
+            #{idempotencyKey}, #{payloadJson}, #{sourceRunId}, #{createdAtMs}, NOW(3), NOW(), NOW(), 0
         )
-        ON DUPLICATE KEY UPDATE id = id
+        ON DUPLICATE KEY UPDATE legacy_id = legacy_id
     </insert>
 
     <select id="selectByKey" resultMap="SessionInboxMap">
         SELECT <include refid="columns"/>
-        FROM ai_agent_session_inbox
+        FROM agent_message_mailbox
         WHERE session_id = #{sessionId}
           AND idempotency_key = #{idempotencyKey}
           AND deleted = 0
@@ -54,9 +54,9 @@
 
     <select id="selectClaimableForUpdate" resultMap="SessionInboxMap">
         SELECT <include refid="columns"/>
-        FROM ai_agent_session_inbox
+        FROM agent_message_mailbox
         WHERE session_id = #{sessionId}
-          AND kind = #{kind}
+          AND submission_kind = #{kind}
           AND deleted = 0
           AND attempt_count &lt; #{maxAttempts}
           AND (
@@ -64,13 +64,13 @@
              AND (next_attempt_at_ms IS NULL OR next_attempt_at_ms &lt;= #{nowMs}))
             OR (state = 'CLAIMED' AND lease_until_ms &lt; #{nowMs})
           )
-        ORDER BY id ASC
+        ORDER BY legacy_id ASC
         LIMIT #{limit}
         FOR UPDATE
     </select>
 
     <update id="markClaimed">
-        UPDATE ai_agent_session_inbox
+        UPDATE agent_message_mailbox
         SET state = 'CLAIMED',
             claimed_by_run_id = #{runId},
             lease_until_ms = #{leaseUntilMs},
@@ -78,7 +78,7 @@
             last_attempt_at_ms = #{nowMs},
             next_attempt_at_ms = NULL,
             update_time = NOW()
-        WHERE id IN
+        WHERE legacy_id IN
         <foreach collection="ids" item="id" open="(" separator="," close=")">
             #{id}
         </foreach>
@@ -93,23 +93,23 @@
 
     <select id="selectClaimedByRun" resultMap="SessionInboxMap">
         SELECT <include refid="columns"/>
-        FROM ai_agent_session_inbox
+        FROM agent_message_mailbox
         WHERE session_id = #{sessionId}
           AND claimed_by_run_id = #{runId}
           AND state = 'CLAIMED'
           AND deleted = 0
         <if test="ids != null and ids.size() > 0">
-          AND id IN
+          AND legacy_id IN
           <foreach collection="ids" item="id" open="(" separator="," close=")">
             #{id}
           </foreach>
         </if>
-        ORDER BY id ASC
+        ORDER BY legacy_id ASC
         LIMIT #{limit}
     </select>
 
     <update id="releaseClaimForRetry">
-        UPDATE ai_agent_session_inbox
+        UPDATE agent_message_mailbox
         SET state = #{state},
             claimed_by_run_id = NULL,
             lease_until_ms = NULL,
@@ -117,7 +117,7 @@
             last_error_code = #{errorCode},
             last_error_msg = #{errorMsg},
             update_time = NOW()
-        WHERE id = #{id}
+        WHERE legacy_id = #{id}
           AND session_id = #{sessionId}
           AND claimed_by_run_id = #{runId}
           AND state = 'CLAIMED'
@@ -125,13 +125,13 @@
     </update>
 
     <update id="releaseClaimForStop">
-        UPDATE ai_agent_session_inbox
+        UPDATE agent_message_mailbox
         SET state = 'HELD',
             claimed_by_run_id = NULL,
             lease_until_ms = NULL,
             next_attempt_at_ms = NULL,
             update_time = NOW()
-        WHERE id = #{id}
+        WHERE legacy_id = #{id}
           AND session_id = #{sessionId}
           AND claimed_by_run_id = #{runId}
           AND state = 'CLAIMED'
@@ -139,7 +139,7 @@
     </update>
 
     <update id="retryFailed">
-        UPDATE ai_agent_session_inbox
+        UPDATE agent_message_mailbox
         SET state = 'PENDING',
             attempt_count = 0,
             next_attempt_at_ms = NULL,
@@ -147,14 +147,14 @@
             last_error_code = NULL,
             last_error_msg = NULL,
             update_time = NOW()
-        WHERE id = #{itemId}
+        WHERE legacy_id = #{itemId}
           AND session_id = #{sessionId}
           AND state = 'FAILED'
           AND deleted = 0
     </update>
 
     <update id="ackDelivered">
-        UPDATE ai_agent_session_inbox
+        UPDATE agent_message_mailbox
         SET state = 'DELIVERED',
             delivered_at_ms = #{deliveredAtMs},
             claimed_by_run_id = NULL,
@@ -163,7 +163,7 @@
             last_error_code = NULL,
             last_error_msg = NULL,
             update_time = NOW()
-        WHERE id IN
+        WHERE legacy_id IN
         <foreach collection="ids" item="id" open="(" separator="," close=")">
             #{id}
         </foreach>
@@ -176,7 +176,7 @@
     </update>
 
     <update id="releaseClaims">
-        UPDATE ai_agent_session_inbox
+        UPDATE agent_message_mailbox
         SET state = 'PENDING',
             claimed_by_run_id = NULL,
             lease_until_ms = NULL,
@@ -188,13 +188,13 @@
     </update>
 
     <update id="releaseClaimsByIds">
-        UPDATE ai_agent_session_inbox
+        UPDATE agent_message_mailbox
         SET state = 'PENDING',
             claimed_by_run_id = NULL,
             lease_until_ms = NULL,
             update_time = NOW()
         WHERE session_id = #{sessionId}
-          AND id IN
+          AND legacy_id IN
         <foreach collection="ids" item="id" open="(" separator="," close=")">
             #{id}
         </foreach>
@@ -204,19 +204,19 @@
     </update>
 
     <update id="holdPendingUserMessages">
-        UPDATE ai_agent_session_inbox
+        UPDATE agent_message_mailbox
         SET state = 'HELD',
             claimed_by_run_id = NULL,
             lease_until_ms = NULL,
             update_time = NOW()
         WHERE session_id = #{sessionId}
-          AND kind = 'USER_MESSAGE'
+          AND submission_kind = 'USER_MESSAGE'
           AND state IN ('PENDING', 'CLAIMED')
           AND deleted = 0
     </update>
 
     <update id="releaseHeldUserMessages">
-        UPDATE ai_agent_session_inbox
+        UPDATE agent_message_mailbox
         SET state = 'PENDING',
             attempt_count = 0,
             next_attempt_at_ms = NULL,
@@ -225,7 +225,7 @@
             last_error_msg = NULL,
             update_time = NOW()
         WHERE session_id = #{sessionId}
-          AND kind = 'USER_MESSAGE'
+          AND submission_kind = 'USER_MESSAGE'
           AND state = 'HELD'
           AND deleted = 0
         <if test="idempotencyKey != null and idempotencyKey != ''">
@@ -235,7 +235,7 @@
 
     <select id="countOutstanding" resultType="int">
         SELECT COUNT(*)
-        FROM ai_agent_session_inbox
+        FROM agent_message_mailbox
         WHERE session_id = #{sessionId}
           AND state IN ('PENDING', 'CLAIMED')
           AND deleted = 0
@@ -243,9 +243,9 @@
 
     <select id="countDeliverableKind" resultType="int">
         SELECT COUNT(*)
-        FROM ai_agent_session_inbox
+        FROM agent_message_mailbox
         WHERE session_id = #{sessionId}
-          AND kind = #{kind}
+          AND submission_kind = #{kind}
           AND deleted = 0
           AND attempt_count &lt; #{maxAttempts}
           AND (
@@ -257,9 +257,9 @@
 
     <select id="countDeliverableKindExceptRun" resultType="int">
         SELECT COUNT(*)
-        FROM ai_agent_session_inbox
+        FROM agent_message_mailbox
         WHERE session_id = #{sessionId}
-          AND kind = #{kind}
+          AND submission_kind = #{kind}
           AND deleted = 0
           AND attempt_count &lt; #{maxAttempts}
           AND (
@@ -271,9 +271,9 @@
 
     <select id="selectNextDeliverableAtMs" resultType="java.lang.Long">
         SELECT MIN(COALESCE(next_attempt_at_ms, #{nowMs}))
-        FROM ai_agent_session_inbox
+        FROM agent_message_mailbox
         WHERE session_id = #{sessionId}
-          AND kind = #{kind}
+          AND submission_kind = #{kind}
           AND deleted = 0
           AND attempt_count &lt; #{maxAttempts}
           AND (
@@ -283,7 +283,7 @@
     </select>
 
     <update id="failExhausted">
-        UPDATE ai_agent_session_inbox
+        UPDATE agent_message_mailbox
         SET state = 'FAILED',
             claimed_by_run_id = NULL,
             lease_until_ms = NULL,
@@ -292,7 +292,7 @@
             last_error_msg = COALESCE(last_error_msg, '消息投递重试次数已用尽'),
             update_time = NOW()
         WHERE session_id = #{sessionId}
-          AND kind = #{kind}
+          AND submission_kind = #{kind}
           AND deleted = 0
           AND attempt_count &gt;= #{maxAttempts}
           AND (
@@ -303,18 +303,18 @@
 
     <select id="countHeldUserMessages" resultType="int">
         SELECT COUNT(*)
-        FROM ai_agent_session_inbox
+        FROM agent_message_mailbox
         WHERE session_id = #{sessionId}
-          AND kind = 'USER_MESSAGE'
+          AND submission_kind = 'USER_MESSAGE'
           AND state = 'HELD'
           AND deleted = 0
     </select>
 
     <select id="selectFirstDeliverableUser" resultMap="SessionInboxMap">
         SELECT <include refid="columns"/>
-        FROM ai_agent_session_inbox
+        FROM agent_message_mailbox
         WHERE session_id = #{sessionId}
-          AND kind = 'USER_MESSAGE'
+          AND submission_kind = 'USER_MESSAGE'
           AND deleted = 0
           AND attempt_count &lt; #{maxAttempts}
           AND (
@@ -322,37 +322,37 @@
              AND (next_attempt_at_ms IS NULL OR next_attempt_at_ms &lt;= #{nowMs}))
             OR (state = 'CLAIMED' AND lease_until_ms &lt; #{nowMs})
           )
-        ORDER BY id ASC
+        ORDER BY legacy_id ASC
         LIMIT 1
     </select>
 
     <select id="selectOutstandingUserMessages" resultMap="SessionInboxMap">
         SELECT <include refid="columns"/>
-        FROM ai_agent_session_inbox
+        FROM agent_message_mailbox
         WHERE session_id = #{sessionId}
-          AND kind = 'USER_MESSAGE'
+          AND submission_kind = 'USER_MESSAGE'
           AND deleted = 0
           AND state IN ('PENDING', 'HELD', 'FAILED')
-        ORDER BY id ASC
+        ORDER BY legacy_id ASC
         LIMIT #{limit}
     </select>
 
     <select id="selectByIdAndSession" resultMap="SessionInboxMap">
         SELECT <include refid="columns"/>
-        FROM ai_agent_session_inbox
-        WHERE id = #{itemId}
+        FROM agent_message_mailbox
+        WHERE legacy_id = #{itemId}
           AND session_id = #{sessionId}
           AND deleted = 0
         LIMIT 1
     </select>
 
     <update id="cancelPending">
-        UPDATE ai_agent_session_inbox
+        UPDATE agent_message_mailbox
         SET state = 'CANCELLED',
             claimed_by_run_id = NULL,
             lease_until_ms = NULL,
             update_time = NOW()
-        WHERE id = #{itemId}
+        WHERE legacy_id = #{itemId}
           AND session_id = #{sessionId}
           AND state IN ('PENDING', 'HELD', 'FAILED')
           AND deleted = 0
@@ -360,9 +360,9 @@
 
     <select id="countCancelledUserMessages" resultType="int">
         SELECT COUNT(*)
-        FROM ai_agent_session_inbox
+        FROM agent_message_mailbox
         WHERE session_id = #{sessionId}
-          AND kind = 'USER_MESSAGE'
+          AND submission_kind = 'USER_MESSAGE'
           AND state = 'CANCELLED'
           AND deleted = 0
     </select>

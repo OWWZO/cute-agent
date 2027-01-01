@@ -9,7 +9,6 @@ import org.wwz.ai.domain.agent.runtime.tool.common.AgentOutputFormatter;
 import org.wwz.ai.domain.agent.runtime.tool.common.SessionSearchTool;
 import org.wwz.ai.domain.agent.runtime.tool.common.WebFetchTool;
 import org.wwz.ai.domain.agent.runtime.tool.common.WebSearchTool;
-import org.wwz.ai.domain.agent.runtime.tool.common.canvas.CanvasToolNames;
 import org.wwz.ai.domain.agent.runtime.tool.common.mcp.McpToolNames;
 import org.wwz.ai.domain.agent.runtime.tool.common.cuteui.CuteUiToolNames;
 import org.wwz.ai.domain.agent.runtime.tool.common.planmode.AskUserQuestionTool;
@@ -71,7 +70,6 @@ public final class ToolObservationFormatter {
             Map.entry(TaskToolNames.EXIT_PLAN_MODE, ToolObservationFormatter::projectExitPlanMode),
             Map.entry(AskUserQuestionTool.NAME, ToolObservationFormatter::projectAskUserQuestion),
             Map.entry(RequestDesktopControlTool.NAME, ToolObservationFormatter::projectDesktopControl),
-            Map.entry(CanvasToolNames.CANVAS_PUBLISH, ToolObservationFormatter::projectCanvasPublish),
             Map.entry(McpToolNames.TOOL_SEARCH, ToolObservationFormatter::projectToolSearch),
             Map.entry(McpToolNames.TOOL_DESCRIBE, ToolObservationFormatter::projectToolDescribe),
             Map.entry(McpToolNames.TOOL_CALL, ToolObservationFormatter::projectToolCall),
@@ -1457,28 +1455,6 @@ public final class ToolObservationFormatter {
             out.append("reason: ").append(reason);
         }
         return out.length() == 0 ? null : out.toString();
-    }
-
-    // ---- canvas ----
-
-    private static String projectCanvasPublish(Map<?, ?> data) {
-        String message = text(data.get("message"));
-        if (StringUtils.isBlank(message)) {
-            return null;
-        }
-        StringBuilder out = new StringBuilder(message);
-        String relativePath = text(data.get("relativePath"));
-        if (StringUtils.isNotBlank(relativePath)) {
-            out.append('\n').append(relativePath);
-        }
-        String title = text(data.get("title"));
-        if (StringUtils.isNotBlank(title)) {
-            out.append("\ntitle: ").append(title);
-        }
-        if (Boolean.TRUE.equals(data.get("salvaged"))) {
-            out.append("\n[html salvaged]");
-        }
-        return out.toString();
     }
 
     // ---- ToolSearch / ToolDescribe / memory ----
