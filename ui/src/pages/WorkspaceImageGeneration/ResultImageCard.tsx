@@ -1,7 +1,10 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Download, ImageOff, Maximize2, RefreshCcw } from "lucide-react";
 
 import { FadeImage } from "@/components/ui/fade-image";
+import { ImageDotMatrix } from "@/components/ui/image-dot-matrix";
+import { IMAGE_GENERATION, imageRevealStaggerMs } from "@/lib/motion";
+import { useDelayedFlag } from "@/hooks/useDelayedFlag";
 
 import { downloadFile } from "@/utils";
 
@@ -23,6 +26,13 @@ export interface ResultImageCardProps {
    * 后端没有删除接口，不造「移除」假动作；无提示词时不传此回调。
    */
   onRegenerate?: () => void;
+  /**
+   * 仅新生成批次为 true：decode 后走 Halftone 点阵揭示。
+   * 历史图/缩略图秒到，不走等待揭示流程（DESIGN.md §22.6）。
+   */
+  reveal?: boolean;
+  /** 同批多图错峰序号，间隔递增不等距。 */
+  revealIndex?: number;
 }
 
 /**
@@ -67,6 +77,8 @@ export function ResultImageCardView({
   prompt,
   onPreview,
   onRegenerate,
+  reveal = false,
+  revealIndex = 0,
   loadFailed,
   onLoadFailed,
 }: ResultImageCardProps & {
@@ -74,6 +86,43 @@ export function ResultImageCardView({
   onLoadFailed: () => void;
 }) {
   const aspectRatio = aspectRatioForSize(size) || "1 / 1";
+  // 揭示只认挂载时的 reveal：父级清掉新图标记后不中断进行中的揭示。
+  const [revealArmed] = useState(reveal);
+  const [decoded, setDecoded] = useState(false);
+  const [revealDone, setRevealDone] = useState(false);
+  const mountedAtRef = useRef(performance.now());
+  // 点阵层 300ms 防闪：decode 快于防闪窗直接揭示，不闪一帧点阵；
+  // 慢于防闪窗先呼吸等待，decode 后转 Halftone 收缩揭示。
+  const overlayVisible = useDelayedFlag(
+    revealArmed && !revealDone && !loadFailed,
+    IMAGE_GENERATION.antiFlashMs,
+    0
+  );
+
+  useEffect(() => {
+    if (!revealArmed || loadFailed) return;
+    let cancelled = false;
+    const image = new Image();
+    image.src = url;
+    image
+      .decode()
+      .then(() => {
+        if (cancelled) return;
+        // 300ms 内就绪跳过点阵直接揭示，避免闪一帧点阵。
+        if (performance.now() - mountedAtRef.current < IMAGE_GENERATION.antiFlashMs) {
+          setRevealDone(true);
+        } else {
+          setDecoded(true);
+        }
+      })
+      .catch(() => {
+        // decode 失败交给 FadeImage 的 onError 候选链处理，不在此判失效。
+        if (!cancelled) setRevealDone(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [loadFailed, revealArmed, url]);
   if (loadFailed) {
     return (
       <div
@@ -107,7 +156,15 @@ export function ResultImageCardView({
         className="absolute inset-0 z-10 h-full w-full cursor-zoom-in"
         aria-label={`预览 ${label}`}
       />
-      <div className="h-full w-full" style={checkerboardStyle}>
+      <div className="relative h-full w-full" style={checkerboardStyle}>
+        {overlayVisible ? (
+          <ImageDotMatrix
+            mode={decoded ? "reveal" : "waiting"}
+            delayMs={imageRevealStaggerMs(revealIndex)}
+            onRevealDone={() => setRevealDone(true)}
+            className="z-[5]"
+          />
+        ) : null}
         <FadeImage
           src={url}
           alt={label}

@@ -120,3 +120,41 @@ describe("ResultImageCard 失效兜底（B组）", () => {
     container.remove();
   });
 });
+
+import { IMAGE_GENERATION, imageRevealStaggerMs } from "@/lib/motion";
+
+describe("生图点阵揭示（§22.6）", () => {
+  it("历史图不走揭示：无点阵层", () => {
+    const html = renderCard(false);
+    expect(html).not.toContain("image-dot-matrix");
+  });
+
+  it("新图揭示有 300ms 防闪：首帧不出点阵", () => {
+    const html = renderToStaticMarkup(
+      <ResultImageCardView
+        url="https://example.com/new.png"
+        label="new.png"
+        onPreview={vi.fn()}
+        loadFailed={false}
+        onLoadFailed={vi.fn()}
+        reveal
+        revealIndex={1}
+      />
+    );
+    expect(html).not.toContain("image-dot-matrix");
+  });
+
+  it("参数登记在 motion.ts：点距 20、半径上限间距 15%、防闪 300", () => {
+    expect(IMAGE_GENERATION.dotSpacingPx).toBe(20);
+    expect(IMAGE_GENERATION.dotMaxRadiusRatio).toBe(0.15);
+    expect(IMAGE_GENERATION.antiFlashMs).toBe(300);
+    expect(IMAGE_GENERATION.revealMs).toBeLessThanOrEqual(1400);
+  });
+
+  it("多图错峰间隔递增不等距", () => {
+    const delays = [0, 1, 2, 3].map(imageRevealStaggerMs);
+    expect(delays[0]).toBe(0);
+    expect(delays[1] - delays[0]).toBeLessThan(delays[2] - delays[1]);
+    expect(delays[2] - delays[1]).toBeLessThan(delays[3] - delays[2]);
+  });
+});

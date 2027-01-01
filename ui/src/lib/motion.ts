@@ -44,6 +44,35 @@ export const DURATION = {
   sidebar: 0.28,
 } as const;
 
+/**
+ * 生图点阵参数（DESIGN.md §22.6 / tip 024 收敛版）：固定一对
+ * fBm breath + Halftone grow，参数只登记在这里，组件不散写。
+ * 揭示时长沿用 imageReveal 档（工作台下调口径，上限 1400ms）；
+ * 等待层淡入归 modal 档。非 DURATION 常量不进 CSS 镜像，
+ * 因此不触发 motionContract 对账。
+ */
+export const IMAGE_GENERATION = {
+  /** 点阵间距 px。 */
+  dotSpacingPx: 20,
+  /** 点半径下限 px，上限为间距的 15%。 */
+  dotMinRadiusPx: 0.55,
+  dotMaxRadiusRatio: 0.15,
+  /** 点不透明度 0.1 → 1。 */
+  dotMinAlpha: 0.1,
+  /** 状态行高 px，只对应真实状态。 */
+  statusLineHeightPx: 20,
+  /** 300ms 内就绪跳过点阵直接揭示。 */
+  antiFlashMs: 300,
+  revealMs: DURATION.imageReveal * 1000,
+  waitingFadeInMs: DURATION.modal * 1000,
+} as const;
+
+/** 多图揭示错峰：间隔递增（90 / 150 / 210…），不等距。 */
+export function imageRevealStaggerMs(index: number): number {
+  if (index <= 0) return 0;
+  return 90 * index + 30 * index * (index - 1);
+}
+
 /** EASE_OUT 的 CSS 字符串镜像（WAAPI/内联 transition 用，禁止组件散写曲线）。 */
 export const EASE_OUT_CSS = "cubic-bezier(0.25, 1, 0.5, 1)";
 

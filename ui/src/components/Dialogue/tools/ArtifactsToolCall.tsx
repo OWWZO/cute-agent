@@ -8,6 +8,9 @@ import type { ToolCardModel } from "@/conversation/render/toolCardModel";
 import type { ToolDisplayFile } from "@/conversation/protocol/rows";
 import { normalizeToolDisplayFile } from "@/utils/taskArtifacts";
 import { FadeImage } from "@/components/ui/fade-image";
+import { ImageDotMatrix } from "@/components/ui/image-dot-matrix";
+import { IMAGE_GENERATION } from "@/lib/motion";
+import { useDelayedFlag } from "@/hooks/useDelayedFlag";
 import { ToolRow, type ToolRowStackPosition } from "./ToolRow";
 import { ToolCallDetails } from "./ToolCallDetails";
 import { ToolFileChip } from "./ToolFileChip";
@@ -70,6 +73,13 @@ export const ArtifactsToolCall = memo(function ArtifactsToolCall({
   const expandable = Boolean(
     files.length > 0 || showText || isError || showDetails
   );
+  // 生成中/失败都占住与完成图同尺寸的比例盒：等待点阵、失败静态停住，
+  // 结果到位不跳版（DESIGN.md §22.6）。300ms 防闪，快生成不闪点阵。
+  const showWaiting = useDelayedFlag(
+    imageTool && model.status === "running" && imageFiles.length === 0,
+    IMAGE_GENERATION.antiFlashMs,
+    0
+  );
   const [open, setOpen] = useToolCardOpen(
     model.rowId,
     Boolean(defaultExpanded && expandable)
@@ -91,7 +101,10 @@ export const ArtifactsToolCall = memo(function ArtifactsToolCall({
   };
 
   const nonImageFiles = files.filter((file) => !isImageFile(file) || !file.url);
-  const showImageWindow = imageTool && (imageFiles.length > 0 || model.status === "running");
+  const showFailed =
+    imageTool && model.status === "error" && imageFiles.length === 0;
+  const showImageWindow =
+    imageTool && (imageFiles.length > 0 || showWaiting || showFailed);
 
   return (
     <>
@@ -178,9 +191,34 @@ export const ArtifactsToolCall = memo(function ArtifactsToolCall({
                 />
               </button>
             ))
+          ) : showFailed ? (
+            <div
+              role="alert"
+              className="relative size-28 overflow-hidden rounded-xl border border-border bg-panel"
+            >
+              <ImageDotMatrix mode="static" className="opacity-40" />
+              <div className="absolute inset-0 flex flex-col items-center justify-center gap-1 px-2 text-center">
+                <span className="text-ui-sm font-medium text-foreground">
+                  生成失败
+                </span>
+                <span className="line-clamp-2 text-ui-caption text-foreground-subtle">
+                  {model.errorMessage || "请重新发送生成请求"}
+                </span>
+              </div>
+            </div>
           ) : (
-            <div className="flex size-28 items-center justify-center rounded-xl border border-dashed border-border bg-panel text-ui-sm text-foreground-subtle">
-              生成中…
+            <div
+              role="status"
+              aria-label="正在生成图像"
+              className="relative size-28 overflow-hidden rounded-xl border border-border bg-panel"
+            >
+              <ImageDotMatrix mode="waiting" />
+              <div
+                className="absolute inset-x-0 bottom-0 flex items-center justify-center text-ui-caption text-foreground-subtle"
+                style={{ height: IMAGE_GENERATION.statusLineHeightPx }}
+              >
+                正在生成…
+              </div>
             </div>
           )}
         </div>

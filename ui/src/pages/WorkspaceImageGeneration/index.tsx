@@ -23,6 +23,10 @@ import {
   X,
 } from "lucide-react";
 import { SpinningIcon } from "@/components/ui/spinner";
+import { ImageDotMatrix } from "@/components/ui/image-dot-matrix";
+import { EmptyState } from "@/components/ui/empty-state";
+import { useDelayedFlag } from "@/hooks/useDelayedFlag";
+import { IMAGE_GENERATION } from "@/lib/motion";
 
 
 import {
@@ -40,6 +44,7 @@ import { useImageGenerationConfig } from "./useImageGenerationConfig";
 import { useImageGenerationHistory } from "./useImageGenerationHistory";
 import { useImageEditor } from "./useImageEditor";
 import { useImageGenerationSession } from "./useImageGenerationSession";
+import type { AssistantMessage, UserMessage } from "./types";
 
 interface WorkspaceImageGenerationProps {
   embedded?: boolean;
@@ -48,9 +53,10 @@ interface WorkspaceImageGenerationProps {
 }
 
 /**
- * 生成中占位：与结果图同尺寸（aspect-square）占住网格第一格，
- * 不确定进度条 + 已等待秒数，结果到位直接替换不跳版。
- * 不伪造百分比——后端没有真实进度，只报等待时长。
+ * 生成中占位：与结果图同比例占住网格第一格，中性点阵等待层
+ * （fBm breath，DESIGN.md §22.6）+ 真实已等待秒数。
+ * 不伪造阶段/百分比——后端没有真实进度，只报等待时长。
+ * 300ms 防闪由调用方 useDelayedFlag 控制，快生成不闪点阵。
  */
 function GeneratingPlaceholder({ size }: { size?: string }) {
   const [elapsed, setElapsed] = useState(0);
@@ -66,17 +72,52 @@ function GeneratingPlaceholder({ size }: { size?: string }) {
       role="status"
       aria-label="正在生成图像"
       style={{ aspectRatio: aspectRatioForSize(size) || "1 / 1" }}
-      className="flex flex-col items-center justify-center gap-3 overflow-hidden rounded-xl border border-line bg-surface-sunken px-4 shadow-sm"
+      className="relative overflow-hidden rounded-xl border border-line bg-surface-sunken shadow-sm"
     >
-      <Sparkles className="h-5 w-5 text-action" aria-hidden />
-      <div className="text-ui-caption text-text-muted">
+      <ImageDotMatrix mode="waiting" />
+      <div
+        className="absolute inset-x-0 bottom-0 flex items-center justify-center text-ui-caption text-text-muted"
+        style={{ height: IMAGE_GENERATION.statusLineHeightPx }}
+      >
         正在生成…{elapsed > 0 ? ` 已等待 ${elapsed} 秒` : ""}
       </div>
-      <div
-        aria-hidden
-        className="h-1 w-3/4 overflow-hidden rounded-full bg-fill-2"
-      >
-        <div className="cute-progress-indeterminate h-full w-1/3 rounded-full bg-action" />
+    </div>
+  );
+}
+
+/**
+ * 生成失败原地停住：静态点阵 + 真实失败原因 + 重试，
+ * 不让等待层永远转，也不把失败伪装成空状态。
+ */
+function FailedPlaceholder({
+  size,
+  message,
+  onRetry,
+}: {
+  size?: string;
+  message: string;
+  onRetry: () => void;
+}) {
+  return (
+    <div
+      role="alert"
+      style={{ aspectRatio: aspectRatioForSize(size) || "1 / 1" }}
+      className="relative overflow-hidden rounded-xl border border-line bg-surface-sunken shadow-sm"
+    >
+      <ImageDotMatrix mode="static" className="opacity-40" />
+      <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 px-4 text-center">
+        <p className="text-ui-sm font-medium text-text">生成失败</p>
+        <p className="line-clamp-3 max-w-full break-all text-ui-caption text-text-muted">
+          {message}
+        </p>
+        <button
+          type="button"
+          onClick={onRetry}
+          className="mt-1 inline-flex items-center gap-1 rounded-full bg-surface-raised px-3 py-1 text-ui-sm text-text shadow-sm transition hover:bg-hover"
+        >
+          <RefreshCcw className="h-3.5 w-3.5" aria-hidden />
+          重试
+        </button>
       </div>
     </div>
   );
@@ -207,6 +248,22 @@ const WorkspaceImageGeneration: CuteType.FC<WorkspaceImageGenerationProps> = ({e
   const isGenerating = messages.some(
     (m) => m.role === "assistant" && m.status === "loading"
   );
+  // 300ms 内生成完不闪点阵占位，直接出图（§22.6 防闪）。
+  const showGeneratingPlaceholder = useDelayedFlag(
+    isGenerating,
+    IMAGE_GENERATION.antiFlashMs,
+    0
+  );
+  const lastAssistant = [...messages]
+    .reverse()
+    .find((m): m is AssistantMessage => m.role === "assistant");
+  const lastUserPrompt = [...messages]
+    .reverse()
+    .find((m): m is UserMessage => m.role === "user")?.prompt;
+  const failedMessage =
+    !isGenerating && lastAssistant?.status === "error"
+      ? lastAssistant.error || lastAssistant.summary || "请求失败"
+      : null;
 
   const sessionImages = useMemo(
     () =>
@@ -264,6 +321,28 @@ const WorkspaceImageGeneration: CuteType.FC<WorkspaceImageGenerationProps> = ({e
     [historyImages, sessionImages]
   );
 
+  // 新生成批次识别：生成开始时快照已有图 URL，结束后新出现的
+  // 才走点阵揭示；历史图秒到不走揭示（§22.6）。
+  const preGenerationUrlsRef = useRef<Set<string> | null>(null);
+  useEffect(() => {
+    if (isGenerating && !preGenerationUrlsRef.current) {
+      preGenerationUrlsRef.current = new Set(myImages.map((img) => img.url));
+    }
+    if (!isGenerating && preGenerationUrlsRef.current) {
+      const timer = window.setTimeout(() => {
+        preGenerationUrlsRef.current = null;
+      }, 4000);
+      return () => window.clearTimeout(timer);
+    }
+    // myImages 只在生成开始瞬间取快照，不随其变化重跑。
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isGenerating]);
+  const newImageUrls = preGenerationUrlsRef.current
+    ? myImages
+        .map((img) => img.url)
+        .filter((url) => !preGenerationUrlsRef.current?.has(url))
+    : [];
+
   const historySectionState = imageHistorySectionState({
     imageCount: myImages.length,
     isGenerating,
@@ -296,7 +375,7 @@ const WorkspaceImageGeneration: CuteType.FC<WorkspaceImageGenerationProps> = ({e
         ) : null}
       </div>
 
-      <div className="min-h-0 flex-1 overflow-y-auto">
+      <div className="min-h-0 flex-1 overflow-y-auto [scrollbar-gutter:stable]">
         <div className="mx-auto w-full max-w-[var(--container-content)] px-5 pb-16 pt-14 sm:px-8 sm:pt-16">
           <h1 className="text-display-xl font-semibold text-text sm:text-display-3xl">
             生图
@@ -535,27 +614,62 @@ const WorkspaceImageGeneration: CuteType.FC<WorkspaceImageGenerationProps> = ({e
                   </p>
                 </div>
               ) : historySectionState === "empty" || historySectionState === "error" ? (
-                <div className="flex flex-col items-center gap-2 rounded-xl border border-dashed border-line bg-surface-raised px-6 py-12 text-center">
-                  <span className="flex h-11 w-11 items-center justify-center rounded-full bg-surface-sunken text-text-muted">
-                    <ImageIcon className="h-5 w-5" aria-hidden />
-                  </span>
-                  <p className="text-ui-base font-medium text-text">
-                    {historySectionState === "error"
-                      ? "历史图片加载失败"
-                      : historyTotal > 0
+                failedMessage && lastUserPrompt ? (
+                  <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4">
+                    <FailedPlaceholder
+                      size={config.size}
+                      message={failedMessage}
+                      onRetry={() => void handleSend(lastUserPrompt)}
+                    />
+                  </div>
+                ) : historySectionState === "error" ? (
+                  <EmptyState
+                    variant="unavailable"
+                    unavailableKind={
+                      typeof navigator !== "undefined" && !navigator.onLine
+                        ? "offline"
+                        : "error"
+                    }
+                    title="历史图片加载失败"
+                    description="也可以直接在上方输入描述生成新图片。"
+                    className="rounded-xl border border-dashed border-line bg-surface-raised"
+                    action={
+                      <Button
+                        variant="action-outline"
+                        size="sm"
+                        type="button"
+                        onClick={() => void loadHistory(1, true)}
+                      >
+                        <RefreshCcw className="h-3.5 w-3.5" aria-hidden />
+                        重新加载
+                      </Button>
+                    }
+                  />
+                ) : (
+                  <EmptyState
+                    variant="compact"
+                    icon={ImageIcon}
+                    title={
+                      historyTotal > 0
                         ? "历史记录暂无可预览图片"
-                        : "还没有生成的图片"}
-                  </p>
-                  <p className="max-w-[42ch] text-ui-caption leading-6 text-text-muted">
-                    {historySectionState === "error"
-                      ? "点右上角刷新重试；也可以直接在上方输入描述生成新图片。"
-                      : "在上方输入描述生成第一张图片，生成结果与历史记录都会出现在这里。"}
-                  </p>
-                </div>
+                        : "还没有生成的图片"
+                    }
+                    description="在上方输入描述生成第一张图片，生成结果与历史记录都会出现在这里。"
+                    className="rounded-xl border border-dashed border-line bg-surface-raised py-12"
+                  />
+                )
               ) : (
                 <>
                   <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4">
-                    {isGenerating ? <GeneratingPlaceholder size={config.size} /> : null}
+                    {showGeneratingPlaceholder ? (
+                      <GeneratingPlaceholder size={config.size} />
+                    ) : failedMessage && lastUserPrompt ? (
+                      <FailedPlaceholder
+                        size={config.size}
+                        message={failedMessage}
+                        onRetry={() => void handleSend(lastUserPrompt)}
+                      />
+                    ) : null}
                     {myImages.map((img, index) => (
                       <ResultImageCard
                         key={`${img.messageId}-${img.url}-${index}`}
@@ -565,6 +679,8 @@ const WorkspaceImageGeneration: CuteType.FC<WorkspaceImageGenerationProps> = ({e
                         size={img.size}
                         fallbackUrls={img.fallbackUrls}
                         prompt={img.prompt}
+                        reveal={newImageUrls.includes(img.url)}
+                        revealIndex={Math.max(0, newImageUrls.indexOf(img.url))}
                         onPreview={setPreviewImage}
                         onRegenerate={
                           img.prompt?.trim()

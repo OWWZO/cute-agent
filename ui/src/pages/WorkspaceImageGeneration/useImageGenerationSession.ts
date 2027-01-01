@@ -217,8 +217,9 @@ export function useImageGenerationSession(
     setDebugPayload("（尚未请求）");
   }, [setStatus]);
 
-  const handleSend = useCallback(async () => {
-    const currentPrompt = prompt.trim();
+  // overridePrompt 供失败重试：原提示词已清空时按原样重发。
+  const handleSend = useCallback(async (overridePrompt?: string) => {
+    const currentPrompt = (overridePrompt ?? prompt).trim();
     if (!currentPrompt) {
       setStatus("请先输入 Prompt", "error");
       return;
