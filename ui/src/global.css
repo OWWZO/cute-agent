@@ -1285,6 +1285,43 @@ html { font-optical-sizing: auto; }
 body:lang(zh), :lang(zh) body { line-height: 1.7; }
 :lang(en) body { line-height: 1.55; }
 
+/* 中英文排版开关（DESIGN.md §22 tip 007，2027-01-02）：只补浏览器
+   原生排版能力，不动字号/行高/字距 token（zh 行高 1.7、中文标题
+   字距归零见上）。不支持的浏览器静默忽略对应声明、回退现状。
+   段落 pretty 避免末行孤字，标题 balance 均分行宽；autospace 给
+   中西文/中文数字间自动加细间距，spacing-trim 修剪行首标点空隙。
+   全程左对齐，不引入两端对齐，聊天流式文本不受影响。 */
+@layer base {
+  body:lang(zh), :lang(zh) body {
+    text-autospace: normal;
+    text-spacing-trim: trim-start;
+  }
+  :lang(zh) p,
+  :lang(zh) li,
+  :lang(zh) dd,
+  :lang(zh) blockquote,
+  :lang(zh) figcaption {
+    text-wrap: pretty;
+  }
+  :lang(zh) h1,
+  :lang(zh) h2,
+  :lang(zh) h3,
+  :lang(zh) h4,
+  :lang(zh) h5,
+  :lang(zh) h6 {
+    text-wrap: balance;
+  }
+  /* 代码/输入/等宽面排除：自动间距与标点修剪会破坏对齐与原文，
+     pretty/balance 对 pre 无意义一并复位。 */
+  pre, code, kbd, samp,
+  textarea, input, [contenteditable],
+  .font-mono {
+    text-autospace: no-autospace;
+    text-spacing-trim: space-all;
+    text-wrap: wrap;
+  }
+}
+
 /* 状态反馈微动画（2026-12-22 去盒+动画批）：图标交叉淡入、勾选、
    composer 上方条进场、列表展开、主题切换整屏一致。时长全走 token。 */
 @layer components {
