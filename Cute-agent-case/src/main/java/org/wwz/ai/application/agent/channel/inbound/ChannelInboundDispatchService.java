@@ -14,6 +14,7 @@ import org.wwz.ai.domain.agent.channel.policy.ChannelSessionKey;
 import org.wwz.ai.domain.agent.channel.model.ChannelBinding;
 import org.wwz.ai.domain.agent.channel.model.ChannelIdentity;
 import org.wwz.ai.domain.agent.channel.port.ChannelIdentityRepository;
+import org.wwz.ai.domain.agent.channel.port.ChatEventTransportPort;
 import org.wwz.ai.types.agent.exception.AgentConcurrentRunException;
 import org.wwz.ai.types.agent.user.UserRequestContext;
 
@@ -32,15 +33,18 @@ public class ChannelInboundDispatchService implements ChannelInboundPort {
     private final AgentRunLaunchGate agentRunLaunchGate;
     private final ChannelIdentityRepository identityRepository;
     private final ChannelSessionBinder sessionBinder;
+    private final ChatEventTransportPort chatEventTransportPort;
 
     public ChannelInboundDispatchService(IGptQueryApplicationService gptQueryApplicationService,
                                          AgentRunLaunchGate agentRunLaunchGate,
                                          ChannelIdentityRepository identityRepository,
-                                         ChannelSessionBinder sessionBinder) {
+                                         ChannelSessionBinder sessionBinder,
+                                         ChatEventTransportPort chatEventTransportPort) {
         this.gptQueryApplicationService = gptQueryApplicationService;
         this.agentRunLaunchGate = agentRunLaunchGate;
         this.identityRepository = identityRepository;
         this.sessionBinder = sessionBinder;
+        this.chatEventTransportPort = chatEventTransportPort;
     }
 
     /**
@@ -85,6 +89,12 @@ public class ChannelInboundDispatchService implements ChannelInboundPort {
                     event.targetId(),
                     event.messageId(),
                     event.receivedAt());
+            // 投递记录落 chat_event_transports，失败不阻断主流程。
+            if (chatEventTransportPort != null) {
+                chatEventTransportPort.recordInbound(
+                        identity.getUserId(), binding.getId(),
+                        event.messageId(), event.targetId(), sessionId);
+            }
             // 立刻放行：IM 侧没有「浏览器连上来才开始」的概念，不能等 launch gate 的 2 秒兜底。
             agentRunLaunchGate.launchBySession(sessionId);
             // 终答由 AgentSessionPrinter 直接推送 IM，不再挂出站观察者。

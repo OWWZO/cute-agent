@@ -297,12 +297,14 @@ public final class ExecutionLedgerFixtureFactory {
         long nextArtifactId = 1L;
         long nextTimelineItemId = 1L;
         Map<Long, DialogueSession> sessions = new LinkedHashMap<>();
-        /** bindingId → owner_user_id，对应生产 SQL 里对 ai_agent_channel_binding 的子查询。 */
+        /** bindingId → owner_user_id，对应生产 SQL 里对 chat_bindings 的子查询。 */
         Map<Long, String> bindingOwners = new LinkedHashMap<>();
         Map<Long, DialogueRun> runs = new LinkedHashMap<>();
         Map<Long, LlmInvocation> llmInvocations = new LinkedHashMap<>();
         Map<Long, ToolInvocation> toolInvocations = new LinkedHashMap<>();
         Map<Long, ArtifactRecord> artifacts = new LinkedHashMap<>();
+        /** runtime_message_attachments 内存行，键口径与生产 queryAttachmentsByRequestId 一致。 */
+        List<Map<String, Object>> messageAttachments = new ArrayList<>();
         Map<String, TimelineItem> timelineItems = new LinkedHashMap<>();
         Map<String, ContextCompactionEvent> compactionEvents = new LinkedHashMap<>();
         Map<Long, LtmForkExecutionEvent> ltmForkEvents = new LinkedHashMap<>();
@@ -2071,6 +2073,37 @@ public final class ExecutionLedgerFixtureFactory {
                 inserted++;
             }
             return inserted;
+        }
+
+        @Override
+        public int insertAttachmentForArtifact(ArtifactRecord record) {
+            ArtifactRecord resource = record.getId() == null ? null : store.artifacts.get(record.getId());
+            if (resource == null || resource.getRequestId() == null) {
+                return 0;
+            }
+            boolean exists = store.messageAttachments.stream()
+                    .anyMatch(row -> resource.getId().equals(row.get("resourceLegacyId")));
+            if (exists) {
+                return 0;
+            }
+            Map<String, Object> row = new LinkedHashMap<>();
+            row.put("attachmentId", java.util.UUID.randomUUID().toString());
+            row.put("messageId", resource.getRequestId());
+            row.put("resourceId", null);
+            row.put("resourceLegacyId", resource.getId());
+            row.put("ordinal", resource.getId());
+            row.put("attachmentKind", resource.getArtifactRole());
+            store.messageAttachments.add(row);
+            return 1;
+        }
+
+        @Override
+        public List<Map<String, Object>> queryAttachmentsByRequestId(String requestId) {
+            return store.messageAttachments.stream()
+                    .filter(row -> equalsNullable(requestId, (String) row.get("messageId")))
+                    .sorted(Comparator.comparing(row -> (Long) row.get("ordinal")))
+                    .map(row -> (Map<String, Object>) new LinkedHashMap<>(row))
+                    .toList();
         }
 
         @Override

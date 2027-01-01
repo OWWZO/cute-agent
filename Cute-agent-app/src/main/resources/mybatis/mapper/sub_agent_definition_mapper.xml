@@ -20,67 +20,74 @@
     </resultMap>
 
     <sql id="columns">
-        id, agent_key, display_name, when_to_use, system_prompt,
-        allowed_tools_json, disallowed_tools_json, tool_policy_mode, deferred_tools_json, max_steps, status,
-        create_time, update_time, deleted
+        legacy_id AS id, agent_key, name AS display_name, description AS when_to_use,
+        prompt_text AS system_prompt, CAST(tools_json AS CHAR) AS allowed_tools_json,
+        CAST(disallowed_tools_json AS CHAR) AS disallowed_tools_json,
+        tool_policy_mode, CAST(deferred_tools_json AS CHAR) AS deferred_tools_json,
+        max_steps, status_code AS status,
+        created_at AS create_time, updated_at AS update_time, deleted
     </sql>
 
     <select id="queryEnabled" resultMap="SubAgentDefinitionMap">
         SELECT
         <include refid="columns"/>
-        FROM ai_agent_sub_agent_definition
-        WHERE deleted = 0 AND status = 1
-        ORDER BY update_time DESC, id DESC
+        FROM agent_definitions
+        WHERE deleted = 0 AND status_code = 1
+        ORDER BY updated_at DESC, legacy_id DESC
     </select>
 
     <select id="queryPage" resultMap="SubAgentDefinitionMap">
         SELECT
         <include refid="columns"/>
-        FROM ai_agent_sub_agent_definition
+        FROM agent_definitions
         WHERE deleted = 0
-        ORDER BY update_time DESC, id DESC
+        ORDER BY updated_at DESC, legacy_id DESC
         LIMIT #{limit} OFFSET #{offset}
     </select>
 
     <select id="queryByAgentKey" resultMap="SubAgentDefinitionMap">
         SELECT
         <include refid="columns"/>
-        FROM ai_agent_sub_agent_definition
+        FROM agent_definitions
         WHERE deleted = 0 AND agent_key = #{agentKey}
         LIMIT 1
     </select>
 
     <insert id="insert" parameterType="org.wwz.ai.infrastructure.dao.po.SubAgentDefinitionPO"
             useGeneratedKeys="true" keyProperty="id">
-        INSERT INTO ai_agent_sub_agent_definition (
-            agent_key, display_name, when_to_use, system_prompt,
-            allowed_tools_json, disallowed_tools_json, tool_policy_mode, deferred_tools_json, max_steps, status, deleted
+        INSERT INTO agent_definitions (
+            definition_id, agent_key, name, description, prompt_text,
+            tools_json, disallowed_tools_json, tool_policy_mode, deferred_tools_json,
+            max_steps, status, status_code, version, created_at, updated_at, deleted
         ) VALUES (
-            #{agentKey}, #{displayName}, #{whenToUse}, #{systemPrompt},
-            #{allowedToolsJson}, #{disallowedToolsJson}, #{toolPolicyMode}, #{deferredToolsJson}, #{maxSteps}, #{status}, 0
+            UUID(), #{agentKey}, #{displayName}, #{whenToUse}, #{systemPrompt},
+            #{allowedToolsJson}, #{disallowedToolsJson}, #{toolPolicyMode}, #{deferredToolsJson},
+            #{maxSteps}, CASE WHEN #{status} = 1 THEN 'enabled' ELSE 'disabled' END,
+            #{status}, 1, NOW(3), NOW(3), 0
         )
     </insert>
 
     <update id="updateByAgentKey" parameterType="org.wwz.ai.infrastructure.dao.po.SubAgentDefinitionPO">
-        UPDATE ai_agent_sub_agent_definition SET
-            display_name = #{displayName},
-            when_to_use = #{whenToUse},
-            system_prompt = #{systemPrompt},
-            allowed_tools_json = #{allowedToolsJson},
+        UPDATE agent_definitions SET
+            name = #{displayName},
+            description = #{whenToUse},
+            prompt_text = #{systemPrompt},
+            tools_json = #{allowedToolsJson},
             disallowed_tools_json = #{disallowedToolsJson},
             tool_policy_mode = #{toolPolicyMode},
             deferred_tools_json = #{deferredToolsJson},
             max_steps = #{maxSteps},
-            status = #{status},
+            status = CASE WHEN #{status} = 1 THEN 'enabled' ELSE 'disabled' END,
+            status_code = #{status},
             deleted = 0,
-            update_time = NOW()
+            updated_at = NOW(3)
         WHERE agent_key = #{agentKey} AND deleted = 0
     </update>
 
     <update id="softDeleteByAgentKey">
-        UPDATE ai_agent_sub_agent_definition SET
+        UPDATE agent_definitions SET
             deleted = 1,
-            update_time = NOW()
+            updated_at = NOW(3)
         WHERE agent_key = #{agentKey} AND deleted = 0
     </update>
 

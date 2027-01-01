@@ -56,6 +56,8 @@ const snapshotSchema = zodObject({
     .nullable()
     .catch(null),
   latestRequestId: zodString().nullable().catch(null),
+  // timeline 事件水位；旧服务端缺失时回退 0，store 侧取 max 不回退。
+  eventSeq: zodNumber().catch(0),
 });
 
 export function normalizeConversationSnapshot(

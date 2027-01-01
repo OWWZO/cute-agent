@@ -9,7 +9,7 @@ import org.wwz.ai.infrastructure.dao.cute.po.FileRecordPO;
 import java.time.LocalDateTime;
 import java.util.List;
 
-/** {@link FileRecordPort} 的 MyBatis 实现（file_record 表）。 */
+/** {@link FileRecordPort} 的 MyBatis 实现（runtime_resources 表）。 */
 @Repository
 @RequiredArgsConstructor
 public class FileRecordRepository implements FileRecordPort {

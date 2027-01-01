@@ -70,7 +70,7 @@ public class DialogueSession {
     private String rootSessionId;
 
     /**
-     * 子智能体类型（对应 {@code ai_agent_sub_agent_definition.agent_key}），决定该会话的工具池。
+     * 子智能体类型（对应 {@code agent_definitions.agent_key}），决定该会话的工具池。
      * <p>身份列，只在建行时写入；{@code null} 表示未记录类型，装配时回退全量工具池。</p>
      */
     private String subAgentType;

@@ -317,8 +317,8 @@
         INNER JOIN runtime_work_items r ON r.work_class = 'run' AND r.legacy_id = t.run_id AND r.deleted = 0
         LEFT JOIN (
             SELECT tool_invocation_id, COUNT(*) AS artifact_count
-            FROM ai_agent_artifact
-            WHERE deleted = 0
+            FROM runtime_resources
+            WHERE deleted = 0 AND artifact_role IS NOT NULL
             GROUP BY tool_invocation_id
         ) a ON a.tool_invocation_id = t.legacy_id
         WHERE t.tool_name = #{toolName}

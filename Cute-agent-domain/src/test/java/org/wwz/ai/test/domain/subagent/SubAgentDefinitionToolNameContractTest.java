@@ -26,7 +26,7 @@ import java.util.Set;
 public class SubAgentDefinitionToolNameContractTest {
 
     /**
-     * 各类型在 {@code ai_agent_sub_agent_definition.allowed_tools_json} 里的工具名。
+     * 各类型在 {@code agent_definitions.allowed_tools_json} 里的工具名。
      * 与库同步，改库时必须同步改这里。
      */
     private static final Map<String, Set<String>> DEFINITION_TOOL_NAMES = Map.of(

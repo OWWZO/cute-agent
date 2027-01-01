@@ -529,7 +529,7 @@ Agent 浏览器使用 Kernel 云端服务。在 Backend 环境中设置 `KERNEL_
 
 #### CLI 文件产物物化（host_cli / browser / agent_browser 共用）
 
-三条 CLI 工具路径产生的文件（exit code 非零时的部分产物也会登记）统一走同一条交付链路：Java 侧校验文件落在 workspace 内、向文件服务登记拿到 `downloadUrl`/`previewUrl`、绑定到当前 `toolCallId`、写入 Execution Ledger 的 `ai_agent_artifact`，再由前端文件卡片下载。产物元数据只含 workspace 相对路径、文件名、大小、MIME 和文件服务 URL，不返回宿主机绝对路径，也不含 relay 地址、visitor id、Cookie 或 CDP URL。
+三条 CLI 工具路径产生的文件（exit code 非零时的部分产物也会登记）统一走同一条交付链路：Java 侧校验文件落在 workspace 内、向文件服务登记拿到 `downloadUrl`/`previewUrl`、绑定到当前 `toolCallId`、写入 Execution Ledger 的 `runtime_resources`，再由前端文件卡片下载。产物元数据只含 workspace 相对路径、文件名、大小、MIME 和文件服务 URL，不返回宿主机绝对路径，也不含 relay 地址、visitor id、Cookie 或 CDP URL。
 
 物化优先级：CLI stdout JSON 明确报告的 `artifacts` 候选 > 命令 `--output` 声明的输出目录 > 同一 workspace 的前后快照（仅 `host_cli`）。浏览器链路只做前两种，因为并发调用共享同一个 workspace，全量 diff 会把别人的文件登记到自己名下。
 

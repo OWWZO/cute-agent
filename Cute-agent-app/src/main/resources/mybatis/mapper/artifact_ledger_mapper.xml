@@ -25,31 +25,70 @@
         <result column="deleted" property="deleted"/>
     </resultMap>
 
+    <!-- spec 034 第 5 批：产物登记在 runtime_resources，legacy_id 为既有 artifact id，
+         byte_len/sha256/created_at 别名回旧字段名供 ArtifactRecord 映射。 -->
     <sql id="artifactRecordColumns">
-        id, run_id, request_id, tool_invocation_id, tool_call_id, artifact_role, visibility,
+        legacy_id AS id, run_id, request_id, tool_invocation_id, tool_call_id, artifact_role, visibility,
         source_type, source_name, file_name, storage_key, download_url, preview_url, mime_type,
-        file_size, file_hash, metadata_json, create_time, update_time, deleted
+        byte_len AS file_size, sha256 AS file_hash, metadata_json,
+        created_at AS create_time, updated_at AS update_time, deleted
+    </sql>
+
+    <sql id="artifactRecordColumnsAliased">
+        a.legacy_id AS id, a.run_id, a.request_id, a.tool_invocation_id, a.tool_call_id,
+        a.artifact_role, a.visibility, a.source_type, a.source_name, a.file_name, a.storage_key,
+        a.download_url, a.preview_url, a.mime_type, a.byte_len AS file_size,
+        a.sha256 AS file_hash, a.metadata_json, a.created_at AS create_time,
+        a.updated_at AS update_time, a.deleted
     </sql>
 
     <insert id="batchInsertArtifacts" useGeneratedKeys="true" keyProperty="id">
-        INSERT INTO ai_agent_artifact (
-            run_id, request_id, tool_invocation_id, tool_call_id, artifact_role, visibility, source_type, source_name,
-            file_name, storage_key, download_url, preview_url, mime_type, file_size, file_hash, metadata_json,
-            create_time, update_time, deleted
+        INSERT INTO runtime_resources (
+            resource_id, owner_user_id, purpose, home_path, run_id, request_id,
+            tool_invocation_id, tool_call_id, artifact_role, visibility, source_type, source_name,
+            file_name, storage_key, download_url, preview_url, mime_type, byte_len, sha256,
+            status, metadata_json, created_at, updated_at, deleted
         ) VALUES
         <foreach collection="list" item="record" separator=",">
             (
-                #{record.runId}, #{record.requestId}, #{record.toolInvocationId}, #{record.toolCallId}, #{record.artifactRole}, #{record.visibility},
-                #{record.sourceType}, #{record.sourceName}, #{record.fileName}, #{record.storageKey}, #{record.downloadUrl},
-                #{record.previewUrl}, #{record.mimeType}, #{record.fileSize}, #{record.fileHash}, #{record.metadataJson},
-                NOW(), NOW(), 0
+                UUID(),
+                (SELECT w.owner_user_id FROM runtime_work_items w
+                  WHERE w.work_class = 'run' AND w.legacy_id = #{record.runId} LIMIT 1),
+                'artifact', #{record.storageKey}, #{record.runId}, #{record.requestId},
+                #{record.toolInvocationId}, #{record.toolCallId}, #{record.artifactRole},
+                #{record.visibility}, #{record.sourceType}, #{record.sourceName},
+                #{record.fileName}, #{record.storageKey}, #{record.downloadUrl},
+                #{record.previewUrl}, #{record.mimeType}, #{record.fileSize}, #{record.fileHash},
+                'ready', #{record.metadataJson}, NOW(3), NOW(3), 0
             )
         </foreach>
     </insert>
 
+    <!-- 产物与消息的引用完整性：每个产物资源登记一条消息附件（message 锚=request_id）。 -->
+    <insert id="insertAttachmentForArtifact">
+        INSERT INTO runtime_message_attachments (
+            attachment_id, owner_user_id, message_id, resource_id, resource_legacy_id,
+            ordinal, attachment_kind, request_id, run_id, created_at
+        )
+        SELECT UUID(), r.owner_user_id, r.request_id, r.resource_id, r.legacy_id,
+               r.legacy_id, r.artifact_role, r.request_id, r.run_id, NOW(3)
+        FROM runtime_resources r
+        WHERE r.legacy_id = #{id} AND r.request_id IS NOT NULL
+        ON DUPLICATE KEY UPDATE attachment_id = attachment_id
+    </insert>
+
+    <select id="queryAttachmentsByRequestId" resultType="java.util.Map">
+        SELECT attachment_id AS attachmentId, message_id AS messageId,
+               resource_id AS resourceId, resource_legacy_id AS resourceLegacyId,
+               ordinal, attachment_kind AS attachmentKind
+        FROM runtime_message_attachments
+        WHERE request_id = #{requestId}
+        ORDER BY ordinal ASC
+    </select>
+
     <select id="queryByRunId" resultMap="ArtifactRecordMap">
         SELECT <include refid="artifactRecordColumns"/>
-        FROM ai_agent_artifact
+        FROM runtime_resources
         WHERE run_id = #{runId}
           AND deleted = 0
         ORDER BY create_time ASC, id ASC
@@ -57,7 +96,7 @@
 
     <select id="queryByRunIds" resultMap="ArtifactRecordMap">
         SELECT <include refid="artifactRecordColumns"/>
-        FROM ai_agent_artifact
+        FROM runtime_resources
         WHERE deleted = 0
           AND run_id IN
         <foreach collection="runIds" item="runId" open="(" separator="," close=")">
@@ -67,23 +106,21 @@
     </select>
 
     <select id="queryByRunIdWithSubagentFold" resultMap="ArtifactRecordMap">
-        SELECT a.id, a.run_id, a.request_id, a.tool_invocation_id, a.tool_call_id, a.artifact_role,
-               a.visibility, a.source_type, a.source_name, a.file_name, a.storage_key, a.download_url,
-               a.preview_url, a.mime_type, a.file_size, a.file_hash, a.metadata_json, a.create_time,
-               a.update_time, a.deleted
-        FROM ai_agent_artifact a
+        SELECT <include refid="artifactRecordColumnsAliased"/>
+        FROM runtime_resources a
         WHERE a.run_id = #{runId}
           AND a.deleted = 0
           AND a.visibility = 'visible'
         UNION ALL
-        SELECT a.id, parent.run_id AS run_id, pr.request_id AS request_id,
+        SELECT a.legacy_id AS id, parent.run_id AS run_id, pr.request_id AS request_id,
                parent.legacy_id AS tool_invocation_id, a.tool_call_id, a.artifact_role,
                a.visibility, a.source_type, a.source_name, a.file_name, a.storage_key,
-               a.download_url, a.preview_url, a.mime_type, a.file_size, a.file_hash,
-               a.metadata_json, a.create_time, a.update_time, a.deleted
-        FROM ai_agent_artifact a
+               a.download_url, a.preview_url, a.mime_type, a.byte_len AS file_size,
+               a.sha256 AS file_hash, a.metadata_json, a.created_at AS create_time,
+               a.updated_at AS update_time, a.deleted
+        FROM runtime_resources a
         INNER JOIN runtime_tool_calls c ON c.legacy_id = a.tool_invocation_id
-        INNER JOIN runtime_tool_calls parent ON parent.provider_call_id = c.parent_tool_call_id AND parent.run_id <> c.run_id
+        INNER JOIN runtime_tool_calls parent ON parent.provider_call_id = c.parent_tool_call_id AND parent.run_id&lt;&gt; c.run_id
         INNER JOIN runtime_work_items pr ON pr.work_class = 'run' AND pr.legacy_id = parent.run_id
         WHERE a.deleted = 0
           AND a.visibility = 'visible'
@@ -98,11 +135,8 @@
     </select>
 
     <select id="queryByRunIdsWithSubagentFold" resultMap="ArtifactRecordMap">
-        SELECT a.id, a.run_id, a.request_id, a.tool_invocation_id, a.tool_call_id, a.artifact_role,
-               a.visibility, a.source_type, a.source_name, a.file_name, a.storage_key, a.download_url,
-               a.preview_url, a.mime_type, a.file_size, a.file_hash, a.metadata_json, a.create_time,
-               a.update_time, a.deleted
-        FROM ai_agent_artifact a
+        SELECT <include refid="artifactRecordColumnsAliased"/>
+        FROM runtime_resources a
         WHERE a.deleted = 0
           AND a.visibility = 'visible'
           AND a.run_id IN
@@ -110,14 +144,15 @@
             #{runId}
         </foreach>
         UNION ALL
-        SELECT a.id, parent.run_id AS run_id, pr.request_id AS request_id,
+        SELECT a.legacy_id AS id, parent.run_id AS run_id, pr.request_id AS request_id,
                parent.legacy_id AS tool_invocation_id, a.tool_call_id, a.artifact_role,
                a.visibility, a.source_type, a.source_name, a.file_name, a.storage_key,
-               a.download_url, a.preview_url, a.mime_type, a.file_size, a.file_hash,
-               a.metadata_json, a.create_time, a.update_time, a.deleted
-        FROM ai_agent_artifact a
+               a.download_url, a.preview_url, a.mime_type, a.byte_len AS file_size,
+               a.sha256 AS file_hash, a.metadata_json, a.created_at AS create_time,
+               a.updated_at AS update_time, a.deleted
+        FROM runtime_resources a
         INNER JOIN runtime_tool_calls c ON c.legacy_id = a.tool_invocation_id
-        INNER JOIN runtime_tool_calls parent ON parent.provider_call_id = c.parent_tool_call_id AND parent.run_id <> c.run_id
+        INNER JOIN runtime_tool_calls parent ON parent.provider_call_id = c.parent_tool_call_id AND parent.run_id&lt;&gt; c.run_id
         INNER JOIN runtime_work_items pr ON pr.work_class = 'run' AND pr.legacy_id = parent.run_id
         WHERE a.deleted = 0
           AND a.visibility = 'visible'
@@ -138,17 +173,17 @@
     </select>
 
     <sql id="artifactQueryBySessionId">
-        SELECT a.*
-        FROM ai_agent_artifact a
+        SELECT <include refid="artifactRecordColumnsAliased"/>
+        FROM runtime_resources a
         INNER JOIN runtime_work_items r ON r.work_class = 'run' AND r.legacy_id = a.run_id
         WHERE r.session_id = #{sessionId}
           AND a.deleted = 0
           AND a.visibility = 'visible'
         UNION
-        SELECT a.*
-        FROM ai_agent_artifact a
+        SELECT <include refid="artifactRecordColumnsAliased"/>
+        FROM runtime_resources a
         INNER JOIN runtime_tool_calls c ON c.legacy_id = a.tool_invocation_id
-        INNER JOIN runtime_tool_calls p ON p.provider_call_id = c.parent_tool_call_id AND p.run_id <> c.run_id
+        INNER JOIN runtime_tool_calls p ON p.provider_call_id = c.parent_tool_call_id AND p.run_id&lt;&gt; c.run_id
         INNER JOIN runtime_work_items pr ON pr.work_class = 'run' AND pr.legacy_id = p.run_id
         WHERE a.deleted = 0
           AND a.visibility = 'visible'
@@ -163,8 +198,8 @@
                 AND s.status &lt;&gt; 'deleted'
           )
         UNION
-        SELECT a.*
-        FROM ai_agent_artifact a
+        SELECT <include refid="artifactRecordColumnsAliased"/>
+        FROM runtime_resources a
         INNER JOIN runtime_work_items r ON r.work_class = 'run' AND r.legacy_id = a.run_id
         WHERE a.deleted = 0
           AND a.visibility = 'visible'
@@ -193,7 +228,7 @@
 
     <select id="queryByToolInvocationIds" resultMap="ArtifactRecordMap">
         SELECT <include refid="artifactRecordColumns"/>
-        FROM ai_agent_artifact
+        FROM runtime_resources
         WHERE deleted = 0
           AND artifact_role = 'output'
           AND visibility = 'visible'
@@ -206,7 +241,7 @@
 
     <select id="queryInputArtifactsByRunIds" resultMap="ArtifactRecordMap">
         SELECT <include refid="artifactRecordColumns"/>
-        FROM ai_agent_artifact
+        FROM runtime_resources
         WHERE deleted = 0
           AND artifact_role = 'input'
           AND visibility = 'visible'
@@ -219,7 +254,7 @@
 
     <select id="queryOutputArtifactsByToolInvocationId" resultMap="ArtifactRecordMap">
         SELECT <include refid="artifactRecordColumns"/>
-        FROM ai_agent_artifact
+        FROM runtime_resources
         WHERE deleted = 0
           AND artifact_role = 'output'
           AND visibility = 'visible'
@@ -229,7 +264,7 @@
 
     <select id="queryOutputArtifactsByRunIdAndToolCallId" resultMap="ArtifactRecordMap">
         SELECT <include refid="artifactRecordColumns"/>
-        FROM ai_agent_artifact
+        FROM runtime_resources
         WHERE deleted = 0
           AND artifact_role = 'output'
           AND visibility = 'visible'
@@ -240,7 +275,7 @@
 
     <select id="queryOutputArtifactsByRequestIdAndToolCallId" resultMap="ArtifactRecordMap">
         SELECT <include refid="artifactRecordColumns"/>
-        FROM ai_agent_artifact
+        FROM runtime_resources
         WHERE deleted = 0
           AND artifact_role = 'output'
           AND visibility = 'visible'
@@ -251,7 +286,7 @@
 
     <select id="countBySourceName" resultType="int">
         SELECT COUNT(DISTINCT request_id, tool_call_id)
-        FROM ai_agent_artifact
+        FROM runtime_resources
         WHERE deleted = 0
           AND artifact_role = 'output'
           AND visibility = 'visible'
@@ -259,23 +294,20 @@
     </select>
 
     <select id="queryBatchHeadsBySourceName" resultMap="ArtifactRecordMap">
-        SELECT a.id, a.run_id, a.request_id, a.tool_invocation_id, a.tool_call_id,
-               a.artifact_role, a.visibility, a.source_type, a.source_name, a.file_name,
-               a.storage_key, a.download_url, a.preview_url, a.mime_type, a.file_size,
-               a.file_hash, a.metadata_json, a.create_time, a.update_time, a.deleted
-        FROM ai_agent_artifact a
+        SELECT <include refid="artifactRecordColumnsAliased"/>
+        FROM runtime_resources a
         INNER JOIN (
-            SELECT MIN(id) AS head_id
-            FROM ai_agent_artifact
+            SELECT MIN(legacy_id) AS head_id
+            FROM runtime_resources
             WHERE deleted = 0
               AND artifact_role = 'output'
               AND visibility = 'visible'
               AND source_name = #{sourceName}
             GROUP BY request_id, tool_call_id
-            ORDER BY MIN(create_time) DESC, MIN(id) DESC
+            ORDER BY MIN(created_at) DESC, MIN(legacy_id) DESC
             LIMIT #{offset}, #{limit}
-        ) heads ON heads.head_id = a.id
-        ORDER BY a.create_time DESC, a.id DESC
+        ) heads ON heads.head_id = a.legacy_id
+        ORDER BY a.created_at DESC, a.legacy_id DESC
     </select>
 
 </mapper>

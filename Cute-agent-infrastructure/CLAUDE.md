@@ -60,7 +60,7 @@
 | `channel/QqBotConnectionManager` | 一绑定一连接；启动恢复、扫码激活、解绑；实现 `ChannelConnectionPort` + `ChannelActivationListener` |
 | `channel/QqBotQrGateway` | 实现 `ChannelQrGateway`：按 taskId 保管 bindKey，COMPLETED 时解密并落库 |
 | `channel/ChannelAppIdLock` | `~/.cute-agent/locks/qq_{appId}.lock` 文件锁，防同 appId 双进程连接 |
-| `channel/dao/` + `channel/dao/po/` | `ai_agent_channel_binding` / `ai_agent_channel_identity` 的 DAO 与 PO |
+| `channel/dao/` + `channel/dao/po/` | `chat_bindings`（bot/identity 两类行）的 DAO 与 PO |
 | `adapter/repository/channel/` | 上述 DAO 之上的仓储实现 |
 
 连接生命周期放在 infrastructure（不是 trigger）是硬约束：`DddArchitectureGuardTest.triggerMustNotImportInfrastructure`
@@ -113,7 +113,7 @@
 - 渠道 DAO / PO 放在 `infrastructure/channel/dao/`（不在 `infrastructure/dao/` 下），
   这样 `ChannelAutoConfiguration` 的 `@MapperScan("org.wwz.ai.infrastructure.channel.dao")`
   才能做到 `cute.channel.enabled=false` 时渠道 Mapper 完全不注册。
-- `ai_agent_channel_binding.app_secret` 是**明文**。`ChannelBinding` 与 `AiAgentChannelBindingPO`
+- `chat_bindings.app_secret` 是**明文**。`ChannelBinding` 与 `AiAgentChannelBindingPO`
   都覆盖了 `toString`；新增字段时不得让 secret 进入日志、响应体或 toString。
 
 ### Cute Phase 2A 持久化边界

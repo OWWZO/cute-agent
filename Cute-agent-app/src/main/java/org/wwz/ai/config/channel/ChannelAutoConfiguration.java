@@ -24,13 +24,16 @@ import org.wwz.ai.types.agent.config.ChannelProperties;
 import org.wwz.ai.domain.agent.channel.policy.ChannelUrlPolicy;
 import org.wwz.ai.domain.agent.channel.port.ChannelBindingRepository;
 import org.wwz.ai.domain.agent.channel.port.ChannelIdentityRepository;
+import org.wwz.ai.domain.agent.channel.port.ChatEventTransportPort;
 import org.wwz.ai.infrastructure.channel.dao.IAiAgentChannelBindingDao;
 import org.wwz.ai.infrastructure.channel.dao.IAiAgentChannelIdentityDao;
+import org.wwz.ai.infrastructure.channel.dao.IChatEventTransportDao;
 import org.wwz.ai.infrastructure.channel.qqbot.QqBotOnboardClient;
 import org.wwz.ai.infrastructure.channel.qqbot.QqBotRestClient;
 import org.wwz.ai.infrastructure.channel.qqbot.QqBotTokenService;
 import org.wwz.ai.infrastructure.adapter.repository.channel.MyBatisChannelBindingRepository;
 import org.wwz.ai.infrastructure.adapter.repository.channel.MyBatisChannelIdentityRepository;
+import org.wwz.ai.infrastructure.adapter.repository.channel.MyBatisChatEventTransportAdapter;
 import org.wwz.ai.infrastructure.channel.ChannelAppIdLock;
 import org.wwz.ai.infrastructure.channel.ChannelBindingOwnershipAdapter;
 import org.wwz.ai.infrastructure.channel.QqBotConnectionManager;
@@ -110,12 +113,19 @@ public class ChannelAutoConfiguration {
             IGptQueryApplicationService gptQueryApplicationService,
             AgentRunLaunchGate agentRunLaunchGate,
             ChannelIdentityRepository channelIdentityRepository,
-            ChannelSessionBinder channelSessionBinder) {
+            ChannelSessionBinder channelSessionBinder,
+            ChatEventTransportPort chatEventTransportPort) {
         return new ChannelInboundDispatchService(
                 gptQueryApplicationService,
                 agentRunLaunchGate,
                 channelIdentityRepository,
-                channelSessionBinder);
+                channelSessionBinder,
+                chatEventTransportPort);
+    }
+
+    @Bean
+    public ChatEventTransportPort chatEventTransportPort(IChatEventTransportDao dao) {
+        return new MyBatisChatEventTransportAdapter(dao);
     }
 
     @Bean

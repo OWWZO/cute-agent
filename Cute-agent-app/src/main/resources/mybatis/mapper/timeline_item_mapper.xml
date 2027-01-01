@@ -2,131 +2,67 @@
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="org.wwz.ai.infrastructure.dao.cute.ITimelineItemDao">
 
-    <resultMap id="TimelineItemMap" type="org.wwz.ai.domain.agent.ledger.timeline.TimelineItem">
-        <id column="id" property="id"/>
+    <!-- spec 034 第 5 批：timeline 目录是 runtime_events 的派生读模型，
+         写入追加 timeline_item 事件，撤销追加 timeline_item_deleted 墓碑，
+         读取按 event_seq 折叠重建。 -->
+
+    <resultMap id="TimelineEventRowMap"
+               type="org.wwz.ai.infrastructure.dao.cute.po.TimelineEventRow">
+        <id column="event_seq" property="eventSeq"/>
         <result column="session_id" property="sessionId"/>
         <result column="run_id" property="runId"/>
-        <result column="item_id" property="itemId"/>
-        <result column="parent_item_id" property="parentItemId"/>
-        <result column="agent_id" property="agentId"/>
-        <result column="kind" property="kind"/>
-        <result column="phase" property="phase"/>
-        <result column="status" property="status"/>
-        <result column="order_key" property="orderKey"/>
-        <result column="sub_order" property="subOrder"/>
-        <result column="updated_seq" property="updatedSeq"/>
-        <result column="source_type" property="sourceType"/>
-        <result column="llm_invocation_id" property="llmInvocationId"/>
-        <result column="tool_invocation_id" property="toolInvocationId"/>
-        <result column="artifact_id" property="artifactId"/>
-        <result column="create_time" property="createTime"/>
-        <result column="update_time" property="updateTime"/>
-        <result column="deleted" property="deleted"/>
+        <result column="event_name" property="eventName"/>
+        <result column="payload_json" property="payloadJson"/>
+        <result column="created_at" property="createdAt"/>
     </resultMap>
 
-    <sql id="timelineItemColumns">
-        id, session_id, run_id, item_id, parent_item_id, agent_id, kind, phase, status,
-        order_key, sub_order, updated_seq, source_type, llm_invocation_id,
-        tool_invocation_id, artifact_id, create_time, update_time, deleted
+    <!-- CHAR 带长度：MySQL 无长度时按表达式算长，H2 无长度默认 CHAR(1) 会截断 payload。 -->
+    <sql id="eventColumns">
+        event_seq, session_id, request_id AS run_id, event_name,
+        CAST(payload_json AS CHAR(65535)) AS payload_json, created_at
     </sql>
 
-    <insert id="upsert">
-        INSERT INTO ai_agent_timeline_item (
-            session_id, run_id, item_id, parent_item_id, agent_id, kind, phase, status,
-            order_key, sub_order, updated_seq, source_type, llm_invocation_id,
-            tool_invocation_id, artifact_id, create_time, update_time, deleted
+    <insert id="insertEvent">
+        INSERT INTO runtime_events (
+            event_id, owner_user_id, event_kind, event_name, visibility,
+            session_id, request_id, root_request_id, source, idempotency_key,
+            payload_json, created_at
         ) VALUES (
-            #{sessionId}, #{runId}, #{itemId}, #{parentItemId}, #{agentId}, #{kind}, #{phase}, #{status},
-            #{orderKey}, #{subOrder}, #{updatedSeq}, #{sourceType}, #{llmInvocationId},
-            #{toolInvocationId}, #{artifactId}, NOW(), NOW(), 0
+            UUID(),
+            (SELECT s.owner_user_id FROM sessions s WHERE s.session_id = #{sessionId} LIMIT 1),
+            #{eventKind}, 'timeline_item', 'visible',
+            #{sessionId}, #{runId}, #{runId}, 'system', #{idempotencyKey},
+            #{payloadJson}, NOW(3)
         )
-        ON DUPLICATE KEY UPDATE
-            parent_item_id = COALESCE(#{parentItemId}, parent_item_id),
-            agent_id = COALESCE(agent_id, #{agentId}),
-            kind = kind,
-            phase = CASE
-                WHEN phase = 'FINAL' OR #{phase} = 'FINAL' THEN 'FINAL'
-                WHEN phase = 'SUMMARY' OR #{phase} = 'SUMMARY' THEN 'SUMMARY'
-                ELSE #{phase}
-            END,
-            status = CASE
-                WHEN status IN ('COMPLETED', 'CANCELLED', 'FAILED') THEN status
-                WHEN #{status} IN ('COMPLETED', 'CANCELLED', 'FAILED') THEN #{status}
-                WHEN #{updatedSeq} = 0 OR #{updatedSeq} >= updated_seq THEN #{status}
-                ELSE status
-            END,
-            order_key = CASE WHEN order_key = 0 THEN #{orderKey} ELSE order_key END,
-            sub_order = CASE WHEN sub_order = 0 THEN #{subOrder} ELSE sub_order END,
-            updated_seq = GREATEST(updated_seq, #{updatedSeq}),
-            source_type = source_type,
-            llm_invocation_id = COALESCE(#{llmInvocationId}, llm_invocation_id),
-            tool_invocation_id = COALESCE(#{toolInvocationId}, tool_invocation_id),
-            artifact_id = COALESCE(#{artifactId}, artifact_id),
-            update_time = NOW(),
-            deleted = 0
+        ON DUPLICATE KEY UPDATE event_id = event_id
     </insert>
 
-    <insert id="upsertBatch">
-        INSERT INTO ai_agent_timeline_item (
-            session_id, run_id, item_id, parent_item_id, agent_id, kind, phase, status,
-            order_key, sub_order, updated_seq, source_type, llm_invocation_id,
-            tool_invocation_id, artifact_id, create_time, update_time, deleted
-        ) VALUES
-        <foreach collection="items" item="item" separator=",">
-            (
-                #{item.sessionId}, #{item.runId}, #{item.itemId}, #{item.parentItemId},
-                #{item.agentId}, #{item.kind}, #{item.phase}, #{item.status},
-                #{item.orderKey}, #{item.subOrder}, #{item.updatedSeq}, #{item.sourceType},
-                #{item.llmInvocationId}, #{item.toolInvocationId}, #{item.artifactId},
-                NOW(), NOW(), 0
-            )
-        </foreach>
-        <!-- ON DUPLICATE is outside foreach; VALUES(col) refers to the current inserted row. -->
-        ON DUPLICATE KEY UPDATE
-            parent_item_id = COALESCE(VALUES(parent_item_id), parent_item_id),
-            agent_id = COALESCE(agent_id, VALUES(agent_id)),
-            kind = kind,
-            phase = CASE
-                WHEN phase = 'FINAL' OR VALUES(phase) = 'FINAL' THEN 'FINAL'
-                WHEN phase = 'SUMMARY' OR VALUES(phase) = 'SUMMARY' THEN 'SUMMARY'
-                ELSE VALUES(phase)
-            END,
-            status = CASE
-                WHEN status IN ('COMPLETED', 'CANCELLED', 'FAILED') THEN status
-                WHEN VALUES(status) IN ('COMPLETED', 'CANCELLED', 'FAILED') THEN VALUES(status)
-                WHEN VALUES(updated_seq) = 0 OR VALUES(updated_seq) >= updated_seq THEN VALUES(status)
-                ELSE status
-            END,
-            order_key = CASE WHEN order_key = 0 THEN VALUES(order_key) ELSE order_key END,
-            sub_order = CASE WHEN sub_order = 0 THEN VALUES(sub_order) ELSE sub_order END,
-            updated_seq = GREATEST(updated_seq, VALUES(updated_seq)),
-            source_type = source_type,
-            llm_invocation_id = COALESCE(VALUES(llm_invocation_id), llm_invocation_id),
-            tool_invocation_id = COALESCE(VALUES(tool_invocation_id), tool_invocation_id),
-            artifact_id = COALESCE(VALUES(artifact_id), artifact_id),
-            update_time = NOW(),
-            deleted = 0
-    </insert>
-
-    <select id="queryBySessionAndItemId" resultMap="TimelineItemMap">
-        SELECT <include refid="timelineItemColumns"/>
-        FROM ai_agent_timeline_item
+    <!-- 单 item 查询也取会话全部 timeline 事件后在仓储折叠过滤：
+         payload 无生成列索引，JSON_EXTRACT 过滤并不能少扫行，
+         且 H2 无 JSON_UNQUOTE，移植性更差。 -->
+    <select id="queryEventsBySession" resultMap="TimelineEventRowMap">
+        SELECT <include refid="eventColumns"/>
+        FROM runtime_events
         WHERE session_id = #{sessionId}
-          AND item_id = #{itemId}
-          AND deleted = 0
-        LIMIT 1
+          AND event_name IN ('timeline_item', 'timeline_item_deleted')
+        ORDER BY event_seq ASC
     </select>
 
-    <select id="queryByRunIds" resultMap="TimelineItemMap">
-        SELECT <include refid="timelineItemColumns"/>
-        FROM ai_agent_timeline_item
-        WHERE deleted = 0
-          AND run_id IN
+    <select id="queryEventsByRunIds" resultMap="TimelineEventRowMap">
+        SELECT <include refid="eventColumns"/>
+        FROM runtime_events
+        WHERE event_name IN ('timeline_item', 'timeline_item_deleted')
+          AND request_id IN
         <foreach collection="runIds" item="runId" open="(" separator="," close=")">
             #{runId}
         </foreach>
-        ORDER BY run_id ASC,
-                 CASE WHEN order_key = 0 THEN 1 ELSE 0 END ASC,
-                 order_key ASC, sub_order ASC, id ASC
+        ORDER BY event_seq ASC
+    </select>
+
+    <select id="queryMaxEventSeq" resultType="java.lang.Long">
+        SELECT MAX(event_seq)
+        FROM runtime_events
+        WHERE session_id = #{sessionId}
+          AND event_name IN ('timeline_item', 'timeline_item_deleted')
     </select>
 </mapper>

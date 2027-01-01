@@ -18,4 +18,9 @@ public interface IAiAgentSessionCapabilityDao {
      * <p>返回值是 JDBC 更新计数：依赖目标表的唯一约束识别更新。调用方必须保证三个键字段非空。</p>
      */
     int upsert(AiAgentSessionCapability row);
+
+    /** 覆盖快照 volatile pin（agent_volatile_context_pins），供装配/诊断读最近覆盖面。 */
+    int upsertPin(@Param("sessionId") String sessionId,
+                  @Param("pinKey") String pinKey,
+                  @Param("pinValueJson") String pinValueJson);
 }

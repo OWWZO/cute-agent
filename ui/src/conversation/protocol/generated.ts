@@ -102,7 +102,8 @@ export const CONVERSATION_WIRE_FIELDS = {
     "rows",
     "hasOlder",
     "oldestCursor",
-    "latestRequestId"
+    "latestRequestId",
+    "eventSeq"
   ],
   "row": [
     "protocolVersion",
@@ -661,6 +662,7 @@ export type WireConversationSnapshot = {
   hasOlder: boolean;
   oldestCursor?: string | null;
   latestRequestId?: string | null;
+  eventSeq: number;
 };
 
 export type WireConversationDelta = {

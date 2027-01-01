@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="org.wwz.ai.infrastructure.channel.dao.IChatEventTransportDao">
+
+    <insert id="insertInbound">
+        INSERT INTO chat_event_transports (
+            transport_id, owner_user_id, binding_id, binding_legacy_id, direction,
+            external_message_id, external_chat_id, session_id, status, created_at
+        ) VALUES (
+            UUID(), #{ownerUserId},
+            (SELECT b.binding_id FROM chat_bindings b
+              WHERE b.legacy_id = #{bindingLegacyId} AND b.binding_kind = 'bot' LIMIT 1),
+            #{bindingLegacyId}, 'inbound',
+            #{externalMessageId}, #{externalChatId}, #{sessionId}, 'received', NOW(3)
+        )
+    </insert>
+</mapper>

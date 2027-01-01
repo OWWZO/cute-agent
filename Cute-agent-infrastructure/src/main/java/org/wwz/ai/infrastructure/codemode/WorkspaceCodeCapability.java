@@ -438,10 +438,10 @@ public final class WorkspaceCodeCapability {
                 spool.file, spool.size,
                 "codemode:" + agentContext.getSessionId() + ":" + hp + ":" + hash,
                 agentContext.getSessionId(), hash, maxBytes);
-        // file_record 确定性 id 幂等重放不重复插入；失败抛错不静默。
+        // runtime_resources 确定性 id 幂等重放不重复插入；失败抛错不静默。
         var port = agentContext.getRuntimeDependencies().getOptionalFileRecordPort();
         if (port == null) {
-            throw new IllegalStateException("file_record port unavailable: " + hp);
+            throw new IllegalStateException("runtime_resources port unavailable: " + hp);
         }
         String captureKey = "codemode:" + agentContext.getSessionId()
                 + ":" + hp + ":" + hash;
@@ -463,7 +463,7 @@ public final class WorkspaceCodeCapability {
                     || !hash.equals(existing.getHash())
                     || !"ready".equals(existing.getStatus())) {
                 throw new IllegalStateException(
-                        "file_record replay mismatch: " + hp);
+                        "runtime_resources replay mismatch: " + hp);
             }
         }
         cacheRemove(hp);

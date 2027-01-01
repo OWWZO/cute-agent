@@ -132,7 +132,7 @@ autobots:
 - `ai_agent_dialogue_run`: 单次请求/执行 run
 - `ai_agent_llm_invocation`: LLM 调用账本
 - `ai_agent_tool_invocation`: 工具调用账本
-- `ai_agent_artifact`: 输入/输出产物
+- `runtime_resources`: 输入/输出产物
 - `ai_agent_tool_output_*`: 分工具结构化输出表
 - `ai_agent_visitor_identity`: 匿名访客身份
 - `ai_agent_featured_conversation`: 精品会话发布

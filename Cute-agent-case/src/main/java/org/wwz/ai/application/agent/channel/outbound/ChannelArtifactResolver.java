@@ -14,7 +14,7 @@ import java.util.List;
 
 /**
  * 把一次 run 的输出产物转成 IM 消息里的附件条目。
- * <p>从 {@code ai_agent_artifact} 查而不是解析正文：产物是结构化的，文本里没有可靠清单。</p>
+ * <p>从 {@code runtime_resources} 查而不是解析正文：产物是结构化的，文本里没有可靠清单。</p>
  */
 @Slf4j
 public class ChannelArtifactResolver {

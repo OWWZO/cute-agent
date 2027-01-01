@@ -253,8 +253,9 @@
           AND (
               s.owner_user_id = #{userId}
               OR s.binding_id IN (
-                  SELECT id FROM ai_agent_channel_binding
+                  SELECT legacy_id FROM chat_bindings
                   WHERE owner_user_id = #{userId}
+                    AND binding_kind = 'bot'
                     AND deleted = 0
               )
           )
@@ -270,8 +271,9 @@
           AND (
               s.owner_user_id = #{userId}
               OR s.binding_id IN (
-                  SELECT id FROM ai_agent_channel_binding
+                  SELECT legacy_id FROM chat_bindings
                   WHERE owner_user_id = #{userId}
+                    AND binding_kind = 'bot'
                     AND deleted = 0
               )
           )
@@ -291,8 +293,9 @@
           AND (
               s.owner_user_id = #{userId}
               OR s.binding_id IN (
-                  SELECT id FROM ai_agent_channel_binding
+                  SELECT legacy_id FROM chat_bindings
                   WHERE owner_user_id = #{userId}
+                    AND binding_kind = 'bot'
                     AND deleted = 0
               )
           )

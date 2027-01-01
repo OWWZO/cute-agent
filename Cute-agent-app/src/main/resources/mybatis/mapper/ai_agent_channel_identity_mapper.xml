@@ -17,36 +17,41 @@
     </resultMap>
 
     <sql id="columns">
-        id, binding_id, platform, platform_user_id, user_id, display_name,
-        first_seen_at, last_seen_at, create_time, update_time, deleted
+        legacy_id AS id, parent_binding_legacy_id AS binding_id, provider AS platform,
+        external_user_id AS platform_user_id, owner_user_id AS user_id, display_name,
+        first_seen_at, last_seen_at, created_at AS create_time,
+        updated_at AS update_time, deleted
     </sql>
 
     <select id="query" resultMap="IdentityMap">
-        SELECT <include refid="columns"/> FROM ai_agent_channel_identity
-        WHERE binding_id = #{bindingId}
-          AND platform = #{platform}
-          AND platform_user_id = #{platformUserId}
+        SELECT <include refid="columns"/> FROM chat_bindings
+        WHERE parent_binding_legacy_id = #{bindingId}
+          AND provider = #{platform}
+          AND external_user_id = #{platformUserId}
+          AND binding_kind = 'identity'
           AND deleted = 0
         LIMIT 1
     </select>
 
     <insert id="insert" parameterType="org.wwz.ai.infrastructure.channel.dao.po.AiAgentChannelIdentityPO"
             useGeneratedKeys="true" keyProperty="id">
-        INSERT INTO ai_agent_channel_identity (
-            binding_id, platform, platform_user_id, user_id, display_name,
-            first_seen_at, last_seen_at, create_time, update_time, deleted
+        INSERT INTO chat_bindings (
+            binding_id, owner_user_id, provider, binding_kind, external_user_id, status,
+            parent_binding_legacy_id, display_name, first_seen_at, last_seen_at,
+            created_at, updated_at, deleted
         ) VALUES (
-            #{bindingId}, #{platform}, #{platformUserId}, #{userId}, #{displayName},
-            #{firstSeenAt}, #{lastSeenAt}, NOW(), NOW(), 0
+            UUID(), #{userId}, #{platform}, 'identity', #{platformUserId}, 'ACTIVE',
+            #{bindingId}, #{displayName}, #{firstSeenAt}, #{lastSeenAt},
+            NOW(3), NOW(3), 0
         )
     </insert>
 
     <update id="touch">
-        UPDATE ai_agent_channel_identity
+        UPDATE chat_bindings
         SET display_name = IFNULL(#{displayName}, display_name),
             last_seen_at = #{lastSeenAt},
-            update_time = NOW()
-        WHERE id = #{id} AND deleted = 0
+            updated_at = NOW(3)
+        WHERE legacy_id = #{id} AND binding_kind = 'identity' AND deleted = 0
     </update>
 
 </mapper>

@@ -345,23 +345,31 @@
     </select>
 
     <!--
-      撤销一轮：只软删除时间线与 run 行，文件产物保留。
-      两个语句都必须带 deleted = 0，重复撤销是幂等的。
+      撤销一轮：timeline 是 runtime_events 投影，撤销写墓碑事件
+      （timeline_item_deleted），投影折叠时整 run 剔除；文件产物保留。
+      必须在 softDeleteRunsByTurn 之前执行（子查询带 deleted = 0），
+      幂等键保证重复撤销不重复落墓碑。
     -->
-    <update id="softDeleteTimelineByTurn">
-        UPDATE ai_agent_timeline_item
-        SET deleted = 1,
-            update_time = NOW()
-        WHERE session_id = #{sessionId}
-          AND deleted = 0
-          AND run_id IN (
-              SELECT request_id
-              FROM runtime_work_items
-              WHERE work_class = 'run' AND session_id = #{sessionId}
-                AND deleted = 0
-                AND turn_id = #{turnId}
-          )
-    </update>
+    <insert id="softDeleteTimelineByTurn">
+        INSERT INTO runtime_events (
+            event_id, owner_user_id, event_kind, event_name, visibility,
+            session_id, request_id, root_request_id, source, idempotency_key,
+            payload_json, created_at
+        )
+        SELECT UUID(),
+               (SELECT s.owner_user_id FROM sessions s WHERE s.session_id = #{sessionId} LIMIT 1),
+               'system', 'timeline_item_deleted', 'visible',
+               #{sessionId}, w.request_id, w.request_id, 'system',
+               CONCAT('tl-del:', MD5(CONCAT(#{sessionId}, ':', w.request_id))),
+               CONCAT('{"deletedRunId":"', w.request_id, '"}'),
+               NOW(3)
+        FROM runtime_work_items w
+        WHERE w.work_class = 'run' AND w.session_id = #{sessionId}
+          AND w.deleted = 0
+          AND w.turn_id = #{turnId}
+          AND w.request_id IS NOT NULL
+        ON DUPLICATE KEY UPDATE event_id = event_id
+    </insert>
 
     <update id="softDeleteRunsByTurn">
         UPDATE runtime_work_items

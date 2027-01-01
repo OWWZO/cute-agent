@@ -8,7 +8,7 @@ import java.time.LocalDateTime;
 import java.util.List;
 
 /**
- * ai_agent_channel_binding 数据访问。
+ * chat_bindings 数据访问。
  */
 @Mapper
 public interface IAiAgentChannelBindingDao {

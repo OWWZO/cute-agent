@@ -134,7 +134,7 @@ The live `ai-agent-station` MySQL schema is authoritative. `Cute-agent-app/src/m
 - `ai_agent_dialogue_run` — one user request / execution run
 - `ai_agent_llm_invocation` — LLM call records
 - `ai_agent_tool_invocation` — tool call records
-- `ai_agent_artifact` — file artifacts (input/output)
+- `runtime_resources` — file artifacts (input/output)
 - `runtime_tool_output_payloads` — typed payloads for `deep_search`, `data_analysis`, `multimodal_agent`, `image_generation` (spec 034 batch 3; canvas/code_interpreter deleted)
 - `ai_agent_visitor_identity` — anonymous visitor identity
 - `ai_agent_featured_conversation` — published featured sessions
@@ -200,7 +200,7 @@ The React frontend (`ui/`) communicates with the backend via SSE (Server-Sent Ev
 - For new interfaces, Agent types, MCP tools, or RAG capabilities: add specs and acceptance criteria before implementation.
 - **Database changes require synchronized updates to:** PO classes, DAO interfaces, Mapper XML, `schema.sql`, test data, and related admin interfaces.
 - **Streaming, message events, and task orchestration** must include persistence, event logging, error handling, and observability — no "main path only" half-implementations.
-- **Persistence hard rule:** running code paths must only use Execution Ledger tables (`ai_agent_dialogue_session` / `runtime_work_items`+`runtime_run_view` / `runtime_llm_calls` / `runtime_tool_calls` / `ai_agent_artifact` / `runtime_tool_output_payloads` and related visitor/featured tables) plus the delivery-only `agent_message_mailbox` queue. `agent_message_mailbox` 只负责用户中途输入与后台通知的可靠投递，不是 Execution Ledger 内容源。Do **not** reconnect `ai_agent_message*`, and do **not** introduce `ai_agent_turn` / `ai_agent_transcript_block` / `ai_agent_display_event` / `ai_agent_session_memory` as a second main path.
+- **Persistence hard rule:** running code paths must only use Execution Ledger tables (`ai_agent_dialogue_session` / `runtime_work_items`+`runtime_run_view` / `runtime_llm_calls` / `runtime_tool_calls` / `runtime_resources` / `runtime_tool_output_payloads` and related visitor/featured tables) plus the delivery-only `agent_message_mailbox` queue. `agent_message_mailbox` 只负责用户中途输入与后台通知的可靠投递，不是 Execution Ledger 内容源。Do **not** reconnect `ai_agent_message*`, and do **not** introduce `ai_agent_turn` / `ai_agent_transcript_block` / `ai_agent_display_event` / `ai_agent_session_memory` as a second main path.
 - Do not modify executable files, cookie files, or runtime artifacts in `cute-tool/` without explicit need.
 - The repo may have uncommitted changes; verify file state before modifying to avoid overwriting.
 

@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="org.wwz.ai.infrastructure.dao.cute.IFileRecordDao">
+    <!-- spec 034 第 5 批：文件登记统一落 runtime_resources，
+         resource_id 即文件记录 id，字节本体仍在 Home，签名票逻辑不变。 -->
     <resultMap id="FileRecordMap" type="org.wwz.ai.infrastructure.dao.cute.po.FileRecordPO">
         <id column="id" property="id"/>
         <result column="owner_id" property="ownerId"/>
@@ -15,29 +17,40 @@
         <result column="created_at" property="createdAt"/>
         <result column="updated_at" property="updatedAt"/>
     </resultMap>
+
+    <sql id="fileRecordColumns">
+        resource_id AS id, owner_user_id AS owner_id, purpose, session_id,
+        file_name AS name, home_path, byte_len AS size, sha256 AS hash, status,
+        CAST(metadata_json AS CHAR) AS meta_json, created_at, updated_at
+    </sql>
+
     <insert id="insert">
-        INSERT INTO file_record (id, owner_id, purpose, session_id, name, home_path,
-                                 size, hash, status, meta_json, created_at, updated_at)
+        INSERT INTO runtime_resources (resource_id, owner_user_id, purpose, session_id,
+                                 file_name, home_path, byte_len, sha256, status,
+                                 metadata_json, deleted, created_at, updated_at)
         VALUES (#{id}, #{ownerId}, #{purpose}, #{sessionId}, #{name}, #{homePath},
-                #{size}, #{hash}, #{status}, #{metaJson}, NOW(), NOW())
-        ON DUPLICATE KEY UPDATE id = id
+                #{size}, #{hash}, #{status}, #{metaJson}, 0, NOW(3), NOW(3))
+        ON DUPLICATE KEY UPDATE resource_id = resource_id
     </insert>
     <select id="selectById" resultMap="FileRecordMap">
-        SELECT * FROM file_record WHERE id = #{id} LIMIT 1
+        SELECT <include refid="fileRecordColumns"/>
+        FROM runtime_resources WHERE resource_id = #{id} AND deleted = 0 LIMIT 1
     </select>
     <update id="transitionStatus">
-        UPDATE file_record
+        UPDATE runtime_resources
         SET status = #{status},
             home_path = COALESCE(#{homePath}, home_path),
-            size = COALESCE(#{size}, size),
-            hash = COALESCE(#{hash}, hash),
-            meta_json = COALESCE(#{metaJson}, meta_json),
-            updated_at = NOW()
-        WHERE id = #{id} AND status = #{expectedStatus}
+            byte_len = COALESCE(#{size}, byte_len),
+            sha256 = COALESCE(#{hash}, sha256),
+            metadata_json = COALESCE(#{metaJson}, metadata_json),
+            updated_at = NOW(3)
+        WHERE resource_id = #{id} AND status = #{expectedStatus} AND deleted = 0
     </update>
     <select id="selectPendingBefore" resultMap="FileRecordMap">
-        SELECT * FROM file_record
-        WHERE status = 'pending' AND created_at &lt; #{before}
+        SELECT <include refid="fileRecordColumns"/>
+        FROM runtime_resources
+        WHERE status = 'pending' AND artifact_role IS NULL AND deleted = 0
+          AND created_at &lt; #{before}
         ORDER BY created_at ASC LIMIT #{limit}
     </select>
 </mapper>
