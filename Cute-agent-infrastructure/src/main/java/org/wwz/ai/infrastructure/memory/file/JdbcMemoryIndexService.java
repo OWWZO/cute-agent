@@ -3,6 +3,7 @@ package org.wwz.ai.infrastructure.memory.file;
 import com.alibaba.fastjson.JSON;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -35,8 +36,13 @@ import java.util.regex.Pattern;
  * （projection_kind=memory_file），投影同步执行保证写后即可搜；
  * 手动改文件靠 reconcile 定时对账（内容哈希 diff）重建变化段，
  * 对账不上（解析为空但文件非空）标 pending_review 不删用户内容。</p>
- * <p>搜索第一版全文 LIKE + 结构化过滤（ngram 索引已建，查询走 LIKE
- * 保证短词与中文子串命中；minScore 映射命中词比例）。向量表只建结构。</p>
+ * <p>搜索走 ngram 全文 MATCH（memory_claims.claim_text /
+ * memory_entries.body_text / runtime_search_documents.search_text 均有
+ * FULLTEXT ngram 索引，布尔模式多词 OR）；回退口径明确：任一词少于
+ * 2 字符（ngram token 下限）或 MATCH 零命中（标点词被分词丢弃）时
+ * 回退转义后的 LIKE 子串匹配，通配符 % _ \ 一律转义不作通配。
+ * minScore 映射命中词比例。侧聊天（memory/side-chats/** 与 side 会话
+ * 原文）与主记忆隔离：search/explain/forget 不跨界。</p>
  */
 @Slf4j
 @Service
@@ -120,10 +126,12 @@ public class JdbcMemoryIndexService implements MemoryIndexPort {
                 core, MemoryPaths.CORE_CHAR_LIMIT, sunkPath);
         if (!result.sunk().isBlank()) {
             String existing = readFile(owner, sunkPath);
-            writeFileRaw(owner, sunkPath,
-                    (existing == null || existing.isBlank() ? "# 核心层下沉细节\n\n" : existing + "\n")
-                            + result.sunk(), null);
-            projectFile(owner, sunkPath, result.sunk(), "manual", null);
+            String merged = (existing == null || existing.isBlank()
+                    ? "# 核心层下沉细节\n\n" : existing + "\n") + result.sunk();
+            writeFileRaw(owner, sunkPath, merged, null);
+            // 投影必须与文件全文一致：投合并后全文而非本次下沉片段，
+            // 否则索引缺历史下沉段、行号与文件对不上。
+            projectFile(owner, sunkPath, merged, "manual", null);
         }
         writeFileRaw(owner, MemoryPaths.CORE_PATH, result.core(), null);
         projectFile(owner, MemoryPaths.CORE_PATH, result.core(), "manual", null);
@@ -235,6 +243,85 @@ public class JdbcMemoryIndexService implements MemoryIndexPort {
         }
         jdbc.update("UPDATE runtime_outbox SET state = 'delivered', delivered_at = NOW(3) "
                 + "WHERE outbox_id = ?", outboxId);
+        if (isPeopleOrGroupsPage(normalized)) {
+            regenerateIndex(ownerUserId,
+                    normalized.startsWith(MemoryPaths.PEOPLE_DIR + "/")
+                            ? MemoryPaths.PEOPLE_DIR : MemoryPaths.GROUPS_DIR);
+        }
+    }
+
+    private static boolean isPeopleOrGroupsPage(String path) {
+        return (path.startsWith(MemoryPaths.PEOPLE_DIR + "/")
+                || path.startsWith(MemoryPaths.GROUPS_DIR + "/"))
+                && !path.endsWith("/INDEX.md");
+    }
+
+    private static boolean isGeneratedIndex(String path) {
+        return (MemoryPaths.PEOPLE_DIR + "/INDEX.md").equals(path)
+                || (MemoryPaths.GROUPS_DIR + "/INDEX.md").equals(path);
+    }
+
+    /**
+     * people/groups INDEX.md 生成：目录下每页一行（标题 + 首行摘要），
+     * 文件层真相、INDEX 只是目录。INDEX 本身不投影成 claim/entry，
+     * 避免目录行污染搜索；旧投影若有则清掉。
+     */
+    void regenerateIndex(String owner, String dir) {
+        HomeFileClient client = home();
+        if (client == null || !client.isAvailable()) {
+            return;
+        }
+        List<String> pages = new ArrayList<>();
+        try {
+            HomeFileClient.HomeGlob glob = client.glob(owner, dir + "/*.md", "", "", 500);
+            if (glob != null && glob.filenames() != null) {
+                for (String name : glob.filenames()) {
+                    String normalized = MemoryPaths.normalize(name);
+                    if (normalized != null && normalized.startsWith(dir + "/")
+                            && !isGeneratedIndex(normalized)
+                            && !pages.contains(normalized)) {
+                        pages.add(normalized);
+                    }
+                }
+            }
+        } catch (RuntimeException e) {
+            log.debug("memory index glob failed owner={} dir={}: {}", owner, dir, e.toString());
+            return;
+        }
+        pages.sort(String::compareTo);
+        StringBuilder index = new StringBuilder();
+        index.append("# ").append(MemoryPaths.PEOPLE_DIR.equals(dir) ? "人物" : "群组")
+                .append("索引\n\n<!-- 由系统按目录页生成，勿手改；改对应页后自动刷新 -->\n\n");
+        for (String page : pages) {
+            String content = readFile(owner, page);
+            String title = page.substring(dir.length() + 1).replace(".md", "");
+            String summary = "";
+            if (content != null) {
+                for (String line : content.replace("\r\n", "\n").split("\n")) {
+                    String t = line.trim();
+                    if (t.startsWith("# ")) {
+                        title = t.substring(2).trim();
+                    } else if (!t.isBlank() && !t.startsWith("#") && !t.startsWith("<!--")) {
+                        summary = truncate(t.replaceAll("^[-*+]\\s+", ""), 120);
+                        break;
+                    }
+                }
+            }
+            index.append("- [").append(title).append("](")
+                    .append(page.substring(dir.length() + 1)).append(")");
+            if (!summary.isBlank()) {
+                index.append(" — ").append(summary);
+            }
+            index.append("\n");
+        }
+        writeFileRaw(owner, dir + "/INDEX.md", index.toString(), null);
+        jdbc.update("DELETE FROM runtime_search_documents WHERE owner_user_id = ? "
+                + "AND source_path = ?", owner, dir + "/INDEX.md");
+        jdbc.update("DELETE FROM memory_entries WHERE owner_user_id = ? AND source_path = ?",
+                owner, dir + "/INDEX.md");
+        jdbc.update("UPDATE memory_claims SET status = 'deleted', updated_at = NOW(3) "
+                + "WHERE owner_user_id = ? AND source_path = ? AND status = 'active'",
+                owner, dir + "/INDEX.md");
     }
 
     /**
@@ -245,6 +332,9 @@ public class JdbcMemoryIndexService implements MemoryIndexPort {
     @Transactional
     public void projectFile(String owner, String path, String content,
                             String origin, String sessionId) {
+        if (isGeneratedIndex(path)) {
+            return;
+        }
         MemoryMarkdown.Parsed parsed = MemoryMarkdown.parse(path, content);
         String tier = MemoryPaths.tierOf(path);
         LocalDateTime now = LocalDateTime.now(ZONE);
@@ -285,7 +375,6 @@ public class JdbcMemoryIndexService implements MemoryIndexPort {
         for (Map<String, Object> stale : staleEntries) {
             if (!liveChunkIds.contains(String.valueOf(stale.get("chunk_id")))) {
                 String entryId = String.valueOf(stale.get("entry_id"));
-                jdbc.update("DELETE FROM memory_entry_attributes WHERE entry_id = ?", entryId);
                 jdbc.update("DELETE FROM memory_entries WHERE entry_id = ?", entryId);
                 jdbc.update("DELETE FROM runtime_search_documents "
                         + "WHERE owner_type = 'markdown_chunk' AND owner_key = ?", entryId);
@@ -299,33 +388,46 @@ public class JdbcMemoryIndexService implements MemoryIndexPort {
         for (MemoryMarkdown.Claim claim : parsed.claims()) {
             liveHashes.add(claim.contentHash());
             String claimId = deterministicId(owner + "|" + claim.contentHash());
-            // 纠正取代：同 subject 的旧 active（不同 hash）标 superseded
-            List<Map<String, Object>> olds = jdbc.queryForList(
-                    "SELECT claim_id FROM memory_claims WHERE owner_user_id = ? "
-                            + "AND subject_key = ? AND status = 'active' AND content_hash <> ?",
-                    owner, claim.subjectKey(), claim.contentHash());
+            // 纠正取代：显式 supersedes: 标记真解析（claim_id / subject_key /
+            // 本文件内主题名）优先；无标记时同 subject 旧 active 被取代。
+            List<Map<String, Object>> olds = new ArrayList<>();
+            if (claim.supersedesRef() != null) {
+                String refId = resolveClaimRef(owner, path, claim.supersedesRef());
+                if (refId != null && !refId.equals(claimId)) {
+                    olds.add(Map.of("claim_id", refId));
+                }
+            }
+            if (olds.isEmpty()) {
+                olds = jdbc.queryForList(
+                        "SELECT claim_id FROM memory_claims WHERE owner_user_id = ? "
+                                + "AND subject_key = ? AND status = 'active' AND content_hash <> ?",
+                        owner, claim.subjectKey(), claim.contentHash());
+            }
             String supersedes = olds.isEmpty() ? null
                     : String.valueOf(olds.get(0).get("claim_id"));
             for (Map<String, Object> old : olds) {
                 String oldId = String.valueOf(old.get("claim_id"));
                 jdbc.update("UPDATE memory_claims SET status = 'superseded', updated_at = NOW(3) "
-                        + "WHERE claim_id = ?", oldId);
+                        + "WHERE claim_id = ? AND owner_user_id = ?", oldId, owner);
                 jdbc.update("DELETE FROM runtime_search_documents "
                         + "WHERE owner_type = 'memory_claim' AND owner_key = ?", oldId);
             }
             boolean expired = claim.validUntil() != null
                     && claim.validUntil().isBefore(now);
             jdbc.update("INSERT INTO memory_claims (claim_id, owner_user_id, tier, kind, "
-                            + "subject_key, claim_text, speaker, status, source_session_id, "
+                            + "subject_key, claim_text, quote_text, speaker, status, source_session_id, "
                             + "source_path, source_line, supersedes_claim_id, first_seen_at, "
                             + "last_reinforced_at, valid_until, content_hash, write_origin, "
-                            + "created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, 'user', ?, ?, ?, ?, ?, "
+                            + "created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, "
                             + "NOW(3), NOW(3), ?, ?, ?, NOW(3), NOW(3)) "
                             + "ON DUPLICATE KEY UPDATE status = VALUES(status), "
+                            + "quote_text = VALUES(quote_text), speaker = VALUES(speaker), "
+                            + "supersedes_claim_id = COALESCE(VALUES(supersedes_claim_id), supersedes_claim_id), "
                             + "source_line = VALUES(source_line), tier = VALUES(tier), "
                             + "valid_until = VALUES(valid_until), "
                             + "last_reinforced_at = NOW(3), updated_at = NOW(3)",
                     claimId, owner, tier, claim.kind(), claim.subjectKey(), claim.text(),
+                    claim.quote(), claim.speaker(),
                     expired ? "expired" : "active", sessionId, path, claim.line(),
                     supersedes,
                     claim.validUntil() == null ? null : Timestamp.valueOf(claim.validUntil()),
@@ -335,7 +437,7 @@ public class JdbcMemoryIndexService implements MemoryIndexPort {
                         + "WHERE owner_type = 'memory_claim' AND owner_key = ?", claimId);
             } else {
                 upsertSearchDoc(owner, "memory_claim", claimId, sessionId, null, claimId,
-                        "claim", "user", null, claim.text(), claim.contentHash(),
+                        "claim", claim.speaker(), null, claim.text(), claim.contentHash(),
                         path, claim.line(), claim.line());
             }
         }
@@ -359,6 +461,16 @@ public class JdbcMemoryIndexService implements MemoryIndexPort {
                 "file_hash:" + owner + ":" + path, owner,
                 JSON.toJSONString(Map.of("hash", MemoryMarkdown.sha256(
                         content == null ? "" : content), "at", now.toString())));
+    }
+
+    /** supersedes: 引用解析：claim_id 直查，其次 subject_key 全称/本文件主题名。 */
+    private String resolveClaimRef(String owner, String path, String ref) {
+        List<Map<String, Object>> rows = jdbc.queryForList(
+                "SELECT claim_id FROM memory_claims WHERE owner_user_id = ? AND "
+                        + "(claim_id = ? OR subject_key = ? OR subject_key = ?) "
+                        + "ORDER BY status = 'active' DESC, last_reinforced_at DESC LIMIT 1",
+                owner, ref, ref, path + "#" + ref);
+        return rows.isEmpty() ? null : String.valueOf(rows.get(0).get("claim_id"));
     }
 
     @Override
@@ -424,6 +536,8 @@ public class JdbcMemoryIndexService implements MemoryIndexPort {
                 vanished++;
             }
         }
+        regenerateIndex(ownerUserId, MemoryPaths.PEOPLE_DIR);
+        regenerateIndex(ownerUserId, MemoryPaths.GROUPS_DIR);
         result.put("ok", true);
         result.put("scanned", paths.size());
         result.put("changed", changed);
@@ -468,25 +582,73 @@ public class JdbcMemoryIndexService implements MemoryIndexPort {
                 + "AND c.status <> 'active'", owner);
     }
 
-    private List<Map<String, Object>> searchClaims(String owner, String query,
-                                                   List<String> terms, int limit,
-                                                   double minScore) {
-        StringBuilder where = new StringBuilder(
-                "owner_user_id = ? AND status = 'active' AND (valid_until IS NULL OR valid_until >= NOW(3)) AND (");
-        List<Object> params = new ArrayList<>(List.of(owner));
+    /** LIKE 通配符转义：% _ \ 按字面匹配（配合 ESCAPE '\\'）。 */
+    static String escapeLike(String term) {
+        return term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
+    }
+
+    /** ngram 可用条件：每词至少 2 字符（ngram token 下限）。 */
+    static boolean ngramEligible(List<String> terms) {
+        return !terms.isEmpty() && terms.stream()
+                .allMatch(t -> t.codePointCount(0, t.length()) >= 2);
+    }
+
+    /** 布尔模式全文查询串：多词 OR，词内引号/反斜杠转义。 */
+    static String booleanFulltextQuery(List<String> terms) {
+        StringBuilder q = new StringBuilder();
+        for (String term : terms) {
+            if (q.length() > 0) {
+                q.append(' ');
+            }
+            q.append('"').append(term.replace("\\", "\\\\").replace("\"", "\\\""))
+                    .append('"');
+        }
+        return q.toString();
+    }
+
+    /**
+     * 文本匹配条件：ngramEligible 时 MATCH AGAINST 布尔模式；
+     * 否则转义 LIKE。MATCH 零命中回退由调用方以 likeOnly=true 重查。
+     */
+    private static String textMatch(String column, List<String> terms,
+                                    boolean likeOnly, List<Object> params) {
+        if (!likeOnly && ngramEligible(terms)) {
+            params.add(booleanFulltextQuery(terms));
+            return "MATCH(" + column + ") AGAINST (? IN BOOLEAN MODE)";
+        }
+        StringBuilder where = new StringBuilder("(");
         for (int i = 0; i < terms.size(); i++) {
             if (i > 0) {
                 where.append(" OR ");
             }
-            where.append("claim_text LIKE ?");
-            params.add("%" + terms.get(i) + "%");
+            where.append(column).append(" LIKE ? ESCAPE '\\\\'");
+            params.add("%" + escapeLike(terms.get(i)) + "%");
         }
-        where.append(")");
+        return where.append(")").toString();
+    }
+
+    private List<Map<String, Object>> searchClaims(String owner, String query,
+                                                   List<String> terms, int limit,
+                                                   double minScore) {
+        String base = "owner_user_id = ? AND status = 'active' "
+                + "AND (valid_until IS NULL OR valid_until >= NOW(3)) "
+                + "AND (source_path IS NULL OR source_path NOT LIKE 'memory/side-chats/%') AND ";
+        List<Object> params = new ArrayList<>(List.of(owner));
         List<Map<String, Object>> rows = jdbc.queryForList(
                 "SELECT claim_id, tier, kind, subject_key, claim_text, status, source_path, "
                         + "source_line, first_seen_at, last_reinforced_at FROM memory_claims WHERE "
-                        + where + " ORDER BY last_reinforced_at DESC LIMIT " + (limit * 3),
+                        + base + textMatch("claim_text", terms, false, params)
+                        + " ORDER BY last_reinforced_at DESC LIMIT " + (limit * 3),
                 params.toArray());
+        if (rows.isEmpty() && ngramEligible(terms)) {
+            params = new ArrayList<>(List.of(owner));
+            rows = jdbc.queryForList(
+                    "SELECT claim_id, tier, kind, subject_key, claim_text, status, source_path, "
+                            + "source_line, first_seen_at, last_reinforced_at FROM memory_claims WHERE "
+                            + base + textMatch("claim_text", terms, true, params)
+                            + " ORDER BY last_reinforced_at DESC LIMIT " + (limit * 3),
+                    params.toArray());
+        }
         List<Map<String, Object>> out = new ArrayList<>();
         for (Map<String, Object> row : rows) {
             double score = matchScore(String.valueOf(row.get("claim_text")), terms);
@@ -515,22 +677,24 @@ public class JdbcMemoryIndexService implements MemoryIndexPort {
     private List<Map<String, Object>> searchEntries(String owner, String query,
                                                     List<String> terms, int limit,
                                                     double minScore) {
-        StringBuilder where = new StringBuilder(
-                "owner_user_id = ? AND status = 'active' AND (");
+        String base = "owner_user_id = ? AND status = 'active' "
+                + "AND source_path NOT LIKE 'memory/side-chats/%' AND ";
         List<Object> params = new ArrayList<>(List.of(owner));
-        for (int i = 0; i < terms.size(); i++) {
-            if (i > 0) {
-                where.append(" OR ");
-            }
-            where.append("body_text LIKE ?");
-            params.add("%" + terms.get(i) + "%");
-        }
-        where.append(")");
         List<Map<String, Object>> rows = jdbc.queryForList(
                 "SELECT entry_id, memory_uri, source_path, line_start, line_end, title_text, "
-                        + "body_text FROM memory_entries WHERE " + where
+                        + "body_text FROM memory_entries WHERE "
+                        + base + textMatch("body_text", terms, false, params)
                         + " ORDER BY updated_at DESC LIMIT " + (limit * 3),
                 params.toArray());
+        if (rows.isEmpty() && ngramEligible(terms)) {
+            params = new ArrayList<>(List.of(owner));
+            rows = jdbc.queryForList(
+                    "SELECT entry_id, memory_uri, source_path, line_start, line_end, title_text, "
+                            + "body_text FROM memory_entries WHERE "
+                            + base + textMatch("body_text", terms, true, params)
+                            + " ORDER BY updated_at DESC LIMIT " + (limit * 3),
+                    params.toArray());
+        }
         List<Map<String, Object>> out = new ArrayList<>();
         for (Map<String, Object> row : rows) {
             String body = String.valueOf(row.get("body_text"));
@@ -558,23 +722,27 @@ public class JdbcMemoryIndexService implements MemoryIndexPort {
     private List<Map<String, Object>> searchMessages(String owner, String query,
                                                      List<String> terms, int limit,
                                                      double minScore) {
-        // 原文层只查瘦索引：owner_type=message 只含用户输入与最终回复
-        StringBuilder where = new StringBuilder(
-                "owner_user_id = ? AND owner_type = 'message' AND (");
+        // 原文层只查瘦索引；侧聊天会话原文隔离，不进主记忆搜索。
+        String base = "owner_user_id = ? AND owner_type = 'message' "
+                + "AND NOT EXISTS (SELECT 1 FROM sessions s "
+                + "WHERE s.session_id = runtime_search_documents.session_id "
+                + "AND s.session_kind LIKE 'side%') AND ";
         List<Object> params = new ArrayList<>(List.of(owner));
-        for (int i = 0; i < terms.size(); i++) {
-            if (i > 0) {
-                where.append(" OR ");
-            }
-            where.append("search_text LIKE ?");
-            params.add("%" + terms.get(i) + "%");
-        }
-        where.append(")");
         List<Map<String, Object>> rows = jdbc.queryForList(
                 "SELECT owner_key, session_id, message_id, kind, role, search_text, updated_at "
-                        + "FROM runtime_search_documents WHERE " + where
+                        + "FROM runtime_search_documents WHERE "
+                        + base + textMatch("search_text", terms, false, params)
                         + " ORDER BY updated_at DESC LIMIT " + (limit * 3),
                 params.toArray());
+        if (rows.isEmpty() && ngramEligible(terms)) {
+            params = new ArrayList<>(List.of(owner));
+            rows = jdbc.queryForList(
+                    "SELECT owner_key, session_id, message_id, kind, role, search_text, updated_at "
+                            + "FROM runtime_search_documents WHERE "
+                            + base + textMatch("search_text", terms, true, params)
+                            + " ORDER BY updated_at DESC LIMIT " + (limit * 3),
+                    params.toArray());
+        }
         List<Map<String, Object>> out = new ArrayList<>();
         for (Map<String, Object> row : rows) {
             String text = String.valueOf(row.get("search_text"));
@@ -688,6 +856,12 @@ public class JdbcMemoryIndexService implements MemoryIndexPort {
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("target", trimmed);
         if (claim == null) {
+            result.put("found", false);
+            return result;
+        }
+        Object claimPath = claim.get("source_path");
+        if (claimPath != null
+                && String.valueOf(claimPath).startsWith(MemoryPaths.SIDE_CHATS_DIR + "/")) {
             result.put("found", false);
             return result;
         }
@@ -853,15 +1027,31 @@ public class JdbcMemoryIndexService implements MemoryIndexPort {
 
     private Map<String, Object> collectForgetTargets(String owner, List<String> terms) {
         Map<String, Object> plan = new LinkedHashMap<>();
+        plan.put("scope", "main-memory-only; side-chats excluded");
         plan.put("claims", likeIds("SELECT claim_id AS id FROM memory_claims "
-                + "WHERE owner_user_id = ? AND (", "claim_text", terms, owner));
+                + "WHERE owner_user_id = ? AND (source_path IS NULL "
+                + "OR source_path NOT LIKE 'memory/side-chats/%') AND (",
+                "claim_text", terms, owner));
         plan.put("entries", likeIds("SELECT entry_id AS id FROM memory_entries "
-                + "WHERE owner_user_id = ? AND (", "body_text", terms, owner));
+                + "WHERE owner_user_id = ? AND source_path NOT LIKE 'memory/side-chats/%' AND (",
+                "body_text", terms, owner));
         plan.put("search_documents", likeIds(
                 "SELECT search_document_id AS id FROM runtime_search_documents "
-                        + "WHERE owner_user_id = ? AND (", "search_text", terms, owner));
-        plan.put("messages", likeIds("SELECT message_id AS id FROM runtime_messages "
-                + "WHERE owner_user_id = ? AND (", "body_text", terms, owner));
+                        + "WHERE owner_user_id = ? AND (source_path IS NULL "
+                        + "OR source_path NOT LIKE 'memory/side-chats/%') AND (",
+                "search_text", terms, owner));
+        List<String> messageIds = likeIds("SELECT message_id AS id FROM runtime_messages "
+                + "WHERE owner_user_id = ? AND NOT EXISTS (SELECT 1 FROM sessions s "
+                + "WHERE s.session_id = runtime_messages.session_id "
+                + "AND s.session_kind LIKE 'side%') AND (", "body_text", terms, owner);
+        plan.put("messages", messageIds);
+        plan.put("context_items", idsByMessageIds(
+                "SELECT context_item_id AS id FROM agent_context_items "
+                        + "WHERE owner_user_id = ? AND message_id IN (", owner, messageIds));
+        plan.put("outbox", likeIds(
+                "SELECT outbox_id AS id FROM runtime_outbox "
+                        + "WHERE owner_user_id = ? AND state = 'pending' AND (",
+                "CAST(payload AS CHAR)", terms, owner));
         List<Map<String, Object>> paths = jdbc.queryForList(
                 "SELECT DISTINCT source_path FROM memory_claims "
                         + "WHERE owner_user_id = ? AND source_path IS NOT NULL", owner);
@@ -886,12 +1076,24 @@ public class JdbcMemoryIndexService implements MemoryIndexPort {
             if (i > 0) {
                 sql.append(" OR ");
             }
-            sql.append(column).append(" LIKE ?");
-            params.add("%" + terms.get(i) + "%");
+            sql.append(column).append(" LIKE ? ESCAPE '\\\\'");
+            params.add("%" + escapeLike(terms.get(i)) + "%");
         }
         sql.append(") LIMIT 500");
         return jdbc.queryForList(sql.toString(), params.toArray()).stream()
                 .map(r -> String.valueOf(r.get("id"))).toList();
+    }
+
+    private List<String> idsByMessageIds(String prefix, String owner, List<String> messageIds) {
+        if (messageIds.isEmpty()) {
+            return List.of();
+        }
+        String placeholders = String.join(", ", messageIds.stream().map(id -> "?").toList());
+        List<Object> params = new ArrayList<>();
+        params.add(owner);
+        params.addAll(messageIds);
+        return jdbc.queryForList(prefix + placeholders + ") LIMIT 500", params.toArray())
+                .stream().map(r -> String.valueOf(r.get("id"))).toList();
     }
 
     @Override
@@ -942,6 +1144,12 @@ public class JdbcMemoryIndexService implements MemoryIndexPort {
             }
         }
         report.put("files_cleaned", filesCleaned);
+        report.put("context_items_deleted", deleteByIds(
+                "DELETE FROM agent_context_items WHERE owner_user_id = ? AND context_item_id IN (",
+                ownerUserId, stringList(targets.get("context_items"))));
+        report.put("outbox_deleted", deleteByIds(
+                "DELETE FROM runtime_outbox WHERE owner_user_id = ? AND outbox_id IN (",
+                ownerUserId, stringList(targets.get("outbox"))));
         report.put("claims_deleted", deleteByIds(
                 "DELETE FROM memory_claims WHERE owner_user_id = ? AND claim_id IN (",
                 ownerUserId, stringList(targets.get("claims"))));
@@ -952,6 +1160,19 @@ public class JdbcMemoryIndexService implements MemoryIndexPort {
                 "DELETE FROM runtime_search_documents WHERE owner_user_id = ? "
                         + "AND search_document_id IN (",
                 ownerUserId, stringList(targets.get("search_documents"))));
+        int linkedSearch = 0;
+        for (String claimId : stringList(targets.get("claims"))) {
+            linkedSearch += jdbc.update("DELETE FROM runtime_search_documents "
+                    + "WHERE owner_user_id = ? AND (claim_id = ? OR owner_key = ?)",
+                    ownerUserId, claimId, claimId);
+        }
+        for (String messageId : stringList(targets.get("messages"))) {
+            linkedSearch += jdbc.update("DELETE FROM runtime_search_documents "
+                    + "WHERE owner_user_id = ? AND message_id = ?", ownerUserId, messageId);
+            jdbc.update("DELETE FROM memory_claims WHERE owner_user_id = ? "
+                    + "AND source_message_id = ?", ownerUserId, messageId);
+        }
+        report.put("linked_search_documents_deleted", linkedSearch);
         // embeddings / summaries / 原文消息与派生副本
         int embeddings = 0;
         for (String claimId : stringList(targets.get("claims"))) {
@@ -961,7 +1182,6 @@ public class JdbcMemoryIndexService implements MemoryIndexPort {
         for (String entryId : stringList(targets.get("entries"))) {
             embeddings += jdbc.update("DELETE FROM memory_embeddings "
                     + "WHERE owner_user_id = ? AND entry_id = ?", ownerUserId, entryId);
-            jdbc.update("DELETE FROM memory_entry_attributes WHERE entry_id = ?", entryId);
         }
         report.put("embeddings_deleted", embeddings);
         report.put("messages_deleted", deleteByIds(
@@ -974,8 +1194,8 @@ public class JdbcMemoryIndexService implements MemoryIndexPort {
             if (i > 0) {
                 summaryWhere.append(" OR ");
             }
-            summaryWhere.append("summary_text LIKE ?");
-            summaryParams.add("%" + terms.get(i) + "%");
+            summaryWhere.append("summary_text LIKE ? ESCAPE '\\\\'");
+            summaryParams.add("%" + escapeLike(terms.get(i)) + "%");
         }
         summaryWhere.append(")");
         report.put("summaries_deleted",
@@ -1064,34 +1284,69 @@ public class JdbcMemoryIndexService implements MemoryIndexPort {
                             + "AND owner_user_id = ?", sessionId, ownerUserId);
             agentId = agents.isEmpty() ? null : String.valueOf(agents.get(0).get("agent_id"));
         }
-        LedgerSqlValidator.Rewritten rewritten = LedgerSqlValidator.rewrite(
-                sql, ownerUserId, subAgent, agentId, maxRows);
-        List<Map<String, Object>> rows = jdbc.query(connection -> {
-            PreparedStatement ps = connection.prepareStatement(rewritten.sql());
-            ps.setQueryTimeout(5);
-            ps.setMaxRows(rewritten.limit() + 1);
-            for (int i = 0; i < rewritten.params().size(); i++) {
-                ps.setObject(i + 1, rewritten.params().get(i));
-            }
-            return ps;
-        }, (ResultSet rs) -> {
-            List<Map<String, Object>> out = new ArrayList<>();
-            ResultSetMetaData meta = rs.getMetaData();
-            while (rs.next()) {
-                Map<String, Object> row = new LinkedHashMap<>();
-                for (int i = 1; i <= meta.getColumnCount(); i++) {
-                    Object value = rs.getObject(i);
-                    if (value instanceof String s) {
-                        value = redact(truncate(s, 500));
-                    } else if (value instanceof Timestamp ts) {
-                        value = ts.toLocalDateTime().toString();
+        LedgerSqlValidator.Rewritten rewritten;
+        try {
+            rewritten = LedgerSqlValidator.rewrite(
+                    sql, ownerUserId, subAgent, agentId, maxRows);
+        } catch (IllegalArgumentException e) {
+            appendEvent(ownerUserId, "audit", "ledger_sql_rejected", sessionId, agentId, null,
+                    JSON.toJSONString(Map.of("sub_agent", subAgent,
+                            "reason", truncate(String.valueOf(e.getMessage()), 200),
+                            "sql_hash", MemoryMarkdown.sha256(sql == null ? "" : sql))));
+            throw e;
+        }
+        List<Map<String, Object>> rows;
+        try {
+            rows = jdbc.execute((java.sql.Connection connection) -> {
+                // 代码层只读：会话级只读事务 + 连接只读标记，finally 复原
+                // 免得污染连接池后续写。生产另建议配只读账号（见
+                // docs/architecture/memory-system.md ledger_sql 一节）。
+                connection.setReadOnly(true);
+                try {
+                    try (java.sql.Statement st = connection.createStatement()) {
+                        st.execute("SET SESSION TRANSACTION READ ONLY");
                     }
-                    row.put(meta.getColumnLabel(i), value);
+                    try (PreparedStatement ps = connection.prepareStatement(rewritten.sql())) {
+                        ps.setQueryTimeout(5);
+                        ps.setMaxRows(rewritten.limit() + 1);
+                        for (int i = 0; i < rewritten.params().size(); i++) {
+                            ps.setObject(i + 1, rewritten.params().get(i));
+                        }
+                        try (ResultSet rs = ps.executeQuery()) {
+                            List<Map<String, Object>> out = new ArrayList<>();
+                            ResultSetMetaData meta = rs.getMetaData();
+                            while (rs.next()) {
+                                Map<String, Object> row = new LinkedHashMap<>();
+                                for (int i = 1; i <= meta.getColumnCount(); i++) {
+                                    Object value = rs.getObject(i);
+                                    if (value instanceof String str) {
+                                        value = redact(truncate(str, 500));
+                                    } else if (value instanceof Timestamp ts) {
+                                        value = ts.toLocalDateTime().toString();
+                                    }
+                                    row.put(meta.getColumnLabel(i), value);
+                                }
+                                out.add(row);
+                            }
+                            return out;
+                        }
+                    }
+                } finally {
+                    try (java.sql.Statement st = connection.createStatement()) {
+                        st.execute("SET SESSION TRANSACTION READ WRITE");
+                    } catch (java.sql.SQLException ignored) {
+                    }
+                    connection.setReadOnly(false);
                 }
-                out.add(row);
-            }
-            return out;
-        });
+            });
+        } catch (DataAccessException e) {
+            appendEvent(ownerUserId, "audit", "ledger_sql_failed", sessionId, agentId, null,
+                    JSON.toJSONString(Map.of("sub_agent", subAgent,
+                            "sql_hash", MemoryMarkdown.sha256(sql == null ? "" : sql))));
+            log.warn("ledger_sql query failed owner={} sql_hash={}",
+                    ownerUserId, MemoryMarkdown.sha256(sql == null ? "" : sql));
+            throw new IllegalStateException("ledger_sql 查询失败（内部错误已记录审计）");
+        }
         boolean truncated = rows.size() > rewritten.limit();
         if (truncated) {
             rows = rows.subList(0, rewritten.limit());
@@ -1212,7 +1467,7 @@ public class JdbcMemoryIndexService implements MemoryIndexPort {
     private String agentIdOf(String sessionId, String owner) {
         List<Map<String, Object>> rows = jdbc.queryForList(
                 "SELECT agent_id FROM agent_agents WHERE session_id = ? "
-                        + "AND (owner_user_id = ? OR owner_user_id IS NULL) LIMIT 1",
+                        + "AND owner_user_id = ? LIMIT 1",
                 sessionId, owner);
         return rows.isEmpty() ? null : String.valueOf(rows.get(0).get("agent_id"));
     }

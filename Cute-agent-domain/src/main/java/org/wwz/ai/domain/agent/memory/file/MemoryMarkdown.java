@@ -33,6 +33,9 @@ public final class MemoryMarkdown {
     private static final Pattern SUBJECT_MARK = Pattern.compile("(?i)\\bsubject\\s*[:=]\\s*([A-Za-z0-9_\\-/\\u4e00-\\u9fff]+)");
     private static final Pattern VALID_UNTIL = Pattern.compile("(?i)\\bvalid_until\\s*[:=]\\s*(\\d{4}-\\d{2}-\\d{2})");
     private static final Pattern KIND_MARK = Pattern.compile("(?i)\\bkind\\s*[:=]\\s*(preference|decision|fact|commitment|correction)");
+    private static final Pattern QUOTE_MARK = Pattern.compile("(?i)\\bquote\\s*[:=]\\s*(?:\"([^\"]{1,1000})\"|“([^”]{1,1000})”)");
+    private static final Pattern SPEAKER_MARK = Pattern.compile("(?i)\\bspeaker\\s*[:=]\\s*([A-Za-z_]+)");
+    private static final Pattern SUPERSEDES_MARK = Pattern.compile("(?i)\\bsupersedes\\s*[:=]\\s*([A-Za-z0-9_#\\-/\\u4e00-\\u9fff]+)");
 
     private MemoryMarkdown() {
     }
@@ -42,7 +45,8 @@ public final class MemoryMarkdown {
     }
 
     public record Claim(String subjectKey, String text, String kind,
-                        LocalDateTime validUntil, int line, String contentHash) {
+                        LocalDateTime validUntil, int line, String contentHash,
+                        String quote, String speaker, String supersedesRef) {
     }
 
     public record Parsed(List<Chunk> chunks, List<Claim> claims) {
@@ -171,6 +175,24 @@ public final class MemoryMarkdown {
             kind = km.group(1).toLowerCase(Locale.ROOT);
             text = KIND_MARK.matcher(text).replaceAll("").trim();
         }
+        String quote = null;
+        Matcher qm = QUOTE_MARK.matcher(text);
+        if (qm.find()) {
+            quote = qm.group(1) != null ? qm.group(1).trim() : qm.group(2).trim();
+            text = QUOTE_MARK.matcher(text).replaceAll("").trim();
+        }
+        String speaker = null;
+        Matcher spm = SPEAKER_MARK.matcher(text);
+        if (spm.find()) {
+            speaker = spm.group(1).toLowerCase(Locale.ROOT);
+            text = SPEAKER_MARK.matcher(text).replaceAll("").trim();
+        }
+        String supersedesRef = null;
+        Matcher supm = SUPERSEDES_MARK.matcher(text);
+        if (supm.find()) {
+            supersedesRef = supm.group(1).trim();
+            text = SUPERSEDES_MARK.matcher(text).replaceAll("").trim();
+        }
         String headingPath = String.join("/", headingStack.stream()
                 .filter(s -> !s.isBlank()).map(MemoryMarkdown::slug).toList());
         String subject;
@@ -181,6 +203,18 @@ public final class MemoryMarkdown {
             text = SUBJECT_MARK.matcher(text).replaceAll("").trim();
         } else if (label.matches()) {
             subject = path + "#" + headingPath + "/" + slug(label.group(1).trim());
+            // 蒸馏条目 **用户**/**结论** 标签即说话者；其值即原话/结论原文，
+            // 未显式标注 quote/speaker 时据此真填，不硬编码 user。
+            String labelName = label.group(1).trim();
+            if (speaker == null && ("用户".equals(labelName) || "user".equalsIgnoreCase(labelName))) {
+                speaker = "user";
+            } else if (speaker == null && ("结论".equals(labelName) || "助手".equals(labelName)
+                    || "assistant".equalsIgnoreCase(labelName))) {
+                speaker = "assistant";
+            }
+            if (quote == null && speaker != null) {
+                quote = label.group(2).trim();
+            }
         } else {
             String prefix = text.length() > 40 ? text.substring(0, 40) : text;
             subject = path + "#" + headingPath + "/" + sha256(prefix).substring(0, 12);
@@ -190,7 +224,7 @@ public final class MemoryMarkdown {
             return;
         }
         claims.add(new Claim(subject, text, kind, validUntil, line,
-                sha256(subject + "|" + text)));
+                sha256(subject + "|" + text), quote, speaker, supersedesRef));
     }
 
     static String slug(String text) {
