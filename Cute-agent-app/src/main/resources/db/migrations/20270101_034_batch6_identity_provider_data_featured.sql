@@ -383,7 +383,7 @@ SELECT m.id, UUID(), NULL, p.provider_id, m.model_name,
     m.model_id, m.api_id, m.model_usage, m.supports_thinking, m.supports_image,
     m.responses_probe_status, m.responses_probe_error, m.context_window, m.model_type
 FROM ai_client_model m
-LEFT JOIN runtime_providers p ON p.api_id = m.api_id;
+LEFT JOIN runtime_providers p ON p.api_id = m.api_id COLLATE utf8mb4_unicode_ci;
 
 INSERT IGNORE INTO runtime_tool_servers (id, tool_server_id, owner_user_id, server_name, transport,
     endpoint, config_json, secret_ref, status, created_at, updated_at,
@@ -408,7 +408,7 @@ SELECT s.id, UUID(), dm.model_uuid, s.column_id, s.data_type, s.column_comment,
     s.vector_uuid, s.default_recall, s.analyze_suggest, s.metric_formula, s.aggregation,
     s.default_filter, s.is_time_field, s.yn
 FROM chat_model_schema s
-LEFT JOIN data_models dm ON dm.code = s.model_code AND dm.yn = 1;
+LEFT JOIN data_models dm ON dm.code = s.model_code COLLATE utf8mb4_unicode_ci AND dm.yn = 1;
 
 INSERT IGNORE INTO data_relations (id, relation_uuid, from_model_id, to_model_id, relation_kind, join_condition,
     from_model, from_column, to_model, to_column, join_type, description, enabled)
@@ -416,8 +416,8 @@ SELECT r.id, UUID(), fm.model_uuid, tm.model_uuid, r.join_type,
     CONCAT(r.from_model, '.', r.from_column, ' = ', r.to_model, '.', r.to_column),
     r.from_model, r.from_column, r.to_model, r.to_column, r.join_type, r.description, r.enabled
 FROM chat_model_relation r
-LEFT JOIN data_models fm ON fm.code = r.from_model AND fm.yn = 1
-LEFT JOIN data_models tm ON tm.code = r.to_model AND tm.yn = 1;
+LEFT JOIN data_models fm ON fm.code = r.from_model COLLATE utf8mb4_unicode_ci AND fm.yn = 1
+LEFT JOIN data_models tm ON tm.code = r.to_model COLLATE utf8mb4_unicode_ci AND tm.yn = 1;
 
 INSERT IGNORE INTO data_metrics (id, metric_uuid, owner_user_id, metric_name, definition_sql, description, status,
     metric_code, display_name, synonyms, model_code, formula, aggregation, unit, time_column, default_filter)
