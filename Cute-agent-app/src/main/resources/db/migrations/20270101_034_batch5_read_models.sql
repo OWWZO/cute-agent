@@ -239,6 +239,12 @@ SELECT UUID(),
        t.create_time
 FROM ai_agent_timeline_item t
 WHERE t.deleted = 0
+  AND NOT EXISTS (
+      SELECT 1 FROM runtime_events e
+      WHERE e.event_name = 'timeline_item'
+        AND e.idempotency_key = CONCAT('tl:', MD5(CONCAT(t.session_id, ':', t.item_id, ':', t.phase, ':',
+                                t.status, ':', t.order_key, ':', t.sub_order)))
+  )
 ORDER BY t.id;
 
 -- 产物登记搬进 runtime_resources，legacy_id 保留旧 artifact id
@@ -333,8 +339,8 @@ INSERT IGNORE INTO agent_capabilities (
     kind, ref_id, enabled, capability_value_json, source, created_at, updated_at
 )
 SELECT UUID(),
-       (SELECT s.owner_user_id FROM sessions s WHERE s.session_id = c.session_id LIMIT 1),
-       (SELECT a.agent_id FROM agent_agents a WHERE a.session_id = c.session_id LIMIT 1),
+       (SELECT s.owner_user_id FROM sessions s WHERE s.session_id = c.session_id COLLATE utf8mb4_unicode_ci LIMIT 1),
+       (SELECT a.agent_id FROM agent_agents a WHERE a.session_id = c.session_id COLLATE utf8mb4_unicode_ci LIMIT 1),
        c.session_id, CONCAT(c.kind, ':', c.ref_id),
        c.kind, c.ref_id, c.enabled,
        JSON_OBJECT('enabled', c.enabled, 'kind', c.kind, 'refId', c.ref_id),
