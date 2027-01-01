@@ -8,7 +8,9 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.wwz.ai.api.response.Response;
 import org.wwz.ai.domain.agent.memory.file.MemoryIndexPort;
+import org.wwz.ai.types.enums.ResponseCode;
 import org.wwz.ai.types.agent.user.UserRequestContext;
 
 import java.util.List;
@@ -32,21 +34,33 @@ public class AgentMemoryController {
         return memoryProvider.getIfAvailable();
     }
 
-    private ResponseEntity<Map<String, Object>> unavailable() {
-        return ResponseEntity.status(503).body(Map.of("ok", false, "error", "memory unavailable"));
+
+    /** 统一响应包装：前端 request 拦截器只认 {code:"0000", info, data}。 */
+    private Response<Map<String, Object>> ok(Map<String, Object> data) {
+        return Response.<Map<String, Object>>builder()
+                .code(ResponseCode.SUCCESS.getCode())
+                .info(ResponseCode.SUCCESS.getInfo())
+                .data(data)
+                .build();
+    }
+
+    private ResponseEntity<Response<Map<String, Object>>> unavailable() {
+        return ResponseEntity.status(503).body(Response.<Map<String, Object>>builder()
+                .code(ResponseCode.UN_ERROR.getCode()).info("memory unavailable")
+                .data(Map.of("ok", false, "error", "memory unavailable")).build());
     }
 
     @GetMapping("/files")
-    public ResponseEntity<Map<String, Object>> files() {
+    public ResponseEntity<Response<Map<String, Object>>> files() {
         MemoryIndexPort port = port();
         if (port == null) {
             return unavailable();
         }
-        return ResponseEntity.ok(port.listFiles(UserRequestContext.requireUserId()));
+        return ResponseEntity.ok(ok(port.listFiles(UserRequestContext.requireUserId())));
     }
 
     @GetMapping("/file")
-    public ResponseEntity<Map<String, Object>> file(
+    public ResponseEntity<Response<Map<String, Object>>> file(
             @RequestParam("path") String path,
             @RequestParam(value = "from", required = false) Integer from,
             @RequestParam(value = "lines", required = false) Integer lines) {
@@ -54,25 +68,25 @@ public class AgentMemoryController {
         if (port == null) {
             return unavailable();
         }
-        return ResponseEntity.ok(port.get(UserRequestContext.requireUserId(), path,
-                from == null ? 1 : from, lines == null ? 0 : lines));
+        return ResponseEntity.ok(ok(port.get(UserRequestContext.requireUserId(), path,
+                from == null ? 1 : from, lines == null ? 0 : lines)));
     }
 
     @PostMapping("/file")
-    public ResponseEntity<Map<String, Object>> writeFile(@RequestBody Map<String, Object> body) {
+    public ResponseEntity<Response<Map<String, Object>>> writeFile(@RequestBody Map<String, Object> body) {
         MemoryIndexPort port = port();
         if (port == null) {
             return unavailable();
         }
         Object path = body == null ? null : body.get("path");
         Object content = body == null ? null : body.get("content");
-        return ResponseEntity.ok(port.writeFile(UserRequestContext.requireUserId(),
+        return ResponseEntity.ok(ok(port.writeFile(UserRequestContext.requireUserId(),
                 path == null ? null : String.valueOf(path),
-                content == null ? "" : String.valueOf(content)));
+                content == null ? "" : String.valueOf(content))));
     }
 
     @PostMapping("/search")
-    public ResponseEntity<Map<String, Object>> search(@RequestBody Map<String, Object> body) {
+    public ResponseEntity<Response<Map<String, Object>>> search(@RequestBody Map<String, Object> body) {
         MemoryIndexPort port = port();
         if (port == null) {
             return unavailable();
@@ -94,32 +108,32 @@ public class AgentMemoryController {
                 minScore = n.doubleValue();
             }
         }
-        return ResponseEntity.ok(port.search(UserRequestContext.requireUserId(),
-                queries, maxResults, minScore));
+        return ResponseEntity.ok(ok(port.search(UserRequestContext.requireUserId(),
+                queries, maxResults, minScore)));
     }
 
     @GetMapping("/explain")
-    public ResponseEntity<Map<String, Object>> explain(@RequestParam("target") String target) {
+    public ResponseEntity<Response<Map<String, Object>>> explain(@RequestParam("target") String target) {
         MemoryIndexPort port = port();
         if (port == null) {
             return unavailable();
         }
-        return ResponseEntity.ok(port.explain(UserRequestContext.requireUserId(), target));
+        return ResponseEntity.ok(ok(port.explain(UserRequestContext.requireUserId(), target)));
     }
 
     @PostMapping("/forget/plan")
-    public ResponseEntity<Map<String, Object>> forgetPlan(@RequestBody Map<String, Object> body) {
+    public ResponseEntity<Response<Map<String, Object>>> forgetPlan(@RequestBody Map<String, Object> body) {
         MemoryIndexPort port = port();
         if (port == null) {
             return unavailable();
         }
         Object query = body == null ? null : body.get("query");
-        return ResponseEntity.ok(port.forgetPlan(UserRequestContext.requireUserId(),
-                query == null ? null : String.valueOf(query)));
+        return ResponseEntity.ok(ok(port.forgetPlan(UserRequestContext.requireUserId(),
+                query == null ? null : String.valueOf(query))));
     }
 
     @PostMapping("/forget/confirm")
-    public ResponseEntity<Map<String, Object>> forgetConfirm(@RequestBody Map<String, Object> body) {
+    public ResponseEntity<Response<Map<String, Object>>> forgetConfirm(@RequestBody Map<String, Object> body) {
         MemoryIndexPort port = port();
         if (port == null) {
             return unavailable();
@@ -128,7 +142,7 @@ public class AgentMemoryController {
         if (planId == null && body != null) {
             planId = body.get("planId");
         }
-        return ResponseEntity.ok(port.forgetConfirm(UserRequestContext.requireUserId(),
-                planId == null ? null : String.valueOf(planId)));
+        return ResponseEntity.ok(ok(port.forgetConfirm(UserRequestContext.requireUserId(),
+                planId == null ? null : String.valueOf(planId))));
     }
 }

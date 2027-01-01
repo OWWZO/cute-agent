@@ -50,7 +50,7 @@ export default function MemoryPage() {
 
   const save = async () => {
     await api("/api/agent/memory/file", {
-      method: "PUT",
+      method: "POST",
       body: JSON.stringify({ path, content }),
     });
     setMessage(`已保存并投影 ${path}`);
