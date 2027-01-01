@@ -7,7 +7,7 @@
         <result column="owner_user_id" property="ownerUserId"/>
         <result column="platform" property="platform"/>
         <result column="app_id" property="appId"/>
-        <result column="app_secret" property="appSecret"/>
+        <result column="app_secret_ciphertext" property="appSecretCiphertext"/>
         <result column="bot_openid" property="botOpenid"/>
         <result column="status" property="status"/>
         <result column="last_error" property="lastError"/>
@@ -18,7 +18,7 @@
     </resultMap>
 
     <sql id="columns">
-        legacy_id AS id, owner_user_id, provider AS platform, app_id, app_secret, bot_openid,
+        legacy_id AS id, owner_user_id, provider AS platform, app_id, app_secret_ciphertext, bot_openid,
         status, last_error, connected_at, created_at AS create_time,
         updated_at AS update_time, deleted
     </sql>
@@ -54,10 +54,10 @@
     <insert id="insert" parameterType="org.wwz.ai.infrastructure.channel.dao.po.AiAgentChannelBindingPO"
             useGeneratedKeys="true" keyProperty="id">
         INSERT INTO chat_bindings (
-            binding_id, owner_user_id, provider, binding_kind, app_id, app_secret, bot_openid,
+            binding_id, owner_user_id, provider, binding_kind, app_id, app_secret_ciphertext, bot_openid,
             status, last_error, connected_at, created_at, updated_at, deleted
         ) VALUES (
-            UUID(), #{ownerUserId}, #{platform}, 'bot', #{appId}, #{appSecret}, #{botOpenid},
+            UUID(), #{ownerUserId}, #{platform}, 'bot', #{appId}, #{appSecretCiphertext}, #{botOpenid},
             #{status}, #{lastError}, #{connectedAt}, NOW(3), NOW(3), 0
         )
     </insert>
@@ -67,6 +67,13 @@
         SET status = #{status},
             last_error = #{lastError},
             connected_at = #{connectedAt},
+            updated_at = NOW(3)
+        WHERE legacy_id = #{id} AND binding_kind = 'bot' AND deleted = 0
+    </update>
+
+    <update id="updateAppSecretCiphertext">
+        UPDATE chat_bindings
+        SET app_secret_ciphertext = #{appSecretCiphertext},
             updated_at = NOW(3)
         WHERE legacy_id = #{id} AND binding_kind = 'bot' AND deleted = 0
     </update>

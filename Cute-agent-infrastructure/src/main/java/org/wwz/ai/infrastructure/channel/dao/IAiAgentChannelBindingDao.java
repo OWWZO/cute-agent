@@ -34,4 +34,8 @@ public interface IAiAgentChannelBindingDao {
                      @Param("connectedAt") LocalDateTime connectedAt);
 
     int disable(@Param("id") Long id);
+
+    /** 存量明文 AppSecret 重加密回写。 */
+    int updateAppSecretCiphertext(@Param("id") Long id,
+                                  @Param("appSecretCiphertext") String appSecretCiphertext);
 }

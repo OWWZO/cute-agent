@@ -52,7 +52,7 @@ public class CatalogApiConfigRepository implements IAiClientApiConfigRepository 
     private static AiClientApiPO toPO(AiClientApiConfig c) {
         // spec 034 第 6 批：落盘只存密钥引用+密文，明文只在内存。
         ProviderSecretCipher.EncryptedSecret secret = ProviderSecretCipher.encrypt(c.getApiKey());
-        return AiClientApiPO.builder().id(c.getId()).apiId(c.getApiId()).baseUrl(c.getBaseUrl()).apiKey(c.getApiKey())
+        return AiClientApiPO.builder().id(c.getId()).apiId(c.getApiId()).baseUrl(c.getBaseUrl())
                 .secretRef(secret.secretRef()).secretCiphertext(secret.secretCiphertext())
                 .completionsPath(c.getCompletionsPath()).apiMode(c.getApiMode()).responsesPath(c.getResponsesPath())
                 .embeddingsPath(c.getEmbeddingsPath()).status(c.getStatus())
@@ -62,7 +62,6 @@ public class CatalogApiConfigRepository implements IAiClientApiConfigRepository 
     private AiClientApiConfig toModel(AiClientApiPO p) {
         if (p == null) return null;
         String apiKey = ProviderSecretCipher.decrypt(p.getSecretRef(), p.getSecretCiphertext());
-        if (apiKey == null) { apiKey = p.getApiKey(); }
         if (ProviderSecretCipher.needsReencrypt(p.getSecretRef(), p.getSecretCiphertext())) {
             // 迁移 legacy-plain 在配置主密钥后首次读取自动重加密，落盘明文清零。
             try {

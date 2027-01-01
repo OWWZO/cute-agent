@@ -16,18 +16,16 @@ import java.util.Base64;
  * 主密钥来自环境变量 {@code CUTE_SECRET_MASTER_KEY}（或系统属性
  * {@code cute.secret.master-key}，供测试注入）；任意长度口令经 SHA-256 派生 AES-256 密钥，
  * AES-GCM 加密，密文格式 {@code v1:<base64(iv+ciphertext)>}，secret_ref 为 {@code aes-gcm:v1}。
- * <p>未配置主密钥时退化为 {@code legacy-plain} 引用（迁移搬运与本地开发兼容），
- * 配置主密钥后仓储读取时自动重加密回写，落盘明文随之清零。
+ * <p>未配置主密钥时加密 fail-closed 直接抛错，绝不退化明文落盘（FR-022/SC-006）。
+ * 存量 {@code legacy-plain} 明文只允许解密读取，配置主密钥后仓储读取时自动重加密回写清零。
  */
 @Slf4j
 public final class ProviderSecretCipher {
 
     public static final String REF_AES_GCM = "aes-gcm:v1";
-    public static final String REF_LEGACY_PLAIN = "legacy-plain";
     private static final String LEGACY_PREFIX = "legacy-plain:";
     private static final String V1_PREFIX = "v1:";
     private static final int IV_BYTES = 12;
-    private static volatile boolean warnedNoMasterKey;
 
     private ProviderSecretCipher() {
     }
@@ -46,12 +44,8 @@ public final class ProviderSecretCipher {
         }
         byte[] key = masterKey();
         if (key == null) {
-            if (!warnedNoMasterKey) {
-                warnedNoMasterKey = true;
-                log.warn("未配置 CUTE_SECRET_MASTER_KEY，provider API Key 以 legacy-plain 引用落盘；"
-                        + "配置主密钥后首次读取自动重加密");
-            }
-            return new EncryptedSecret(REF_LEGACY_PLAIN, LEGACY_PREFIX + plainApiKey);
+            throw new IllegalStateException(
+                    "未配置主密钥 CUTE_SECRET_MASTER_KEY，拒绝明文落盘密钥");
         }
         try {
             byte[] iv = new byte[IV_BYTES];
@@ -98,6 +92,25 @@ public final class ProviderSecretCipher {
         } catch (Exception e) {
             throw new IllegalStateException("provider API Key 解密失败（主密钥不匹配或密文损坏）", e);
         }
+    }
+
+    /** 加密任意敏感配置值（如渠道 AppSecret、MCP transport_config），只返回密文。 */
+    public static String encryptValue(String plainValue) {
+        if (plainValue == null || plainValue.isBlank()) {
+            return plainValue;
+        }
+        return encrypt(plainValue).secretCiphertext();
+    }
+
+    /** 解密敏感配置值；存量明文（无 v1 前缀）原样返回，待仓储重加密回写。 */
+    public static String decryptValue(String storedValue) {
+        return decrypt(null, storedValue);
+    }
+
+    /** 存量值是否为待重加密明文（已配置主密钥时仓储回写清零）。 */
+    public static boolean needsReencryptValue(String storedValue) {
+        return hasMasterKey() && storedValue != null && !storedValue.isBlank()
+                && !storedValue.startsWith(V1_PREFIX);
     }
 
     /** 是否为待重加密的明文引用（已配置主密钥时仓储回写清零）。 */

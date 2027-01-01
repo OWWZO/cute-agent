@@ -5,6 +5,7 @@ import org.wwz.ai.domain.agent.channel.model.ChannelBinding;
 import org.wwz.ai.domain.agent.channel.port.ChannelBindingRepository;
 import org.wwz.ai.infrastructure.channel.dao.IAiAgentChannelBindingDao;
 import org.wwz.ai.infrastructure.channel.dao.po.AiAgentChannelBindingPO;
+import org.wwz.ai.infrastructure.security.ProviderSecretCipher;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -66,7 +67,7 @@ public class MyBatisChannelBindingRepository implements ChannelBindingRepository
                 .ownerUserId(binding.getOwnerUserId())
                 .platform(binding.getPlatform())
                 .appId(binding.getAppId())
-                .appSecret(binding.getAppSecret())
+                .appSecretCiphertext(ProviderSecretCipher.encryptValue(binding.getAppSecret()))
                 .botOpenid(binding.getBotOpenid())
                 .status(binding.getStatus())
                 .lastError(binding.getLastError())
@@ -90,12 +91,22 @@ public class MyBatisChannelBindingRepository implements ChannelBindingRepository
         if (po == null) {
             return null;
         }
+        String appSecret = ProviderSecretCipher.decryptValue(po.getAppSecretCiphertext());
+        if (ProviderSecretCipher.needsReencryptValue(po.getAppSecretCiphertext())) {
+            try {
+                dao.updateAppSecretCiphertext(po.getId(),
+                        ProviderSecretCipher.encryptValue(appSecret));
+            } catch (RuntimeException e) {
+                log.warn("channel app_secret 重加密回写失败 bindingId={}: {}",
+                        po.getId(), e.toString());
+            }
+        }
         return ChannelBinding.builder()
                 .id(po.getId())
                 .ownerUserId(po.getOwnerUserId())
                 .platform(po.getPlatform())
                 .appId(po.getAppId())
-                .appSecret(po.getAppSecret())
+                .appSecret(appSecret)
                 .botOpenid(po.getBotOpenid())
                 .status(po.getStatus())
                 .lastError(po.getLastError())

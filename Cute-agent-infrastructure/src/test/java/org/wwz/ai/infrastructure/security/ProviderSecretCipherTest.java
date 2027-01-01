@@ -4,7 +4,7 @@ import org.junit.After;
 import org.junit.Assert;
 import org.junit.Test;
 
-/** spec 034 第 6 批 T069：密钥引用加密、legacy 兼容与重加密判定。 */
+/** 密钥引用加密、无主密钥 fail-closed 与存量明文重加密判定。 */
 public class ProviderSecretCipherTest {
 
     @After
@@ -24,17 +24,36 @@ public class ProviderSecretCipherTest {
     }
 
     @Test
-    public void legacyPlainMigratesAndNeedsReencryptOnceMasterKeyConfigured() {
+    public void encryptWithoutMasterKeyFailsClosed() {
         System.setProperty("cute.secret.master-key", "");
-        ProviderSecretCipher.EncryptedSecret legacy = ProviderSecretCipher.encrypt("sk-legacy-key");
-        Assert.assertEquals(ProviderSecretCipher.REF_LEGACY_PLAIN, legacy.secretRef());
+        try {
+            ProviderSecretCipher.encrypt("sk-legacy-key");
+            Assert.fail("未配置主密钥时必须拒绝明文落盘");
+        } catch (IllegalStateException expected) {
+            Assert.assertTrue(expected.getMessage().contains("CUTE_SECRET_MASTER_KEY"));
+        }
+        try {
+            ProviderSecretCipher.encryptValue("plain-config");
+            Assert.fail("敏感配置值同样 fail-closed");
+        } catch (IllegalStateException expected) {
+            Assert.assertTrue(expected.getMessage().contains("CUTE_SECRET_MASTER_KEY"));
+        }
+    }
+
+    @Test
+    public void stockLegacyPlainDecryptsAndNeedsReencryptOnceMasterKeyConfigured() {
+        String stockCiphertext = "legacy-plain:sk-legacy-key";
         Assert.assertEquals("sk-legacy-key",
-                ProviderSecretCipher.decrypt(legacy.secretRef(), legacy.secretCiphertext()));
-        Assert.assertFalse(ProviderSecretCipher.needsReencrypt(legacy.secretRef(), legacy.secretCiphertext()));
+                ProviderSecretCipher.decrypt("legacy-plain", stockCiphertext));
+        System.setProperty("cute.secret.master-key", "");
+        Assert.assertFalse(ProviderSecretCipher.needsReencrypt("legacy-plain", stockCiphertext));
         System.setProperty("cute.secret.master-key", "test-master-key-for-batch6");
-        Assert.assertTrue(ProviderSecretCipher.needsReencrypt(legacy.secretRef(), legacy.secretCiphertext()));
-        ProviderSecretCipher.EncryptedSecret upgraded = ProviderSecretCipher.encrypt("sk-legacy-key");
-        Assert.assertFalse(upgraded.secretCiphertext().contains("sk-legacy-key"));
+        Assert.assertTrue(ProviderSecretCipher.needsReencrypt("legacy-plain", stockCiphertext));
+        Assert.assertTrue(ProviderSecretCipher.needsReencryptValue("plain-app-secret"));
+        String upgraded = ProviderSecretCipher.encryptValue("plain-app-secret");
+        Assert.assertFalse(upgraded.contains("plain-app-secret"));
+        Assert.assertEquals("plain-app-secret", ProviderSecretCipher.decryptValue(upgraded));
+        Assert.assertFalse(ProviderSecretCipher.needsReencryptValue(upgraded));
     }
 
     @Test

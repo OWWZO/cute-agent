@@ -42,7 +42,7 @@ public class AiClientToolMcpConfigDaoTest {
                 .mcpId(mcpId)
                 .mcpName("测试MCP工具")
                 .transportType(transportType)
-                .transportConfig(transportConfig)
+                .transportConfigCiphertext(transportConfig)
                 .clientScope("SHARED")
                 .cooldownSeconds(60)
                 .requestTimeout(180)
@@ -79,7 +79,7 @@ public class AiClientToolMcpConfigDaoTest {
                 .mcpId("test_5006")
                 .mcpName("更新后的测试MCP工具")
                 .transportType("stdio")
-                .transportConfig("{\"command\":\"npx\",\"args\":[\"-y\",\"test-mcp\"]}")
+                .transportConfigCiphertext("{\"command\":\"npx\",\"args\":[\"-y\",\"test-mcp\"]}")
                 .clientScope("SHARED")
                 .cooldownSeconds(60)
                 .requestTimeout(300)
@@ -97,7 +97,7 @@ public class AiClientToolMcpConfigDaoTest {
                 .mcpId("5001")
                 .mcpName("根据MCP ID更新的工具")
                 .transportType("sse")
-                .transportConfig("{\"baseUri\":\"http://updated.example.com\",\"sseEndpoint\":\"/sse\"}")
+                .transportConfigCiphertext("{\"baseUri\":\"http://updated.example.com\",\"sseEndpoint\":\"/sse\"}")
                 .clientScope("SHARED")
                 .cooldownSeconds(60)
                 .requestTimeout(240)
@@ -115,7 +115,7 @@ public class AiClientToolMcpConfigDaoTest {
                 .mcpId("test_streamable_5007")
                 .mcpName("根据MCP ID更新的StreamableHttp工具")
                 .transportType("streamable_http")
-                .transportConfig("{\"baseUri\":\"http://updated.example.com\",\"endpoint\":\"/mcp\","
+                .transportConfigCiphertext("{\"baseUri\":\"http://updated.example.com\",\"endpoint\":\"/mcp\","
                         + "\"headers\":{\"Authorization\":\"Bearer updated-token\"},"
                         + "\"resumableStreams\":true,\"openConnectionOnStartup\":true}")
                 .clientScope("SHARED")

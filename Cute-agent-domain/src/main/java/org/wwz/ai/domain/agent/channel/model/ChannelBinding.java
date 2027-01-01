@@ -12,7 +12,7 @@ import java.time.LocalDateTime;
 
 /**
  * 一个 IM 机器人绑定。
- * <p>{@code appSecret} 是明文凭证，只在建立连接与换取 access_token 时读取，
+ * <p>{@code appSecret} 是内存中的明文凭证（落盘为密文），只在建立连接与换取 access_token 时读取，
  * <b>不得出现在日志、响应体或 toString 中</b>。</p>
  */
 @Data
@@ -36,7 +36,7 @@ public class ChannelBinding {
 
     private String appId;
 
-    /** 明文 AppSecret。禁止打印、序列化，也不参与对象身份判定。 */
+    /** 内存明文 AppSecret（落盘密文）。禁止打印、序列化，也不参与对象身份判定。 */
     @ToString.Exclude
     @EqualsAndHashCode.Exclude
     @JSONField(serialize = false)

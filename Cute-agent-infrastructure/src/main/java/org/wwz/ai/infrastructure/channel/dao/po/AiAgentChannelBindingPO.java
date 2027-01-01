@@ -24,8 +24,8 @@ public class AiAgentChannelBindingPO {
 
     private String appId;
 
-    /** 明文 AppSecret。禁止打印、禁止出现在响应体。 */
-    private String appSecret;
+    /** AppSecret 密文（aes-gcm:v1）。禁止打印、禁止出现在响应体。 */
+    private String appSecretCiphertext;
 
     private String botOpenid;
 
@@ -42,7 +42,7 @@ public class AiAgentChannelBindingPO {
     private Integer deleted;
 
     /**
-     * 刻意不输出 appSecret：任何一次日志打印都会把凭证写进磁盘。
+     * 刻意不输出 appSecretCiphertext：任何一次日志打印都会把凭证写进磁盘。
      * 新增敏感字段时必须同步更新此方法，或改用 {@code @ToString.Exclude} 显式排除。
      */
     @Override

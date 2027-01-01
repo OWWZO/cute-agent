@@ -113,7 +113,7 @@
 - 渠道 DAO / PO 放在 `infrastructure/channel/dao/`（不在 `infrastructure/dao/` 下），
   这样 `ChannelAutoConfiguration` 的 `@MapperScan("org.wwz.ai.infrastructure.channel.dao")`
   才能做到 `cute.channel.enabled=false` 时渠道 Mapper 完全不注册。
-- `chat_bindings.app_secret` 是**明文**。`ChannelBinding` 与 `AiAgentChannelBindingPO`
+- `chat_bindings.app_secret_ciphertext` 是**密文**（aes-gcm:v1，主密钥来自环境变量 CUTE_SECRET_MASTER_KEY；存量明文首次读取重加密）。`ChannelBinding` 与 `AiAgentChannelBindingPO`
   都覆盖了 `toString`；新增字段时不得让 secret 进入日志、响应体或 toString。
 
 ### Cute Phase 2A 持久化边界

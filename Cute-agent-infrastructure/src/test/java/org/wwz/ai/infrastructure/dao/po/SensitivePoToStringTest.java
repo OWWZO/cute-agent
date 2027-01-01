@@ -33,7 +33,7 @@ public class SensitivePoToStringTest {
         AiClientApi api = AiClientApi.builder().apiKey("api-key-sensitive").build();
         assertHidden(api.toString(), "api-key-sensitive");
 
-        AiClientApiPO catalogApi = AiClientApiPO.builder().apiKey("catalog-key-sensitive").build();
+        AiClientApiPO catalogApi = AiClientApiPO.builder().secretCiphertext("catalog-key-sensitive").build();
         assertHidden(catalogApi.toString(), "catalog-key-sensitive");
     }
 
@@ -86,7 +86,7 @@ public class SensitivePoToStringTest {
     @Test
     public void transportAndConnectionPropertiesHideCredentials() {
         AiClientToolMcpPO mcp = AiClientToolMcpPO.builder()
-                .transportConfig("{\"Authorization\":\"Bearer mcp-secret\"}")
+                .transportConfigCiphertext("{\"Authorization\":\"Bearer mcp-secret\"}")
                 .build();
         assertHidden(mcp.toString(), "mcp-secret");
 

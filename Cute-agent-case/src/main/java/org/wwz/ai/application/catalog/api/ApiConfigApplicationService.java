@@ -263,7 +263,9 @@ public class ApiConfigApplicationService {
         if (target.getBaseUrl() == null) {
             target.setBaseUrl(existing.getBaseUrl());
         }
-        if (target.getApiKey() == null) {
+        if (StringUtils.isBlank(target.getApiKey())
+                || "********".equals(target.getApiKey())) {
+            // 管理台只回掩码：提交掩码/空表示保留原密钥，不覆盖。
             target.setApiKey(existing.getApiKey());
         }
         if (target.getCompletionsPath() == null) {

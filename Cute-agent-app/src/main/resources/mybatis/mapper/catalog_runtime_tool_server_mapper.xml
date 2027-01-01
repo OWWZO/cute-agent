@@ -7,7 +7,7 @@
         <result column="mcp_id" property="mcpId"/>
         <result column="server_name" property="mcpName"/>
         <result column="transport" property="transportType"/>
-        <result column="transport_config" property="transportConfig"/>
+        <result column="transport_config_ciphertext_ciphertext" property="transportConfigCiphertext"/>
         <result column="client_scope" property="clientScope"/>
         <result column="required_capabilities_json" property="requiredCapabilitiesJson"/>
         <result column="cooldown_seconds" property="cooldownSeconds"/>
@@ -18,16 +18,16 @@
     </resultMap>
 
     <sql id="CatalogAiClientToolMcpColumns">
-        id, mcp_id, server_name, transport, transport_config, client_scope,
+        id, mcp_id, server_name, transport, transport_config_ciphertext, client_scope,
         required_capabilities_json, cooldown_seconds, request_timeout, status, created_at AS create_time, updated_at AS update_time
     </sql>
 
     <insert id="insert" parameterType="org.wwz.ai.infrastructure.dao.po.catalog.AiClientToolMcpPO" useGeneratedKeys="true" keyProperty="id">
         INSERT INTO runtime_tool_servers (
-            tool_server_id, mcp_id, server_name, transport, transport_config, client_scope,
+            tool_server_id, mcp_id, server_name, transport, transport_config_ciphertext, client_scope,
             required_capabilities_json, cooldown_seconds, request_timeout, status, created_at, updated_at
         ) VALUES (
-            UUID(), #{mcpId}, #{mcpName}, #{transportType}, #{transportConfig}, #{clientScope},
+            UUID(), #{mcpId}, #{mcpName}, #{transportType}, #{transportConfigCiphertext}, #{clientScope},
             #{requiredCapabilitiesJson}, #{cooldownSeconds}, #{requestTimeout}, #{status}, #{createTime}, #{updateTime}
         )
     </insert>
@@ -37,7 +37,7 @@
             mcp_id = #{mcpId},
             server_name = #{mcpName},
             transport = #{transportType},
-            transport_config = #{transportConfig},
+            transport_config_ciphertext = #{transportConfigCiphertext},
             client_scope = #{clientScope},
             required_capabilities_json = #{requiredCapabilitiesJson},
             cooldown_seconds = #{cooldownSeconds},
@@ -51,7 +51,7 @@
         UPDATE runtime_tool_servers SET
             server_name = #{mcpName},
             transport = #{transportType},
-            transport_config = #{transportConfig},
+            transport_config_ciphertext = #{transportConfigCiphertext},
             client_scope = #{clientScope},
             required_capabilities_json = #{requiredCapabilitiesJson},
             cooldown_seconds = #{cooldownSeconds},

@@ -19,8 +19,9 @@ public class AiClientToolMcpPO implements Serializable {
     private String mcpId;
     private String mcpName;
     private String transportType;
+    /** transport_config 密文（aes-gcm:v1），不存明文。 */
     @ToString.Exclude
-    private String transportConfig;
+    private String transportConfigCiphertext;
     private String clientScope;
     private String requiredCapabilitiesJson;
     private Integer cooldownSeconds;

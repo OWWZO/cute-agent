@@ -12,9 +12,12 @@ import org.wwz.ai.domain.agent.catalog.model.AiClientApiConfig;
 
 import java.util.List;
 
-/** API Admin HTTP DTO 与 Catalog 应用命令/结果的转换。 */
+/** API Admin HTTP DTO 与 Catalog 应用命令/结果的转换。apiKey 只回掩码，不回明文。 */
 @Component
 public class ApiConfigMapper {
+
+    /** 管理台 apiKey 掩码哨兵：回填只显掩码，提交掩码表示保留原密钥。 */
+    public static final String MASKED_API_KEY = "********";
 
     public ApiConfigCommand toCommand(AiClientApiRequestDTO request) {
         if (request == null) {
@@ -24,7 +27,7 @@ public class ApiConfigMapper {
                 request.getId(),
                 request.getApiId(),
                 request.getBaseUrl(),
-                request.getApiKey(),
+                MASKED_API_KEY.equals(request.getApiKey()) ? null : request.getApiKey(),
                 request.getCompletionsPath(),
                 request.getApiMode(),
                 request.getResponsesPath(),
@@ -79,7 +82,7 @@ public class ApiConfigMapper {
                 .id(config.getId())
                 .apiId(config.getApiId())
                 .baseUrl(config.getBaseUrl())
-                .apiKey(config.getApiKey())
+                .apiKey(config.getApiKey() == null || config.getApiKey().isBlank() ? null : MASKED_API_KEY)
                 .completionsPath(config.getCompletionsPath())
                 .apiMode(config.getApiMode())
                 .responsesPath(config.getResponsesPath())
