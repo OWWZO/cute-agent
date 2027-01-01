@@ -20,6 +20,7 @@
 | 新增/修改用户功能 | `docs/product/PRODUCT.md`、`docs/product/feature-matrix.md`、`docs/product/capability-map.md` |
 | 改后端主链路、状态机、调用链 | `docs/architecture/module-map.md`、`docs/architecture/request-flow.md`、`docs/architecture/runtime/README.md` 及对应契约文档 |
 | 改前端页面、预览、时间线 | `docs/architecture/frontend-architecture.md`、`docs/architecture/timeline-render-contract.md`、`docs/reference/frontend-file-preview-contract.md` |
+| 改前端 UI/UX、组件样式、动效与状态反馈 | `docs/product/DESIGN.md`（设计规范唯一来源，§22 为 Vibe Design Tips 沉淀层）、`ui/CLAUDE.md` |
 | 改工具 / MCP / Skill / Code Mode | `docs/reference/tool-catalog.md`、`docs/architecture/mcp-tool-runtime.md`、`docs/code-mode.md` 及对应工具契约 |
 | 改接口、事件、配置、数据模型 | `docs/reference/api-catalog.md`、`docs/reference/event-catalog.md`、`docs/reference/configuration-catalog.md`、`docs/reference/data-dictionary.md`、`docs/reference/database-schema.md` |
 | 改测试或评测 | `docs/reference/test-suite-map.md`、`docs/architecture/evaluation-and-task-review.md` |
