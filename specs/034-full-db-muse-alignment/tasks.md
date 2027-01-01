@@ -143,7 +143,7 @@ description: "Task list for 全库数据骨架对齐 Muse 式分域重构（spec
 > volatile pin 快照；widget 新建全栈读模型（表/仓储/服务/HTTP/前端 client，
 > 无现成 UI 表面）；rows 快照补 event_seq 水位、stream 接 last_event_seq，
 > 增量续传仍以 logEpoch+baseSeq 为准（双水位并存）；sessions 渠道缓存列未迁出；
-> T060/T061 待集中验收。
+> T060/T061 已于 2027-01-01 集中合并验收通过（ego lite 真实流程：timeline 顺序与工具卡、rows/stream event_seq 水位续传快照不重复、附件上传与产物预览、widget PUT/列表/CAS 冲突、浏览器任务入口与状态、渠道绑定页、刷新恢复；迁移排序规则冲突与 timeline 重跑重复已修复）。
 
 - [x] T053 [US7] timeline 改 events 派生读模型，投影器独占写入，ai_agent_timeline_item 默认删除不保留派生缓存表，涉及 Cute-agent-infrastructure/ 投影器与 Cute-agent-app/src/main/resources/db/migrations/。验证：旧表删除，timeline 由 events 重建一致。
 - [x] T054 [P] [US7] 在 Cute-agent-app/src/main/resources/db/migrations/ 新增迁移建 runtime_resources、runtime_message_attachments、runtime_widgets、runtime_browser_tasks。验证：开发库建表成功，文件字节仍在 Home。
@@ -152,8 +152,8 @@ description: "Task list for 全库数据骨架对齐 Muse 式分域重构（spec
 - [x] T057 [P] [US7] 建 chat_bindings、chat_event_transports 承接渠道表，agent_definitions、agent_capabilities、agent_volatile_context_pins 承接定义与能力表，涉及迁移与 Cute-agent-infrastructure/。验证：渠道绑定与能力配置读写正确。
 - [x] T058 [US7] HTTP 路由适配：/api/agent/sessions/{sessionId}/rows、rows/older、rows/stream、turns/{turnId}/rows、/api/agent/file、/api/agent/file/transfer、/api/agent/browser、/api/agent/agent-browser、/api/channel/binding 改新契约，涉及 Cute-agent-trigger/ 与 ui/src/。验证：历史回放、附件、渠道、浏览器界面真实流程通过。
 - [x] T059 [US7] 补读模型测试：投影重建、SSE 续传、附件引用完整性，涉及各模块 src/test/。验证：测试全绿。
-- [ ] T060 （待集中验收，本批不勾）[US7] 第 5 批真实浏览器验收：ego lite 开 localhost 标签页、Muse 浏览器扩展接管，代入用户走本批完整流程（刷新、断线重连、历史回放、子 Agent 轨迹、附件预览、widget 状态、渠道消息、浏览器任务真实流程全过。退出：前端读面统一事件模型，视觉与交互无回退。），问题逐条记录修复后复验。验证：验收清单逐项通过并留记录。
-- [ ] T061 （待集中验收，本批不勾）[US7] 第 5 批退出条件核对：对照 plan.md 第 5 批退出条件与 spec FR/SC 逐项核对，未过项清零才进下一批。验证：核对清单全勾。
+- [x] T060[US7] 第 5 批真实浏览器验收：ego lite 开 localhost 标签页、Muse 浏览器扩展接管，代入用户走本批完整流程（刷新、断线重连、历史回放、子 Agent 轨迹、附件预览、widget 状态、渠道消息、浏览器任务真实流程全过。退出：前端读面统一事件模型，视觉与交互无回退。），问题逐条记录修复后复验。验证：验收清单逐项通过并留记录。
+- [x] T061[US7] 第 5 批退出条件核对：对照 plan.md 第 5 批退出条件与 spec FR/SC 逐项核对，未过项清零才进下一批。验证：核对清单全勾。
 - [x] T062 [US7] 第 5 批提交：Conventional Commits、中文说明、王身份 OWWZO 加 Co-authored-by Muse、提交叠放分支 feat/034-batch5、不合 master、不 push（王定节奏），无关未提交改动不卷入。验证：git log 与 git status 核对，远端未同步。
 
 ---
