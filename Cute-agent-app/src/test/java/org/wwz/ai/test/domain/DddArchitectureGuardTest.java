@@ -88,6 +88,7 @@ public class DddArchitectureGuardTest {
             "Cute-agent-trigger/src/main/java/org/wwz/ai/trigger/http/agent/AgentConversationProjectionController.java",
             "Cute-agent-trigger/src/main/java/org/wwz/ai/trigger/http/agent/AgentFaviconController.java",
             "Cute-agent-trigger/src/main/java/org/wwz/ai/trigger/http/agent/AgentFeaturedConversationController.java",
+            "Cute-agent-trigger/src/main/java/org/wwz/ai/trigger/http/agent/AgentMemoryController.java",
             "Cute-agent-trigger/src/main/java/org/wwz/ai/trigger/http/agent/AgentFileController.java",
             "Cute-agent-trigger/src/main/java/org/wwz/ai/trigger/http/agent/AgentSessionCapabilityController.java",
             "Cute-agent-trigger/src/main/java/org/wwz/ai/trigger/http/agent/AgentSessionQueryController.java",
