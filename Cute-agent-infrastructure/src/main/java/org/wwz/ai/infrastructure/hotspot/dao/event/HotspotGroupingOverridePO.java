@@ -7,7 +7,7 @@ import lombok.Data;
 import java.time.LocalDateTime;
 
 @Data
-@TableName("hotspot_grouping_override")
+@TableName("feed_grouping_overrides")
 public class HotspotGroupingOverridePO {
     @TableId
     private String articleId;

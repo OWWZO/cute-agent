@@ -24,7 +24,7 @@ import java.util.Set;
  * Agent Markdown 出口：与 MCP 工具同源，只读公开投影。
  */
 @RestController
-@RequestMapping("/api/hotspot/v1/agent")
+@RequestMapping({"/api/hotspot/v1/agent", "/api/feed/v1/agent"})
 public class HotspotAgentController {
 
     private static final String MARKDOWN = "text/markdown; charset=utf-8";

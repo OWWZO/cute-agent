@@ -20,7 +20,7 @@ import type {
   TopicsResponse,
 } from "./types";
 
-const BASE = "/api/hotspot/site";
+const BASE = "/api/feed/site";
 
 export class PublicApiError extends Error {
   readonly status: number;

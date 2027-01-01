@@ -15,23 +15,24 @@ import java.util.Set;
 public class HotspotStartupValidator {
 
     public static final Set<String> REQUIRED_TABLES = Set.of(
-            "hotspot_source", "scheduler_jobs", "scheduler_job_runs",
-            "hotspot_article", "hotspot_article_revision", "hotspot_article_discovery",
-            "hotspot_translation", "hotspot_quote_translation",
-            "hotspot_analysis", "hotspot_editorial_override", "hotspot_publication",
-            "hotspot_selected_ledger", "hotspot_selected_state",
-            "hotspot_grouping_decision", "hotspot_grouping_override",
-            "hotspot_fact", "hotspot_fact_article", "hotspot_story", "hotspot_story_alias",
-            "hotspot_story_link", "hotspot_story_digest", "hotspot_story_signal",
-            "hotspot_hot_ranking", "hotspot_story_heat_hourly",
-            "hotspot_report", "hotspot_report_revision",
+            "ingest_sources", "scheduler_jobs", "scheduler_job_runs",
+            "feed_articles", "feed_article_revisions", "ingest_discoveries",
+            "feed_content_variants",
+            "feed_analyses", "feed_editorial_overrides", "feed_publications",
+            "feed_selection_events", "feed_surface_state",
+            "feed_grouping_decisions", "feed_grouping_overrides",
+            "feed_facts", "feed_fact_articles", "feed_stories", "feed_story_aliases",
+            "feed_story_links", "feed_story_digests", "feed_story_signals",
+            "feed_rankings", "feed_story_heat_hourly",
+            "feed_reports", "feed_report_revisions",
             "runtime_work_items", "runtime_outbox", "runtime_events", "runtime_llm_calls",
             "runtime_search_documents", "memory_embeddings", "memory_embedding_models",
             "runtime_derived_versions", "user_preferences", "feed_budgets",
             "feed_interactions", "feed_interaction_restrictions",
             "scheduler_delivery_targets", "scheduler_terminal_signals",
-            "hotspot_ingest_event", "hotspot_selectbench_run", "hotspot_selectbench_result",
-            "hotspot_english_copy", "hotspot_media_revocation", "hotspot_media_display");
+            "ingest_events", "eval_runs", "eval_results",
+            "feed_media_state", "media_items", "feed_units",
+            "feed_prompts", "feed_runs", "feed_run_steps");
 
     private final HotspotStartupCheckPort checkPort;
     private final HotspotProperties properties;

@@ -19,7 +19,7 @@ describe("hotspotPublicApi.pool", () => {
     const fetchMock = stubFetch();
     await hotspotPublicApi.pool({ channel: "news", page: 1 });
     const url = String((fetchMock.mock.calls[0] as unknown[])[0]);
-    expect(url).toContain("/api/hotspot/site/pool?");
+    expect(url).toContain("/api/feed/site/pool?");
     expect(url).toContain("channel=news");
     expect(url).not.toContain("refresh=");
   });

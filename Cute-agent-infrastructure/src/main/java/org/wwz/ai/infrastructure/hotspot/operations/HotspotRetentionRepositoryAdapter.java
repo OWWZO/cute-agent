@@ -55,17 +55,17 @@ public class HotspotRetentionRepositoryAdapter implements HotspotRetentionReposi
 
     @Override
     public int deleteIngestEvents(Instant before) {
-        return jdbc.update("DELETE FROM hotspot_ingest_event WHERE created_at < ?", utc(before));
+        return jdbc.update("DELETE FROM ingest_events WHERE created_at < ?", utc(before));
     }
 
     @Override
     public int deleteStoryHeat(Instant before) {
-        return jdbc.update("DELETE FROM hotspot_story_heat_hourly WHERE `hour` < ?", utc(before));
+        return jdbc.update("DELETE FROM feed_story_heat_hourly WHERE `hour` < ?", utc(before));
     }
 
     @Override
     public int deleteGroupingDecisions(Instant before) {
-        return jdbc.update("DELETE FROM hotspot_grouping_decision WHERE created_at < ?", utc(before));
+        return jdbc.update("DELETE FROM feed_grouping_decisions WHERE created_at < ?", utc(before));
     }
 
     @Override
@@ -103,7 +103,7 @@ public class HotspotRetentionRepositoryAdapter implements HotspotRetentionReposi
 
     @Override
     public int deleteExpiredMediaRevocations(Instant now) {
-        return jdbc.update("DELETE FROM hotspot_media_revocation WHERE expires_at < ?", utc(now));
+        return jdbc.update("DELETE FROM feed_media_state WHERE expires_at < ?", utc(now));
     }
 
     @Override

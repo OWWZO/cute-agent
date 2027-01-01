@@ -22,7 +22,7 @@ import java.util.Map;
  * 发现文件与静态入口：sitemap、llms.txt、robots.txt、OpenAPI 与 manifest。
  */
 @RestController
-@RequestMapping("/api/hotspot")
+@RequestMapping({"/api/hotspot", "/api/feed"})
 public class HotspotDiscoveryController {
 
     private static final String ALLOW = "GET, HEAD, OPTIONS";

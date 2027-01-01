@@ -26,7 +26,7 @@ import java.util.Set;
  * MCP Streamable HTTP：无状态、匿名只读、无推送；所有响应 no-store。
  */
 @RestController
-@RequestMapping("/api/hotspot/mcp")
+@RequestMapping({"/api/hotspot/mcp", "/api/feed/mcp"})
 public class HotspotMcpController {
 
     public static final int MAX_BODY_BYTES = 256 * 1024;

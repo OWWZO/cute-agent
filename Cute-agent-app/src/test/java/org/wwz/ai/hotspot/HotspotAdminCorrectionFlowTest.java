@@ -127,13 +127,13 @@ public class HotspotAdminCorrectionFlowTest extends HotspotMySqlTestSupport {
     @Before
     public void setUp() {
         for (String table : List.of("runtime_events", "scheduler_job_runs", "runtime_work_items",
-                "hotspot_grouping_decision", "hotspot_grouping_override",
-                "hotspot_story_signal", "hotspot_fact_article", "hotspot_selected_ledger",
-                "hotspot_selected_state", "runtime_search_documents", "hotspot_report",
-                "hotspot_hot_ranking", "hotspot_publication", "hotspot_editorial_override",
-                "hotspot_analysis", "hotspot_fact", "hotspot_story", "hotspot_article",
-                "hotspot_source", "user_preferences", "runtime_derived_versions",
-                "hotspot_ingest_event")) {
+                "feed_grouping_decisions", "feed_grouping_overrides",
+                "feed_story_signals", "feed_fact_articles", "feed_selection_events",
+                "feed_surface_state", "runtime_search_documents", "feed_reports",
+                "feed_rankings", "feed_publications", "feed_editorial_overrides",
+                "feed_analyses", "feed_facts", "feed_stories", "feed_articles",
+                "ingest_sources", "user_preferences", "runtime_derived_versions",
+                "ingest_events")) {
             jdbc.update("DELETE FROM " + table);
         }
 
@@ -143,7 +143,7 @@ public class HotspotAdminCorrectionFlowTest extends HotspotMySqlTestSupport {
                 "https://source.test/item-1", "OpenAI 发布 GPT-5.2 正文",
                 "<p>OpenAI 发布 GPT-5.2 正文</p>", now.minus(Duration.ofHours(1)));
         jdbc.update("""
-                UPDATE hotspot_article SET processing_state = 'analyzed', grouping_status = 'complete'
+                UPDATE feed_articles SET processing_state = 'analyzed', grouping_status = 'complete'
                 WHERE id = 'item-1'
                 """);
         db.insertStory(10L, "story-flow", "主事件", "主事件综述", now);
@@ -151,7 +151,7 @@ public class HotspotAdminCorrectionFlowTest extends HotspotMySqlTestSupport {
         db.insertFact(20L, "fact-flow", 10L, "主事实");
         db.insertFact(30L, "fact-other", 11L, "另一事实");
         jdbc.update("""
-                INSERT INTO hotspot_analysis
+                INSERT INTO feed_analyses
                     (article_id, input_revision, origin, relevance, category, tags, subjects,
                      title_zh, summary_zh, reason_zh, score, selected)
                 VALUES (?, 1, 'model', 'pass', 'ai-models', '["openai"]', '["OpenAI"]',
@@ -246,10 +246,10 @@ public class HotspotAdminCorrectionFlowTest extends HotspotMySqlTestSupport {
                 "admin-1", "req-override");
 
         Assert.assertEquals("人工标题", string("""
-                SELECT title FROM hotspot_publication WHERE article_id = 'item-1'
+                SELECT title FROM feed_publications WHERE article_id = 'item-1'
                 """));
         Assert.assertEquals("人工摘要", string("""
-                SELECT summary FROM hotspot_publication WHERE article_id = 'item-1'
+                SELECT summary FROM feed_publications WHERE article_id = 'item-1'
                 """));
         Assert.assertEquals("人工标题", string("""
                 SELECT title FROM runtime_search_documents WHERE article_id = 'item-1'
@@ -291,15 +291,15 @@ public class HotspotAdminCorrectionFlowTest extends HotspotMySqlTestSupport {
                 """));
 
         jdbc.update("""
-                UPDATE hotspot_analysis SET title_zh = ?, summary_zh = ?, score = 10
+                UPDATE feed_analyses SET title_zh = ?, summary_zh = ?, score = 10
                 WHERE article_id = ?
                 """, "自动新标题", "自动新摘要", "item-1");
         publicationService.rebuild("item-1");
         Assert.assertEquals("人工标题", string("""
-                SELECT title FROM hotspot_publication WHERE article_id = 'item-1'
+                SELECT title FROM feed_publications WHERE article_id = 'item-1'
                 """));
         Assert.assertEquals("人工摘要", string("""
-                SELECT summary FROM hotspot_publication WHERE article_id = 'item-1'
+                SELECT summary FROM feed_publications WHERE article_id = 'item-1'
                 """));
         Assert.assertEquals("人工标题", string("""
                 SELECT title FROM runtime_search_documents WHERE article_id = 'item-1'
@@ -309,32 +309,32 @@ public class HotspotAdminCorrectionFlowTest extends HotspotMySqlTestSupport {
     @Test
     public void groupingCorrectionsSurviveAutomaticGroupingAndRegroupIsIdempotent() {
         Assert.assertEquals(10L, longValue(
-                "SELECT story_id FROM hotspot_publication WHERE article_id = 'item-1'"));
+                "SELECT story_id FROM feed_publications WHERE article_id = 'item-1'"));
 
         groupingCorrectionService.move("item-1",
                 java.util.Map.of("factPublicId", "fact-other", "reason", "人工移动"),
                 "admin-1", "req-move");
         Assert.assertEquals(1L, count("""
-                SELECT COUNT(*) FROM hotspot_fact_article
+                SELECT COUNT(*) FROM feed_fact_articles
                 WHERE article_id = 'item-1' AND fact_id = 30 AND manual = 1
                 """));
         Assert.assertEquals(30L, longValue(
-                "SELECT fact_id FROM hotspot_publication WHERE article_id = 'item-1'"));
+                "SELECT fact_id FROM feed_publications WHERE article_id = 'item-1'"));
         Assert.assertEquals(11L, longValue(
-                "SELECT story_id FROM hotspot_publication WHERE article_id = 'item-1'"));
+                "SELECT story_id FROM feed_publications WHERE article_id = 'item-1'"));
 
         HotspotGroupingService.ProcessResult manual = groupingService.process("item-1");
         Assert.assertEquals("manual", manual.verdict());
         Assert.assertEquals(30L, longValue(
-                "SELECT fact_id FROM hotspot_publication WHERE article_id = 'item-1'"));
+                "SELECT fact_id FROM feed_publications WHERE article_id = 'item-1'"));
 
         groupingCorrectionService.detach("item-1",
                 java.util.Map.of("reason", "保持独立"), "admin-1", "req-detach");
         Assert.assertEquals(0L, count("""
-                SELECT COUNT(*) FROM hotspot_fact_article WHERE article_id = 'item-1'
+                SELECT COUNT(*) FROM feed_fact_articles WHERE article_id = 'item-1'
                 """));
         Assert.assertEquals(0L, count("""
-                SELECT COUNT(*) FROM hotspot_publication
+                SELECT COUNT(*) FROM feed_publications
                 WHERE article_id = 'item-1' AND fact_id IS NOT NULL
                 """));
 
@@ -342,7 +342,7 @@ public class HotspotAdminCorrectionFlowTest extends HotspotMySqlTestSupport {
         Assert.assertEquals("standalone", standalone.verdict());
         Assert.assertEquals(0L, events.countStoryEvidence(11L));
         Assert.assertEquals(0L, count("""
-                SELECT COUNT(*) FROM hotspot_fact_article WHERE article_id = 'item-1'
+                SELECT COUNT(*) FROM feed_fact_articles WHERE article_id = 'item-1'
                 """));
 
         java.util.Map<String, Object> regroupBody = java.util.Map.of(
@@ -353,16 +353,16 @@ public class HotspotAdminCorrectionFlowTest extends HotspotMySqlTestSupport {
         long jobId = ((Number) first.get("jobId")).longValue();
         Assert.assertEquals("pending", first.get("status"));
         Assert.assertEquals("pending", string("""
-                SELECT grouping_status FROM hotspot_article WHERE id = 'item-1'
+                SELECT grouping_status FROM feed_articles WHERE id = 'item-1'
                 """));
 
-        jdbc.update("UPDATE hotspot_article SET grouping_status = 'complete' WHERE id = 'item-1'");
+        jdbc.update("UPDATE feed_articles SET grouping_status = 'complete' WHERE id = 'item-1'");
         java.util.Map<String, Object> replay = groupingCorrectionService.regroup(
                 "item-1", regroupBody, "admin-1", "header-regroup");
         Assert.assertEquals(true, replay.get("reused"));
         Assert.assertEquals(jobId, ((Number) replay.get("jobId")).longValue());
         Assert.assertEquals("complete", string("""
-                SELECT grouping_status FROM hotspot_article WHERE id = 'item-1'
+                SELECT grouping_status FROM feed_articles WHERE id = 'item-1'
                 """));
 
         jdbc.update("UPDATE runtime_work_items SET status = 'succeeded' WHERE legacy_id = ?", jobId);
@@ -398,16 +398,16 @@ public class HotspotAdminCorrectionFlowTest extends HotspotMySqlTestSupport {
         long jobId = ((Number) first.get("jobId")).longValue();
         Assert.assertEquals("pending", first.get("status"));
         Assert.assertEquals("new", string("""
-                SELECT processing_state FROM hotspot_article WHERE id = 'item-1'
+                SELECT processing_state FROM feed_articles WHERE id = 'item-1'
                 """));
 
-        jdbc.update("UPDATE hotspot_article SET processing_state = 'analyzed' WHERE id = 'item-1'");
+        jdbc.update("UPDATE feed_articles SET processing_state = 'analyzed' WHERE id = 'item-1'");
         java.util.Map<String, Object> replay = contentService.rerun(
                 "item-1", rerunBody, "admin-1", "header-rerun");
         Assert.assertEquals(true, replay.get("reused"));
         Assert.assertEquals(jobId, ((Number) replay.get("jobId")).longValue());
         Assert.assertEquals("analyzed", string("""
-                SELECT processing_state FROM hotspot_article WHERE id = 'item-1'
+                SELECT processing_state FROM feed_articles WHERE id = 'item-1'
                 """));
 
         jdbc.update("UPDATE runtime_work_items SET status = 'succeeded' WHERE legacy_id = ?", jobId);

@@ -9,7 +9,7 @@ import org.wwz.ai.infrastructure.hotspot.dao.typehandler.JsonValueTypeHandler;
 import java.time.LocalDateTime;
 
 @Data
-@TableName(value = "hotspot_hot_ranking", autoResultMap = true)
+@TableName(value = "feed_rankings", autoResultMap = true)
 public class HotspotHotRankingPO {
     @TableId
     private Long id;

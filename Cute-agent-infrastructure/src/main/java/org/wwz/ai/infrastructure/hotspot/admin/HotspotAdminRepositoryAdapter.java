@@ -100,7 +100,7 @@ public class HotspotAdminRepositoryAdapter implements HotspotAdminPort, HotspotA
         String where = sourceWhere(filter, args);
         args.add(filter.limit());
         args.add(filter.offset());
-        return jdbc.query("SELECT * FROM hotspot_source" + where
+        return jdbc.query("SELECT * FROM ingest_sources" + where
                         + " ORDER BY updated_at DESC, id ASC LIMIT ? OFFSET ?",
                 (rs, rowNum) -> mapSource(rs), args.toArray());
     }
@@ -109,7 +109,7 @@ public class HotspotAdminRepositoryAdapter implements HotspotAdminPort, HotspotA
     public long countSources(SourceFilter filter) {
         List<Object> args = new ArrayList<>();
         String where = sourceWhere(filter, args);
-        Long count = jdbc.queryForObject("SELECT COUNT(*) FROM hotspot_source" + where,
+        Long count = jdbc.queryForObject("SELECT COUNT(*) FROM ingest_sources" + where,
                 Long.class, args.toArray());
         return count == null ? 0 : count;
     }
@@ -121,7 +121,7 @@ public class HotspotAdminRepositoryAdapter implements HotspotAdminPort, HotspotA
                        COALESCE(SUM(enabled = 1), 0) enabled,
                        COALESCE(SUM(health = 'degraded'), 0) degraded,
                        COALESCE(SUM(health = 'failing'), 0) failing
-                FROM hotspot_source
+                FROM ingest_sources
                 """, (rs, rowNum) -> new SourceStats(rs.getLong("total"), rs.getLong("enabled"),
                 rs.getLong("degraded"), rs.getLong("failing")));
     }
@@ -141,7 +141,7 @@ public class HotspotAdminRepositoryAdapter implements HotspotAdminPort, HotspotA
     public List<Map<String, Object>> listRecentArticlesBySource(String sourceId, int limit) {
         return camelRows(jdbc.queryForList("""
                 SELECT id, title, url, processing_state, grouping_status, discovered_at, published_at
-                FROM hotspot_article WHERE source_id = ?
+                FROM feed_articles WHERE source_id = ?
                 ORDER BY discovered_at DESC, id ASC LIMIT ?
                 """, sourceId, limit));
     }
@@ -149,19 +149,19 @@ public class HotspotAdminRepositoryAdapter implements HotspotAdminPort, HotspotA
     @Override
     public long countArticlesBySource(String sourceId) {
         Long count = jdbc.queryForObject(
-                "SELECT COUNT(*) FROM hotspot_article WHERE source_id = ?", Long.class, sourceId);
+                "SELECT COUNT(*) FROM feed_articles WHERE source_id = ?", Long.class, sourceId);
         return count == null ? 0 : count;
     }
 
     @Override
     public boolean deleteSource(String sourceId) {
-        return jdbc.update("DELETE FROM hotspot_source WHERE id = ?", sourceId) > 0;
+        return jdbc.update("DELETE FROM ingest_sources WHERE id = ?", sourceId) > 0;
     }
 
     @Override
     public boolean updateSource(Source source, Instant expectedUpdatedAt) {
         int rows = jdbc.update("""
-                UPDATE hotspot_source SET
+                UPDATE ingest_sources SET
                     name = ?, kind = ?, config = ?, tags = ?, owner_entity_id = ?,
                     tier = ?, selection_class = ?, participation_mode = ?, signal_group_id = ?,
                     uses = ?, interval_minutes = ?, site_fulltext = ?, syndicate_fulltext = ?,
@@ -272,7 +272,7 @@ public class HotspotAdminRepositoryAdapter implements HotspotAdminPort, HotspotA
                 SELECT COALESCE(SUM(grouping_status = 'pending'), 0) pending,
                        COALESCE(SUM(grouping_status = 'failed'), 0) failed,
                        MIN(CASE WHEN grouping_status IN ('pending', 'failed') THEN discovered_at END) oldest
-                FROM hotspot_article
+                FROM feed_articles
                 """, (rs, rowNum) -> new GroupingWaiting(rs.getLong("pending"),
                 rs.getLong("failed"), instant(rs.getObject("oldest"))));
     }
@@ -281,7 +281,7 @@ public class HotspotAdminRepositoryAdapter implements HotspotAdminPort, HotspotA
     public List<LaggingSource> laggingSources(Instant before, int limit) {
         return jdbc.query("""
                 SELECT id, name, health, fail_count, last_fetch_at, last_ok_at, last_error
-                FROM hotspot_source
+                FROM ingest_sources
                 WHERE enabled = 1 AND (health IN ('failing', 'degraded') OR last_ok_at IS NULL
                       OR last_ok_at < ?)
                 ORDER BY last_ok_at IS NULL DESC, last_ok_at ASC, fail_count DESC LIMIT ?
@@ -295,21 +295,21 @@ public class HotspotAdminRepositoryAdapter implements HotspotAdminPort, HotspotA
     public CollectionHealth collectionHealth(Instant fetchOkSince) {
         return jdbc.queryForObject("""
                 SELECT
-                  (SELECT MAX(a.discovered_at) FROM hotspot_article a
-                     JOIN hotspot_source s ON s.id = a.source_id
+                  (SELECT MAX(a.discovered_at) FROM feed_articles a
+                     JOIN ingest_sources s ON s.id = a.source_id
                     WHERE s.participation_mode = 'editorial'
                       AND a.discovered_at > UTC_TIMESTAMP(3) - INTERVAL 1 DAY) AS last_discovered_at,
                   (EXISTS (SELECT 1 FROM scheduler_job_runs f
-                             JOIN hotspot_source s ON s.id COLLATE utf8mb4_unicode_ci = f.source_id
+                             JOIN ingest_sources s ON s.id COLLATE utf8mb4_unicode_ci = f.source_id
                             WHERE f.run_kind = 'fetch' AND s.participation_mode = 'editorial' AND f.status = 'ok'
                               AND f.started_at > ?)
-                   OR EXISTS (SELECT 1 FROM hotspot_source s
+                   OR EXISTS (SELECT 1 FROM ingest_sources s
                                WHERE s.enabled = 1 AND s.participation_mode = 'editorial'
                                  AND s.health = 'ok' AND s.last_ok_at > ?)) AS fetching,
-                  EXISTS (SELECT 1 FROM hotspot_source
+                  EXISTS (SELECT 1 FROM ingest_sources
                            WHERE enabled = 1 AND participation_mode = 'editorial') AS has_editorial,
-                  (SELECT COUNT(*) FROM hotspot_source WHERE enabled = 1) AS enabled_sources,
-                  (SELECT COUNT(*) FROM hotspot_source
+                  (SELECT COUNT(*) FROM ingest_sources WHERE enabled = 1) AS enabled_sources,
+                  (SELECT COUNT(*) FROM ingest_sources
                     WHERE enabled = 1 AND health = 'failing') AS failing_sources
                 """, (rs, rowNum) -> new CollectionHealth(
                 instant(rs.getObject("last_discovered_at")),
@@ -350,7 +350,7 @@ public class HotspotAdminRepositoryAdapter implements HotspotAdminPort, HotspotA
     @Override
     public List<IngestEvent> recentIngest(int limit) {
         return jdbc.query("""
-                SELECT * FROM hotspot_ingest_event ORDER BY created_at DESC, id DESC LIMIT ?
+                SELECT * FROM ingest_events ORDER BY created_at DESC, id DESC LIMIT ?
                 """, (rs, rowNum) -> new IngestEvent(rs.getLong("id"), rs.getString("client"),
                 rs.getString("kind"), rs.getString("status"), parseJson(rs.getString("summary")),
                 rs.getString("error"), instant(rs.getObject("created_at"))), limit);
@@ -361,18 +361,18 @@ public class HotspotAdminRepositoryAdapter implements HotspotAdminPort, HotspotA
         String normalized = group == null ? "" : group.trim().toLowerCase();
         if (normalized.contains("group")) {
             return jdbc.queryForList("""
-                    SELECT id FROM hotspot_article WHERE grouping_status = 'failed'
+                    SELECT id FROM feed_articles WHERE grouping_status = 'failed'
                     ORDER BY updated_at ASC LIMIT ?
                     """, String.class, limit);
         }
         if (normalized.contains("process") || normalized.contains("analy")) {
             return jdbc.queryForList("""
-                    SELECT id FROM hotspot_article WHERE processing_state = 'failed'
+                    SELECT id FROM feed_articles WHERE processing_state = 'failed'
                     ORDER BY updated_at ASC LIMIT ?
                     """, String.class, limit);
         }
         return jdbc.queryForList("""
-                SELECT id FROM hotspot_article
+                SELECT id FROM feed_articles
                 WHERE processing_state = 'failed' OR grouping_status = 'failed'
                 ORDER BY updated_at ASC LIMIT ?
                 """, String.class, limit);
@@ -391,7 +391,7 @@ public class HotspotAdminRepositoryAdapter implements HotspotAdminPort, HotspotA
                        a.published_at, a.processing_state, a.processing_error, a.grouping_status,
                        COALESCE(p.visibility, 'public') visibility, COALESCE(p.selected, 0) selected,
                        p.score, COALESCE(p.indexable, 0) indexable, a.updated_at
-                FROM hotspot_article a LEFT JOIN hotspot_publication p ON p.article_id = a.id
+                FROM feed_articles a LEFT JOIN feed_publications p ON p.article_id = a.id
                 """ + where + " ORDER BY a.discovered_at DESC, a.id ASC LIMIT ? OFFSET ?",
                 (rs, rowNum) -> mapContent(rs), args.toArray());
     }
@@ -401,8 +401,8 @@ public class HotspotAdminRepositoryAdapter implements HotspotAdminPort, HotspotA
         List<Object> args = new ArrayList<>();
         String where = contentWhere(filter, args);
         Long count = jdbc.queryForObject("""
-                SELECT COUNT(*) FROM hotspot_article a
-                LEFT JOIN hotspot_publication p ON p.article_id = a.id
+                SELECT COUNT(*) FROM feed_articles a
+                LEFT JOIN feed_publications p ON p.article_id = a.id
                 """ + where, Long.class, args.toArray());
         return count == null ? 0 : count;
     }
@@ -414,7 +414,7 @@ public class HotspotAdminRepositoryAdapter implements HotspotAdminPort, HotspotA
                        a.published_at, a.processing_state, a.processing_error, a.grouping_status,
                        COALESCE(p.visibility, 'public') visibility, COALESCE(p.selected, 0) selected,
                        p.score, COALESCE(p.indexable, 0) indexable, a.updated_at
-                FROM hotspot_article a LEFT JOIN hotspot_publication p ON p.article_id = a.id
+                FROM feed_articles a LEFT JOIN feed_publications p ON p.article_id = a.id
                 WHERE a.id = ?
                 """, (rs, rowNum) -> mapContent(rs), articleId);
         return rows.isEmpty() ? Optional.empty() : Optional.of(rows.get(0));
@@ -423,31 +423,31 @@ public class HotspotAdminRepositoryAdapter implements HotspotAdminPort, HotspotA
     @Override
     public Map<String, Object> contentChain(String articleId) {
         Map<String, Object> chain = new LinkedHashMap<>();
-        chain.put("article", firstCamel("SELECT * FROM hotspot_article WHERE id = ?", articleId));
+        chain.put("article", firstCamel("SELECT * FROM feed_articles WHERE id = ?", articleId));
         chain.put("discoveries", camelRows(jdbc.queryForList(
-                "SELECT * FROM hotspot_article_discovery WHERE article_id = ? ORDER BY discovered_at DESC",
+                "SELECT * FROM ingest_discoveries WHERE article_id = ? ORDER BY discovered_at DESC",
                 articleId)));
         chain.put("revisions", camelRows(jdbc.queryForList(
-                "SELECT * FROM hotspot_article_revision WHERE article_id = ? ORDER BY revision DESC",
+                "SELECT * FROM feed_article_revisions WHERE article_id = ? ORDER BY revision DESC",
                 articleId)));
         chain.put("analyses", camelRows(jdbc.queryForList(
-                "SELECT * FROM hotspot_analysis WHERE article_id = ? ORDER BY id DESC", articleId)));
+                "SELECT * FROM feed_analyses WHERE article_id = ? ORDER BY id DESC", articleId)));
         chain.put("publication", firstCamel(
-                "SELECT * FROM hotspot_publication WHERE article_id = ?", articleId));
+                "SELECT * FROM feed_publications WHERE article_id = ?", articleId));
         chain.put("override", firstCamel(
-                "SELECT * FROM hotspot_editorial_override WHERE article_id = ?", articleId));
+                "SELECT * FROM feed_editorial_overrides WHERE article_id = ?", articleId));
         chain.put("ledger", camelRows(jdbc.queryForList(
-                "SELECT * FROM hotspot_selected_ledger WHERE article_id = ? ORDER BY seq DESC LIMIT 20",
+                "SELECT * FROM feed_selection_events WHERE article_id = ? ORDER BY seq DESC LIMIT 20",
                 articleId)));
         chain.put("membership", camelRows(jdbc.queryForList("""
                 SELECT fa.*, f.public_id fact_public_id, f.story_id, s.public_id story_public_id
-                FROM hotspot_fact_article fa
-                LEFT JOIN hotspot_fact f ON f.id = fa.fact_id
-                LEFT JOIN hotspot_story s ON s.id = f.story_id
+                FROM feed_fact_articles fa
+                LEFT JOIN feed_facts f ON f.id = fa.fact_id
+                LEFT JOIN feed_stories s ON s.id = f.story_id
                 WHERE fa.article_id = ? ORDER BY fa.created_at DESC
                 """, articleId)));
         chain.put("decisions", camelRows(jdbc.queryForList("""
-                SELECT * FROM hotspot_grouping_decision WHERE article_id = ? ORDER BY id DESC LIMIT 20
+                SELECT * FROM feed_grouping_decisions WHERE article_id = ? ORDER BY id DESC LIMIT 20
                 """, articleId)));
         chain.put("deliveries", camelRows(jdbc.queryForList("""
                 SELECT * FROM runtime_outbox WHERE projection_kind = 'hotspot_delivery'
@@ -473,7 +473,7 @@ public class HotspotAdminRepositoryAdapter implements HotspotAdminPort, HotspotA
         try {
             if (expectedVersion <= 0) {
                 int rows = jdbc.update("""
-                        INSERT INTO hotspot_editorial_override
+                        INSERT INTO feed_editorial_overrides
                             (article_id, fields, visibility, reason, version, updated_by, updated_at)
                         VALUES (?, ?, ?, ?, 1, ?, ?)
                         ON DUPLICATE KEY UPDATE article_id = article_id
@@ -481,7 +481,7 @@ public class HotspotAdminRepositoryAdapter implements HotspotAdminPort, HotspotA
                 return rows > 0;
             }
             int rows = jdbc.update("""
-                    UPDATE hotspot_editorial_override SET fields = ?, visibility = ?, reason = ?,
+                    UPDATE feed_editorial_overrides SET fields = ?, visibility = ?, reason = ?,
                         version = version + 1, updated_by = ?, updated_at = ?
                     WHERE article_id = ? AND version = ?
                     """, fieldsJson, visibility, reason, updatedBy, utc(now),
@@ -495,7 +495,7 @@ public class HotspotAdminRepositoryAdapter implements HotspotAdminPort, HotspotA
     @Override
     public void updatePublicationSeo(String articleId, boolean indexable, Instant now) {
         jdbc.update("""
-                UPDATE hotspot_publication SET
+                UPDATE feed_publications SET
                     seo_indexed_at = CASE WHEN ? = 1 THEN COALESCE(seo_indexed_at, ?) ELSE NULL END,
                     seo_excluded_at = CASE WHEN ? = 1 THEN NULL ELSE ? END,
                     updated_at = ?
@@ -506,19 +506,19 @@ public class HotspotAdminRepositoryAdapter implements HotspotAdminPort, HotspotA
     @Override
     public Optional<Long> findFactIdByPublicId(String factPublicId) {
         List<Long> ids = jdbc.queryForList(
-                "SELECT id FROM hotspot_fact WHERE public_id = ? LIMIT 1", Long.class, factPublicId);
+                "SELECT id FROM feed_facts WHERE public_id = ? LIMIT 1", Long.class, factPublicId);
         return ids.isEmpty() ? Optional.empty() : Optional.of(ids.get(0));
     }
 
     @Override
     public Optional<Long> findStoryIdByPublicId(String publicId) {
         List<Long> ids = jdbc.queryForList(
-                "SELECT id FROM hotspot_story WHERE public_id = ? LIMIT 1", Long.class, publicId);
+                "SELECT id FROM feed_stories WHERE public_id = ? LIMIT 1", Long.class, publicId);
         if (!ids.isEmpty()) {
             return Optional.of(ids.get(0));
         }
         List<Long> aliases = jdbc.queryForList(
-                "SELECT story_id FROM hotspot_story_alias WHERE public_id = ? LIMIT 1",
+                "SELECT story_id FROM feed_story_aliases WHERE public_id = ? LIMIT 1",
                 Long.class, publicId);
         return aliases.isEmpty() ? Optional.empty() : Optional.of(aliases.get(0));
     }
@@ -594,7 +594,7 @@ public class HotspotAdminRepositoryAdapter implements HotspotAdminPort, HotspotA
         GeneratedKeyHolder keyHolder = new GeneratedKeyHolder();
         jdbc.update(connection -> {
             PreparedStatement ps = connection.prepareStatement("""
-                    INSERT INTO hotspot_selectbench_run
+                    INSERT INTO eval_runs
                         (label, `split`, sample_size, seed, prompt_version, models, summary,
                          created_at, imported_by)
                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -618,7 +618,7 @@ public class HotspotAdminRepositoryAdapter implements HotspotAdminPort, HotspotA
     public void insertSelectbenchResults(long runId, List<SelectBenchResult> results) {
         for (SelectBenchResult result : results) {
             jdbc.update("""
-                    INSERT INTO hotspot_selectbench_result
+                    INSERT INTO eval_results
                         (run_id, model, case_id, title, stratum, gold, decision, score, relevance,
                          category, reason, receipt_id, error)
                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -633,14 +633,14 @@ public class HotspotAdminRepositoryAdapter implements HotspotAdminPort, HotspotA
 
     @Override
     public List<SelectBenchRun> listSelectbenchRuns() {
-        return jdbc.query("SELECT * FROM hotspot_selectbench_run ORDER BY id DESC LIMIT 50",
+        return jdbc.query("SELECT * FROM eval_runs ORDER BY id DESC LIMIT 50",
                 (rs, rowNum) -> mapSelectbenchRun(rs));
     }
 
     @Override
     public Optional<SelectBenchRun> findSelectbenchRun(long id) {
         List<SelectBenchRun> runs = jdbc.query(
-                "SELECT * FROM hotspot_selectbench_run WHERE id = ?",
+                "SELECT * FROM eval_runs WHERE id = ?",
                 (rs, rowNum) -> mapSelectbenchRun(rs), id);
         return runs.isEmpty() ? Optional.empty() : Optional.of(runs.get(0));
     }
@@ -648,7 +648,7 @@ public class HotspotAdminRepositoryAdapter implements HotspotAdminPort, HotspotA
     @Override
     public List<SelectBenchResult> listSelectbenchResults(long runId) {
         return jdbc.query("""
-                SELECT * FROM hotspot_selectbench_result WHERE run_id = ? ORDER BY model, case_id
+                SELECT * FROM eval_results WHERE run_id = ? ORDER BY model, case_id
                 """, (rs, rowNum) -> new SelectBenchResult(rs.getString("model"),
                 rs.getString("case_id"), rs.getString("title"), rs.getString("stratum"),
                 rs.getString("gold"), rs.getString("decision"), rs.getBigDecimal("score"),

@@ -49,12 +49,12 @@ public class HotspotContentRepositoryAdapter
 
     @Override
     public Optional<Article> findArticleByIdentityKey(String identityKey) {
-        return one("SELECT * FROM hotspot_article WHERE identity_key = ? LIMIT 1", identityKey);
+        return one("SELECT * FROM feed_articles WHERE identity_key = ? LIMIT 1", identityKey);
     }
 
     @Override
     public Optional<Article> findArticleById(String articleId) {
-        return one("SELECT * FROM hotspot_article WHERE id = ? LIMIT 1", articleId);
+        return one("SELECT * FROM feed_articles WHERE id = ? LIMIT 1", articleId);
     }
 
     private Optional<Article> one(String sql, String arg) {
@@ -65,7 +65,7 @@ public class HotspotContentRepositoryAdapter
     @Override
     public void insertArticle(Article article) {
         jdbc.update("""
-                INSERT INTO hotspot_article (
+                INSERT INTO feed_articles (
                     id, source_id, identity_key, url, title, author, language,
                     published_at, published_at_claim, publication_time, discovered_at, source_updated_at,
                     timeline_at, backfill, backfill_reason, revision, content_hash, excerpt,
@@ -98,7 +98,7 @@ public class HotspotContentRepositoryAdapter
     @Override
     public void updateArticle(Article article) {
         jdbc.update("""
-                UPDATE hotspot_article SET
+                UPDATE feed_articles SET
                     url=?, title=?, author=?, language=?, published_at=?, published_at_claim=?,
                     publication_time=?, discovered_at=?, source_updated_at=?, timeline_at=?,
                     backfill=?, backfill_reason=?, revision=?, content_hash=?, excerpt=?, body_text=?,
@@ -131,7 +131,7 @@ public class HotspotContentRepositoryAdapter
     public void insertArticleRevision(String articleId, int revision, String contentHash,
                                       String title, String bodyText, Instant createdAt) {
         jdbc.update("""
-                INSERT INTO hotspot_article_revision (article_id, revision, content_hash, title, body_text, created_at)
+                INSERT INTO feed_article_revisions (article_id, revision, content_hash, title, body_text, created_at)
                 VALUES (?,?,?,?,?,?)
                 ON DUPLICATE KEY UPDATE content_hash=VALUES(content_hash), title=VALUES(title), body_text=VALUES(body_text)
                 """, articleId, revision, contentHash, title, bodyText, utc(createdAt));
@@ -140,14 +140,14 @@ public class HotspotContentRepositoryAdapter
     @Override
     public void addArticleDiscovery(String articleId, String sourceId, String via, Instant discoveredAt) {
         jdbc.update("""
-                INSERT IGNORE INTO hotspot_article_discovery (article_id, source_id, via, discovered_at)
+                INSERT IGNORE INTO ingest_discoveries (article_id, source_id, via, discovered_at)
                 VALUES (?,?,?,?)
                 """, articleId, sourceId, via, utc(discoveredAt));
     }
 
     @Override
     public Optional<Analysis> findLatestAnalysis(String articleId) {
-        var rows = jdbc.query("SELECT * FROM hotspot_analysis WHERE article_id = ? ORDER BY id DESC LIMIT 1",
+        var rows = jdbc.query("SELECT * FROM feed_analyses WHERE article_id = ? ORDER BY id DESC LIMIT 1",
                 ANALYSIS_MAPPER, articleId);
         return rows.isEmpty() ? Optional.empty() : Optional.of(rows.get(0));
     }
@@ -155,7 +155,7 @@ public class HotspotContentRepositoryAdapter
     @Override
     public void insertAnalysis(Analysis analysis) {
         jdbc.update("""
-                INSERT INTO hotspot_analysis (
+                INSERT INTO feed_analyses (
                     article_id, input_revision, origin, model, prompt_version, receipt_ids,
                     relevance, category, tags, subjects, title_zh, summary_zh, reason_zh,
                     score, selected, output, created_at
@@ -174,7 +174,7 @@ public class HotspotContentRepositoryAdapter
     @Override
     public int countJudgedBetween(Instant start, Instant end) {
         Integer count = jdbc.queryForObject(
-                "SELECT COUNT(*) FROM hotspot_analysis WHERE created_at >= ? AND created_at < ?",
+                "SELECT COUNT(*) FROM feed_analyses WHERE created_at >= ? AND created_at < ?",
                 Integer.class, utc(start), utc(end));
         return count == null ? 0 : count;
     }
@@ -183,8 +183,8 @@ public class HotspotContentRepositoryAdapter
     public List<PendingGrouping> listPendingGrouping(Instant createdBefore, int limit) {
         return jdbc.query("""
                 SELECT a.id, s.participation_mode, a.revision
-                FROM hotspot_article a
-                JOIN hotspot_source s ON s.id = a.source_id
+                FROM feed_articles a
+                JOIN ingest_sources s ON s.id = a.source_id
                 WHERE a.grouping_status = 'pending' AND a.created_at < ?
                   AND NOT EXISTS (
                     SELECT 1 FROM runtime_work_items j
@@ -195,7 +195,7 @@ public class HotspotContentRepositoryAdapter
                                            a.id))
                   AND (
                     (s.participation_mode = 'editorial' AND a.processing_state = 'analyzed' AND EXISTS (
-                        SELECT 1 FROM hotspot_analysis an
+                        SELECT 1 FROM feed_analyses an
                         WHERE an.article_id = a.id AND an.input_revision = a.revision AND an.relevance = 'pass'))
                     OR (s.participation_mode = 'hot_signal' AND a.processing_state = 'skipped'
                         AND (a.backfill = 0 OR (a.published_at IS NOT NULL
@@ -210,13 +210,13 @@ public class HotspotContentRepositoryAdapter
     @Override
     public List<String> listUnpublishedAnalyzedEditorial(Instant updatedBefore, int limit) {
         return jdbc.query("""
-                SELECT a.id FROM hotspot_article a
-                JOIN hotspot_source s ON s.id = a.source_id
-                JOIN hotspot_analysis an ON an.article_id = a.id AND an.input_revision = a.revision
+                SELECT a.id FROM feed_articles a
+                JOIN ingest_sources s ON s.id = a.source_id
+                JOIN feed_analyses an ON an.article_id = a.id AND an.input_revision = a.revision
                 WHERE a.grouping_status = 'pending' AND a.processing_state = 'analyzed'
                   AND s.participation_mode = 'editorial' AND an.relevance = 'pass'
                   AND a.updated_at < ?
-                  AND NOT EXISTS (SELECT 1 FROM hotspot_publication p WHERE p.article_id = a.id)
+                  AND NOT EXISTS (SELECT 1 FROM feed_publications p WHERE p.article_id = a.id)
                 ORDER BY an.selected DESC, a.updated_at, a.id
                 LIMIT ?
                 """, (rs, rowNum) -> rs.getString(1), utc(updatedBefore), limit);
@@ -226,7 +226,7 @@ public class HotspotContentRepositoryAdapter
     public List<String> listUnprocessedIds(Instant createdBefore, Instant now,
                                            Instant queuedStaleBefore, int limit) {
         return jdbc.queryForList("""
-                SELECT a.id FROM hotspot_article a
+                SELECT a.id FROM feed_articles a
                 WHERE (a.processing_state = 'new'
                   OR (a.processing_state = 'failed' AND a.processing_attempts < 12))
                   AND a.created_at < ?
@@ -247,9 +247,9 @@ public class HotspotContentRepositoryAdapter
     @Override
     public List<String> listSelectedArticleIdsNeedingTranslation(int limit) {
         return jdbc.query("""
-                SELECT a.id FROM hotspot_article a
-                JOIN hotspot_publication p ON p.article_id = a.id
-                LEFT JOIN hotspot_translation t ON t.article_id = a.id AND t.lang = 'zh'
+                SELECT a.id FROM feed_articles a
+                JOIN feed_publications p ON p.article_id = a.id
+                LEFT JOIN feed_content_variants t ON t.article_id = a.id AND t.lang = 'zh'
                 LEFT JOIN runtime_work_items ta ON ta.work_class = 'translation' AND ta.article_id = a.id COLLATE utf8mb4_unicode_ci
                 WHERE p.selected = 1 AND p.visibility = 'public'
                   AND (a.language IS NULL OR LOWER(a.language) NOT LIKE 'zh%')
@@ -264,7 +264,7 @@ public class HotspotContentRepositoryAdapter
     public Optional<TranslationRecord> find(String articleId, String lang, int revision) {
         var rows = jdbc.query("""
                 SELECT article_id, lang, revision, title, body_html, body_text, complete, origin
-                FROM hotspot_translation WHERE article_id=? AND lang=? AND revision=?
+                FROM feed_content_variants WHERE article_id=? AND lang=? AND revision=?
                 """, (rs, rowNum) -> new TranslationRecord(
                 rs.getString("article_id"), rs.getString("lang"), rs.getInt("revision"),
                 rs.getString("title"), rs.getString("body_html"), rs.getString("body_text"),
@@ -275,13 +275,16 @@ public class HotspotContentRepositoryAdapter
     @Override
     public void save(TranslationRecord translation) {
         jdbc.update("""
-                INSERT INTO hotspot_translation
-                    (article_id, lang, revision, title, body_html, body_text, complete, origin)
-                VALUES (?,?,?,?,?,?,?,?)
+                INSERT INTO feed_content_variants
+                    (source_kind, source_key, locale, variant_kind, variant_text,
+                     article_id, lang, revision, title, body_html, body_text, complete, origin)
+                VALUES ('article', ?, ?, 'translation', ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ON DUPLICATE KEY UPDATE revision=VALUES(revision), title=VALUES(title),
                     body_html=VALUES(body_html), body_text=VALUES(body_text),
-                    complete=VALUES(complete), origin=VALUES(origin)
-                """, translation.articleId(), translation.lang(), translation.revision(),
+                    complete=VALUES(complete), origin=VALUES(origin),
+                    variant_text=VALUES(variant_text)
+                """, translation.articleId(), translation.lang(), translation.bodyText(),
+                translation.articleId(), translation.lang(), translation.revision(),
                 translation.title(), translation.bodyHtml(), translation.bodyText(),
                 translation.complete(), translation.origin());
     }
@@ -319,7 +322,7 @@ public class HotspotContentRepositoryAdapter
     @Override
     public Optional<QuoteTranslationRecord> findQuote(String tweetId) {
         var rows = jdbc.query("""
-                SELECT tweet_id, text_hash, text_zh, origin FROM hotspot_quote_translation WHERE tweet_id=?
+                SELECT tweet_id, text_hash, text_zh, origin FROM feed_content_variants WHERE tweet_id=?
                 """, (rs, rowNum) -> new QuoteTranslationRecord(rs.getString("tweet_id"),
                 rs.getString("text_hash"), rs.getString("text_zh"), rs.getString("origin")), tweetId);
         return rows.isEmpty() ? Optional.empty() : Optional.of(rows.get(0));
@@ -328,10 +331,14 @@ public class HotspotContentRepositoryAdapter
     @Override
     public void saveQuote(QuoteTranslationRecord translation) {
         jdbc.update("""
-                INSERT INTO hotspot_quote_translation (tweet_id, text_hash, text_zh, origin)
-                VALUES (?,?,?,?)
-                ON DUPLICATE KEY UPDATE text_hash=VALUES(text_hash), text_zh=VALUES(text_zh), origin=VALUES(origin)
-                """, translation.tweetId(), translation.textHash(), translation.textZh(), translation.origin());
+                INSERT INTO feed_content_variants
+                    (source_kind, source_key, locale, variant_kind, variant_text,
+                     tweet_id, text_hash, text_zh, origin)
+                VALUES ('tweet', ?, 'zh', 'quote_translation', ?, ?, ?, ?, ?)
+                ON DUPLICATE KEY UPDATE text_hash=VALUES(text_hash), text_zh=VALUES(text_zh),
+                    origin=VALUES(origin), variant_text=VALUES(variant_text)
+                """, translation.tweetId(), translation.textZh(),
+                translation.tweetId(), translation.textHash(), translation.textZh(), translation.origin());
     }
 
     @Override
@@ -340,9 +347,9 @@ public class HotspotContentRepositoryAdapter
         Set<String> seen = new HashSet<>();
         jdbc.query("""
                 SELECT a.x_post, qt.text_hash, qt.text_zh
-                FROM hotspot_publication p
-                JOIN hotspot_article a ON a.id = p.article_id
-                LEFT JOIN hotspot_quote_translation qt
+                FROM feed_publications p
+                JOIN feed_articles a ON a.id = p.article_id
+                LEFT JOIN feed_content_variants qt
                   ON qt.tweet_id = JSON_UNQUOTE(JSON_EXTRACT(a.x_post, '$.quoted.tweetId'))
                 WHERE p.channel = 'x' AND p.selected = 1 AND p.visibility = 'public'
                   AND p.body_mode = 'full' AND p.discovered_at > ?
@@ -388,8 +395,8 @@ public class HotspotContentRepositoryAdapter
 
     private String findOwnQuoteTranslation(String tweetId) {
         List<String> rows = jdbc.query("""
-                SELECT tr.body_text FROM hotspot_article o
-                JOIN hotspot_translation tr ON tr.article_id = o.id AND tr.lang = 'zh'
+                SELECT tr.body_text FROM feed_articles o
+                JOIN feed_content_variants tr ON tr.article_id = o.id AND tr.lang = 'zh'
                   AND tr.revision >= o.revision
                 WHERE o.identity_key = ? AND tr.complete = 1
                   AND COALESCE(tr.body_text, '') <> ''
@@ -402,7 +409,7 @@ public class HotspotContentRepositoryAdapter
     @Override
     public void insertEvent(String client, String kind, String status, Object summary, String error) {
         jdbc.update("""
-                INSERT INTO hotspot_ingest_event (client, kind, status, summary, error)
+                INSERT INTO ingest_events (client, kind, status, summary, error)
                 VALUES (?,?,?,?,?)
                 """, client, kind, status, jsonOrNull(summary), error);
     }

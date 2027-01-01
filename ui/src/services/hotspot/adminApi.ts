@@ -131,7 +131,7 @@ export interface AdminJob {
   finishedAt?: string | null;
 }
 
-const BASE = "/api/hotspot/admin";
+const BASE = "/api/feed/admin";
 
 export const hotspotAdminApi = {
   sources: {

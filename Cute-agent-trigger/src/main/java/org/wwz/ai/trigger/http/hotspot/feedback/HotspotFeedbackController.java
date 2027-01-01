@@ -29,7 +29,7 @@ import java.util.Map;
  * 匿名读者反馈入口：multipart 提交、截图上传、限流/封禁与 Problem JSON。
  */
 @RestController
-@RequestMapping("/api/hotspot/site/feedback")
+@RequestMapping({"/api/hotspot/site/feedback", "/api/feed/site/feedback"})
 public class HotspotFeedbackController {
 
     private static final MediaType PROBLEM = MediaType.APPLICATION_PROBLEM_JSON;

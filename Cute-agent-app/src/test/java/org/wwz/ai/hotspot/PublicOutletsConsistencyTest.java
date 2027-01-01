@@ -76,10 +76,10 @@ public class PublicOutletsConsistencyTest extends HotspotMySqlTestSupport {
     @Before
     public void setUp() {
         System.setProperty("java.awt.headless", "true");
-        for (String table : List.of("hotspot_report", "hotspot_hot_ranking",
-                "hotspot_selected_ledger", "hotspot_selected_state", "hotspot_publication",
-                "hotspot_fact_article", "hotspot_fact", "hotspot_story", "hotspot_article",
-                "hotspot_source")) {
+        for (String table : List.of("feed_reports", "feed_rankings",
+                "feed_selection_events", "feed_surface_state", "feed_publications",
+                "feed_fact_articles", "feed_facts", "feed_stories", "feed_articles",
+                "ingest_sources")) {
             jdbc.update("DELETE FROM " + table);
         }
         Instant now = Instant.now();

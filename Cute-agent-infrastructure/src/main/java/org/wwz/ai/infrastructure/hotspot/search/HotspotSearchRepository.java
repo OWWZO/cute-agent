@@ -62,8 +62,8 @@ public class HotspotSearchRepository {
         Optional<String> entityTag = query.getQ() == null
                 ? Optional.empty() : topics.entityTagForQuery(query.getQ());
         List<Object> args = new ArrayList<>();
-        StringBuilder sql = new StringBuilder("SELECT COUNT(*) FROM hotspot_publication p");
-        sql.append(" JOIN hotspot_source s ON s.id = p.source_id");
+        StringBuilder sql = new StringBuilder("SELECT COUNT(*) FROM feed_publications p");
+        sql.append(" JOIN ingest_sources s ON s.id = p.source_id");
         sql.append(" JOIN runtime_search_documents sd ON sd.article_id = p.article_id COLLATE utf8mb4_unicode_ci");
         sql.append(" WHERE ").append(scope(query, args));
         sql.append(" AND ").append(matchExpression(query, entityTag, args));

@@ -9,7 +9,7 @@ import org.wwz.ai.infrastructure.hotspot.dao.typehandler.JsonValueTypeHandler;
 import java.time.LocalDateTime;
 
 @Data
-@TableName(value = "hotspot_selected_ledger", autoResultMap = true)
+@TableName(value = "feed_selection_events", autoResultMap = true)
 public class HotspotSelectedLedgerPO {
     @TableId
     private Long seq;

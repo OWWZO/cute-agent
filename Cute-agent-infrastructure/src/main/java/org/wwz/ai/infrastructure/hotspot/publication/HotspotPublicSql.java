@@ -18,11 +18,11 @@ import java.util.List;
 public final class HotspotPublicSql {
 
     public static final String ITEM_FROM = """
-            FROM hotspot_publication p
-            JOIN hotspot_source s ON s.id = p.source_id
-            LEFT JOIN hotspot_article a ON a.id = p.article_id
-            LEFT JOIN hotspot_fact f ON f.id = p.fact_id
-            LEFT JOIN hotspot_story st ON st.id = COALESCE(p.story_id, f.story_id)
+            FROM feed_publications p
+            JOIN ingest_sources s ON s.id = p.source_id
+            LEFT JOIN feed_articles a ON a.id = p.article_id
+            LEFT JOIN feed_facts f ON f.id = p.fact_id
+            LEFT JOIN feed_stories st ON st.id = COALESCE(p.story_id, f.story_id)
                 AND st.merged_into IS NULL
             """;
 
@@ -40,14 +40,14 @@ public final class HotspotPublicSql {
                    CASE WHEN p.suppress_original = 1 THEN NULL
                         ELSE f.conditions END AS fact_conditions,
                    CASE WHEN p.suppress_original = 1 THEN NULL ELSE (
-                       SELECT fa.evidence FROM hotspot_fact_article fa
+                       SELECT fa.evidence FROM feed_fact_articles fa
                        WHERE fa.fact_id = p.fact_id AND fa.article_id = p.article_id
                        ORDER BY CASE fa.role WHEN 'primary' THEN 0 WHEN 'report' THEN 1 ELSE 2 END,
                          fa.fact_id LIMIT 1
                    ) END AS fact_evidence,
                    CASE WHEN p.suppress_original = 1 THEN NULL ELSE (
                        SELECT JSON_EXTRACT(an.output, '$.fact')
-                       FROM hotspot_analysis an WHERE an.id = p.analysis_id
+                       FROM feed_analyses an WHERE an.id = p.analysis_id
                    ) END AS fact_structured,
                    p.channel, p.first_party, p.url, p.published_at,
                    a.publication_time,
@@ -78,26 +78,26 @@ public final class HotspotPublicSql {
                    f.public_id AS fact_public_id, p.revision, p.search_text,
                    p.seo_indexed_at,
                    CASE WHEN p.fact_id IS NOT NULL
-                        AND NOT EXISTS (SELECT 1 FROM hotspot_analysis ca
+                        AND NOT EXISTS (SELECT 1 FROM feed_analyses ca
                                         WHERE ca.id = p.analysis_id
                                           AND JSON_UNQUOTE(JSON_EXTRACT(ca.output, '$.scope')) = 'composite')
-                        THEN COALESCE((SELECT fa.role FROM hotspot_fact_article fa
+                        THEN COALESCE((SELECT fa.role FROM feed_fact_articles fa
                                        WHERE fa.fact_id = p.fact_id AND fa.article_id = p.article_id
                                        ORDER BY CASE fa.role WHEN 'primary' THEN 0 WHEN 'report' THEN 1 ELSE 2 END,
                                          fa.fact_id LIMIT 1), 'mention')
                         ELSE 'mention' END AS fact_role,
                    (st.id IS NOT NULL AND (
                        SELECT COUNT(DISTINCT p2.source_id)
-                       FROM hotspot_fact f2
-                       JOIN hotspot_fact_article fa2 ON fa2.fact_id = f2.id
-                       JOIN hotspot_publication p2 ON p2.article_id = fa2.article_id
-                       JOIN hotspot_source s2 ON s2.id = p2.source_id
+                       FROM feed_facts f2
+                       JOIN feed_fact_articles fa2 ON fa2.fact_id = f2.id
+                       JOIN feed_publications p2 ON p2.article_id = fa2.article_id
+                       JOIN ingest_sources s2 ON s2.id = p2.source_id
                        WHERE f2.story_id = st.id
                          AND p2.visibility = 'public'
                          AND s2.participation_mode = 'editorial'
                          AND (p2.selected = 0 OR p2.visible_after <= NOW(3))
                    ) >= 2) AS story_indexable,
-                   EXISTS (SELECT 1 FROM hotspot_editorial_override o
+                   EXISTS (SELECT 1 FROM feed_editorial_overrides o
                            WHERE o.article_id = p.article_id AND o.visibility = 'withdrawn')
                        AS has_withdrawn_override
             """ + ITEM_FROM;

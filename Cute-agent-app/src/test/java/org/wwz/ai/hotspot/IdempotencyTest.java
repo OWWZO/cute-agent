@@ -156,12 +156,12 @@ public class IdempotencyTest extends HotspotMySqlTestSupport {
     @Before
     public void cleanTables() {
         for (String table : List.of("runtime_work_items", "runtime_llm_calls",
-                "feed_budgets", "runtime_work_items", "hotspot_ingest_event",
-                "memory_embeddings", "hotspot_grouping_decision",
-                "hotspot_story_signal", "hotspot_fact_article", "hotspot_publication",
-                "hotspot_analysis", "hotspot_article_revision",
-                "hotspot_article_discovery", "hotspot_article", "hotspot_fact",
-                "hotspot_story", "hotspot_source")) {
+                "feed_budgets", "runtime_work_items", "ingest_events",
+                "memory_embeddings", "feed_grouping_decisions",
+                "feed_story_signals", "feed_fact_articles", "feed_publications",
+                "feed_analyses", "feed_article_revisions",
+                "ingest_discoveries", "feed_articles", "feed_facts",
+                "feed_stories", "ingest_sources")) {
             jdbc.update("DELETE FROM " + table);
         }
     }
@@ -175,11 +175,11 @@ public class IdempotencyTest extends HotspotMySqlTestSupport {
         Assert.assertEquals(0, ingestService.ingest(
                 "Bearer test-ingest-token-123456", "client-a", second));
 
-        Assert.assertEquals(1, count("SELECT COUNT(*) FROM hotspot_article"));
-        Assert.assertEquals(1, count("SELECT COUNT(*) FROM hotspot_article_revision"));
-        Assert.assertEquals(1, count("SELECT COUNT(*) FROM hotspot_article_discovery"));
+        Assert.assertEquals(1, count("SELECT COUNT(*) FROM feed_articles"));
+        Assert.assertEquals(1, count("SELECT COUNT(*) FROM feed_article_revisions"));
+        Assert.assertEquals(1, count("SELECT COUNT(*) FROM ingest_discoveries"));
         Assert.assertEquals(1, count("SELECT COUNT(*) FROM runtime_work_items WHERE queue IS NOT NULL"));
-        Assert.assertEquals(2, count("SELECT COUNT(*) FROM hotspot_ingest_event WHERE status = 'ok'"));
+        Assert.assertEquals(2, count("SELECT COUNT(*) FROM ingest_events WHERE status = 'ok'"));
     }
 
     @Test
@@ -222,13 +222,13 @@ public class IdempotencyTest extends HotspotMySqlTestSupport {
         Assert.assertEquals(factId, second.factId());
         Assert.assertEquals(storyId, second.storyId());
 
-        Assert.assertEquals(1, count("SELECT COUNT(*) FROM hotspot_fact"));
-        Assert.assertEquals(1, count("SELECT COUNT(*) FROM hotspot_story"));
-        Assert.assertEquals(1, count("SELECT COUNT(*) FROM hotspot_fact_article"));
-        Assert.assertEquals(1, count("SELECT COUNT(*) FROM hotspot_story_signal"));
+        Assert.assertEquals(1, count("SELECT COUNT(*) FROM feed_facts"));
+        Assert.assertEquals(1, count("SELECT COUNT(*) FROM feed_stories"));
+        Assert.assertEquals(1, count("SELECT COUNT(*) FROM feed_fact_articles"));
+        Assert.assertEquals(1, count("SELECT COUNT(*) FROM feed_story_signals"));
         Assert.assertEquals(1, count("SELECT COUNT(*) FROM memory_embeddings WHERE kind IS NOT NULL"));
         Map<String, Object> grouping = jdbc.queryForMap(
-                "SELECT fact_id, story_id FROM hotspot_publication WHERE article_id = 'a-1'");
+                "SELECT fact_id, story_id FROM feed_publications WHERE article_id = 'a-1'");
         Assert.assertEquals(factId.longValue(), ((Number) grouping.get("fact_id")).longValue());
         Assert.assertEquals(storyId.longValue(), ((Number) grouping.get("story_id")).longValue());
     }
@@ -275,7 +275,7 @@ public class IdempotencyTest extends HotspotMySqlTestSupport {
 
     private static void insertEditorialFixture(Instant now) {
         jdbc.update("""
-                INSERT INTO hotspot_source
+                INSERT INTO ingest_sources
                     (id, name, kind, config, tags, tier, participation_mode,
                      site_fulltext, syndicate_fulltext, enabled, health)
                 VALUES ('s-editorial', '示例来源', 'rss', '{}', '[]', 'T1', 'editorial',
@@ -283,7 +283,7 @@ public class IdempotencyTest extends HotspotMySqlTestSupport {
                 """);
         LocalDateTime published = utc(now.minus(Duration.ofHours(1)));
         jdbc.update("""
-                INSERT INTO hotspot_article
+                INSERT INTO feed_articles
                     (id, source_id, identity_key, url, title, published_at, discovered_at,
                      timeline_at, body_text, body_html, media, processing_state, grouping_status)
                 VALUES ('a-1', 's-editorial', 'key-a-1', 'https://source.test/a-1',
@@ -291,7 +291,7 @@ public class IdempotencyTest extends HotspotMySqlTestSupport {
                         '<p>OpenAI 发布 GPT-5.2 正文</p>', '[]', 'analyzed', 'pending')
                 """, published, utc(now.minus(Duration.ofMinutes(50))), utc(now.minus(Duration.ofMinutes(40))));
         jdbc.update("""
-                INSERT INTO hotspot_analysis
+                INSERT INTO feed_analyses
                     (article_id, input_revision, origin, relevance, category, tags, subjects,
                      title_zh, summary_zh, reason_zh, score, selected)
                 VALUES ('a-1', 1, 'model', 'pass', 'ai-models', '["openai"]', '["OpenAI"]',

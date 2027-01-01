@@ -7,8 +7,13 @@ import lombok.Data;
 import java.time.LocalDateTime;
 
 @Data
-@TableName("hotspot_english_copy")
+@TableName("feed_content_variants")
 public class HotspotEnglishCopyPO {
+    private String sourceKind;
+    private String sourceKey;
+    private String locale;
+    private String variantKind = "english_copy";
+    private String variantText;
     @TableId
     private String zhHash;
     private String zh;

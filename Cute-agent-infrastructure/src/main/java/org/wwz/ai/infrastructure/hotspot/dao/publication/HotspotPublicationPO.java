@@ -11,7 +11,7 @@ import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
 @Data
-@TableName(value = "hotspot_publication", autoResultMap = true)
+@TableName(value = "feed_publications", autoResultMap = true)
 public class HotspotPublicationPO {
     @TableId
     private String articleId;

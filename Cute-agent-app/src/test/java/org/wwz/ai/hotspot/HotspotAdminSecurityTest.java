@@ -72,7 +72,7 @@ public class HotspotAdminSecurityTest extends HotspotMySqlTestSupport {
     @Before
     public void setUp() {
         for (String table : List.of("runtime_events", "user_preferences", "runtime_work_items",
-                "hotspot_source", "runtime_derived_versions")) {
+                "ingest_sources", "runtime_derived_versions")) {
             jdbc.update("DELETE FROM " + table);
         }
         HotspotAdminRepositoryAdapter adminRepository = new HotspotAdminRepositoryAdapter(
@@ -166,7 +166,7 @@ public class HotspotAdminSecurityTest extends HotspotMySqlTestSupport {
 
         Map<String, Object> forbiddenDelete = Map.of("reason", "清理");
         jdbc.update("""
-                INSERT INTO hotspot_article (id, source_id, identity_key, url, title, media,
+                INSERT INTO feed_articles (id, source_id, identity_key, url, title, media,
                     discovered_at, timeline_at)
                 VALUES (?,?,?,?,?,?,NOW(3),NOW(3))
                 """, "a1", "rss-test", "k1", "https://example.com/a", "标题", "[]");
