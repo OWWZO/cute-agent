@@ -42,6 +42,14 @@ public interface SessionContextChainService {
                                String entryAgent,
                                List<Message> messages);
 
+    /**
+     * 终态结算置位最终回复：本轮最后一条可见 assistant 消息
+     * is_final=1 / message_kind='final'（与搜索 final_reply 同口径），
+     * 蒸馏据此取结论。幂等；正文精确匹配优先，无匹配回退本轮最后一条。
+     */
+    default void markFinalReply(String sessionId, String requestId, String finalText) {
+    }
+
     /** 该 run 是否已写入过任何上下文行；停止结算据此决定是否从账本重放。 */
     default boolean hasMessagesForRun(Long runId) {
         return false;

@@ -122,6 +122,12 @@ public class ReactTurnCloseSupport {
                 budgetExceeded == null ? null : "run 预算已耗尽: " + budgetExceeded
         );
         persistContextChain(agentContext, executor, entryAgent);
+        if (sessionContextChainService != null && StringUtils.isNotBlank(taskSummary)) {
+            // 终态置位最终回复 is_final/message_kind=final，蒸馏据此取结论；
+            // 与 run 结算瘦索引 final_reply 同口径，幂等。
+            sessionContextChainService.markFinalReply(agentContext.getSessionId(),
+                    agentContext.getRequestId(), taskSummary);
+        }
         if (executor != null) {
             LtmTurnSyncSupport.syncSuccessfulTurn(agentContext, executor);
         }

@@ -57,7 +57,7 @@ public class HotspotDiscoveryService {
                 .append("<sitemapindex xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">\n");
         for (String file : files.keySet()) {
             index.append("  <sitemap><loc>").append(escapeXml(base
-                            + "/api/hotspot/sitemaps/" + file))
+                            + "/api/feed/sitemaps/" + file))
                     .append("</loc></sitemap>\n");
         }
         index.append("</sitemapindex>\n");
@@ -201,26 +201,26 @@ public class HotspotDiscoveryService {
         lines.add("");
         lines.add("全部匿名只读、无需 API Key，公开接口版本为 1。");
         lines.add("");
-        lines.add("- [给 Agent 的使用说明](" + u + "/api/hotspot/v1/agent): 按问题列出该请求的地址，返回整理好的中文 Markdown 和回答提示。");
-        lines.add("- [MCP Server](" + u + "/api/hotspot/mcp): 远程无状态 Streamable HTTP；提供 "
+        lines.add("- [给 Agent 的使用说明](" + u + "/api/feed/v1/agent): 按问题列出该请求的地址，返回整理好的中文 Markdown 和回答提示。");
+        lines.add("- [MCP Server](" + u + "/api/feed/mcp): 远程无状态 Streamable HTTP；提供 "
                 + String.join("、", MCP_TOOLS) + " 共 7 个只读工具，与 Agent 说明回答同源。");
-        lines.add("- [精选摘要 RSS](" + u + "/api/hotspot/feed.xml): 最新 50 条精选摘要。");
-        lines.add("- [精选全文 RSS](" + u + "/api/hotspot/feed/full.xml): 允许转载的来源附全文，其余摘要。");
-        lines.add("- [全部动态 RSS](" + u + "/api/hotspot/feed/all.xml): 最近 7 天全部公开动态。");
-        lines.add("- [日报 RSS](" + u + "/api/hotspot/feed/daily.xml)、[周报 RSS]("
-                + u + "/api/hotspot/feed/weekly.xml)、[月报 RSS](" + u
-                + "/api/hotspot/feed/monthly.xml)。");
+        lines.add("- [精选摘要 RSS](" + u + "/api/feed/feed.xml): 最新 50 条精选摘要。");
+        lines.add("- [精选全文 RSS](" + u + "/api/feed/feed/full.xml): 允许转载的来源附全文，其余摘要。");
+        lines.add("- [全部动态 RSS](" + u + "/api/feed/feed/all.xml): 最近 7 天全部公开动态。");
+        lines.add("- [日报 RSS](" + u + "/api/feed/feed/daily.xml)、[周报 RSS]("
+                + u + "/api/feed/feed/weekly.xml)、[月报 RSS](" + u
+                + "/api/feed/feed/monthly.xml)。");
         String sample = HotspotPublicTaxonomy.keys(industry).iterator().next();
-        lines.add("- [分类 RSS](" + u + "/api/hotspot/feed/category/" + sample
+        lines.add("- [分类 RSS](" + u + "/api/feed/feed/category/" + sample
                 + ".xml): 按分类订阅精选，slug 支持 "
                 + String.join(" / ", HotspotPublicTaxonomy.keys(industry)) + "。");
-        lines.add("- [OpenAPI 规范](" + u + "/api/hotspot/openapi-v1.json): 公开 API v1 的机器可读定义。");
-        lines.add("- [公开 API · 最近资讯](" + u + "/api/hotspot/v1/items): JSON，支持 mode=selected/all、window=24h/7d、by=timeline/published、category、q、limit 与 cursor。");
-        lines.add("- [公开 API · 当前热点](" + u + "/api/hotspot/v1/hot-topics): 热点榜 Top 10；含名次与 storyPublicId，不返回热度值。");
-        lines.add("- [公开 API · 事件详情](" + u + "/api/hotspot/v1/stories/{publicId}): 事件报道时间线、综述与关联事件。");
-        lines.add("- [公开 API · 日报/周报/月报](" + u + "/api/hotspot/v1/dailies): 结构化报告索引与详情。");
-        lines.add("- [公开 API · 精选快照](" + u + "/api/hotspot/v1/selected/snapshot): 完整快照；后续使用 cursor 调 selected/changes。");
-        lines.add("- [站点地图索引](" + u + "/api/hotspot/sitemap.xml): 分栏目 XML 索引。");
+        lines.add("- [OpenAPI 规范](" + u + "/api/feed/openapi-v1.json): 公开 API v1 的机器可读定义。");
+        lines.add("- [公开 API · 最近资讯](" + u + "/api/feed/v1/items): JSON，支持 mode=selected/all、window=24h/7d、by=timeline/published、category、q、limit 与 cursor。");
+        lines.add("- [公开 API · 当前热点](" + u + "/api/feed/v1/hot-topics): 热点榜 Top 10；含名次与 storyPublicId，不返回热度值。");
+        lines.add("- [公开 API · 事件详情](" + u + "/api/feed/v1/stories/{publicId}): 事件报道时间线、综述与关联事件。");
+        lines.add("- [公开 API · 日报/周报/月报](" + u + "/api/feed/v1/dailies): 结构化报告索引与详情。");
+        lines.add("- [公开 API · 精选快照](" + u + "/api/feed/v1/selected/snapshot): 完整快照；后续使用 cursor 调 selected/changes。");
+        lines.add("- [站点地图索引](" + u + "/api/feed/sitemap.xml): 分栏目 XML 索引。");
         lines.add("- [使用规则](" + u + "/hotspot/terms) 与 [隐私说明](" + u + "/hotspot/privacy)。");
         lines.add("");
         lines.add("## 内容边界");
@@ -232,15 +232,15 @@ public class HotspotDiscoveryService {
     public String robotsTxt() {
         String u = properties.getSiteUrl();
         return "User-agent: *\n"
-                + "Allow: /api/hotspot/v1/\n"
-                + "Allow: /api/hotspot/mcp\n"
+                + "Allow: /api/feed/v1/\n"
+                + "Allow: /api/feed/mcp\n"
                 + "Allow: /hotspot\n"
-                + "Disallow: /api/hotspot/admin/\n"
-                + "Disallow: /api/hotspot/ingest/\n"
+                + "Disallow: /api/feed/admin/\n"
+                + "Disallow: /api/feed/ingest/\n"
                 + "Disallow: /workspace/hotspot/\n"
                 + "Disallow: /hotspot/starred\n"
                 + "Disallow: /hotspot/feedback\n"
-                + "Sitemap: " + u + "/api/hotspot/sitemap.xml\n";
+                + "Sitemap: " + u + "/api/feed/sitemap.xml\n";
     }
 
     public Map<String, Object> openApi() {
@@ -255,7 +255,7 @@ public class HotspotDiscoveryService {
         root.put("info", info);
         root.put("servers", List.of(Map.of("url", u)));
         Map<String, Object> paths = new LinkedHashMap<>();
-        paths.put("/api/hotspot/v1/items", operation("最近公开条目列表",
+        paths.put("/api/feed/v1/items", operation("最近公开条目列表",
                 List.of(queryParam("mode", "selected/all，默认 selected"),
                         queryParam("window", "24h/7d，默认 7d"),
                         queryParam("by", "timeline/published，默认 timeline"),
@@ -263,46 +263,46 @@ public class HotspotDiscoveryService {
                         queryParam("q", "2 到 200 字符搜索词"),
                         queryParam("limit", "1 到 100，默认 50"),
                         queryParam("cursor", "不透明分页 token")), true));
-        paths.put("/api/hotspot/v1/hot-topics", operation("当前热点榜 Top 10", List.of(), true));
+        paths.put("/api/feed/v1/hot-topics", operation("当前热点榜 Top 10", List.of(), true));
         Map<String, Object> storyPath = operation("事件详情", List.of(), true);
         storyPath.put("parameters", List.of(pathParam("publicId", "事件公开 ID")));
-        paths.put("/api/hotspot/v1/stories/{publicId}", storyPath);
-        paths.put("/api/hotspot/v1/dailies", operation("日报索引",
+        paths.put("/api/feed/v1/stories/{publicId}", storyPath);
+        paths.put("/api/feed/v1/dailies", operation("日报索引",
                 List.of(queryParam("limit", "1 到 180，默认 30")), true));
-        paths.put("/api/hotspot/v1/dailies/latest", operation("最新日报", List.of(), true));
+        paths.put("/api/feed/v1/dailies/latest", operation("最新日报", List.of(), true));
         Map<String, Object> daily = operation("指定日期日报", List.of(), true);
         daily.put("parameters", List.of(pathParam("date", "真实 YYYY-MM-DD 日期")));
-        paths.put("/api/hotspot/v1/dailies/{date}", daily);
-        paths.put("/api/hotspot/v1/weeklies", operation("周报索引",
+        paths.put("/api/feed/v1/dailies/{date}", daily);
+        paths.put("/api/feed/v1/weeklies", operation("周报索引",
                 List.of(queryParam("limit", "1 到 60，默认 12")), true));
-        paths.put("/api/hotspot/v1/weeklies/latest", operation("最新周报", List.of(), true));
+        paths.put("/api/feed/v1/weeklies/latest", operation("最新周报", List.of(), true));
         Map<String, Object> weekly = operation("指定周报", List.of(), true);
         weekly.put("parameters", List.of(pathParam("week", "真实 ISO 周，例如 2026-W39")));
-        paths.put("/api/hotspot/v1/weeklies/{week}", weekly);
-        paths.put("/api/hotspot/v1/monthlies", operation("月报索引",
+        paths.put("/api/feed/v1/weeklies/{week}", weekly);
+        paths.put("/api/feed/v1/monthlies", operation("月报索引",
                 List.of(queryParam("limit", "1 到 60，默认 12")), true));
-        paths.put("/api/hotspot/v1/monthlies/latest", operation("最新月报", List.of(), true));
+        paths.put("/api/feed/v1/monthlies/latest", operation("最新月报", List.of(), true));
         Map<String, Object> monthly = operation("指定月报", List.of(), true);
         monthly.put("parameters", List.of(pathParam("month", "真实 YYYY-MM 月份")));
-        paths.put("/api/hotspot/v1/monthlies/{month}", monthly);
-        paths.put("/api/hotspot/v1/selected/snapshot", operation("精选完整快照",
+        paths.put("/api/feed/v1/monthlies/{month}", monthly);
+        paths.put("/api/feed/v1/selected/snapshot", operation("精选完整快照",
                 List.of(queryParam("fields", "default/minimal"),
                         queryParam("limit", "1 到 1000，默认 500"),
                         queryParam("page", "续页 token")), true));
-        paths.put("/api/hotspot/v1/selected/changes", operation("精选增量",
+        paths.put("/api/feed/v1/selected/changes", operation("精选增量",
                 List.of(queryParam("cursor", "必填同步 cursor"),
                         queryParam("limit", "1 到 100，默认 100")), true));
-        paths.put("/api/hotspot/v1/agent", operation("给 Agent 的使用说明（Markdown）", List.of(),
+        paths.put("/api/feed/v1/agent", operation("给 Agent 的使用说明（Markdown）", List.of(),
                 true, "text/markdown"));
-        paths.put("/api/hotspot/v1/agent/latest", operation("Agent 最新简报",
+        paths.put("/api/feed/v1/agent/latest", operation("Agent 最新简报",
                 List.of(queryParam("window", "24h/7d"), queryParam("mode", "selected/all"),
                         queryParam("category", "公开分类 key"),
                         queryParam("limit", "1 到 30")), true, "text/markdown"));
-        paths.put("/api/hotspot/v1/agent/search", operation("Agent 搜索",
+        paths.put("/api/feed/v1/agent/search", operation("Agent 搜索",
                 List.of(queryParam("q", "2 到 200 字符搜索词"),
                         queryParam("window", "24h/7d"), queryParam("category", "公开分类 key"),
                         queryParam("limit", "1 到 30")), true, "text/markdown"));
-        paths.put("/api/hotspot/v1/agent/hot", operation("Agent 当前热点",
+        paths.put("/api/feed/v1/agent/hot", operation("Agent 当前热点",
                 List.of(queryParam("limit", "1 到 10")), true, "text/markdown"));
         root.put("paths", paths);
         return root;

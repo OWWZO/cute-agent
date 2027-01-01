@@ -23,7 +23,7 @@ import java.util.Set;
  * 公开 API v1：匿名只读、严格参数、弱 ETag/304 和 Problem JSON。
  */
 @RestController
-@RequestMapping({"/api/hotspot/v1", "/api/feed/v1"})
+@RequestMapping("/api/feed/v1")
 public class HotspotV1Controller {
 
     private static final Set<String> ITEM_KEYS = Set.of(

@@ -355,12 +355,14 @@ autobots:
       password:
       apiKey: ""
     qdrantConfig:
-      enable: true
-      url: https://76e0e681-8e45-4d6c-a22c-c7c4718e6f97.eu-central-1-0.aws.cloud.qdrant.io
+      # 原云端 Qdrant 已失效，不再默认指向；无环境变量/外部配置时明确关闭，
+      # 部署侧经 CUTE_QDRANT_* 或外部 application-prod-local.yml 覆盖启用。
+      enable: ${CUTE_QDRANT_ENABLED:false}
+      url: ${CUTE_QDRANT_URL:}
       embeddingUrl: http://127.0.0.1:1601/v1/tool/embedding/text
-      host:
-      port: 6334
-      apiKey: ""
+      host: ${CUTE_QDRANT_HOST:}
+      port: ${CUTE_QDRANT_PORT:6334}
+      apiKey: ${CUTE_QDRANT_API_KEY:}
       preferGrpc: true
     db-config:
       # 问数链路通过独立 db-config 连接问数库，不复用业务库 mysqlDataSource

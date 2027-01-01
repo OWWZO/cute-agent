@@ -259,21 +259,21 @@ public class HotspotFeedService {
         return switch (kind) {
             case SELECTED -> category == null
                     ? new FeedMeta(name + " — 精选", "/hotspot",
-                            "最新 50 条 " + name + " 精选摘要，附站内阅读与原文链接；想在阅读器里直接看全文，可改订 /api/hotspot/feed/full.xml。",
-                            "/api/hotspot/feed.xml", 30)
+                            "最新 50 条 " + name + " 精选摘要，附站内阅读与原文链接；想在阅读器里直接看全文，可改订 /api/feed/feed/full.xml。",
+                            "/api/feed/feed.xml", 30)
                     : new FeedMeta(name + " — " + label, "/hotspot",
                             name + "「" + label + "」分类精选摘要，方便只订阅自己关心的方向。",
-                            "/api/hotspot/feed/category/" + category + ".xml", 30);
+                            "/api/feed/feed/category/" + category + ".xml", 30);
             case SELECTED_FULL -> category == null
                     ? new FeedMeta(name + " — 精选全文", "/hotspot",
                             "最新 50 条 " + name + " 精选；允许转载的来源会直接附上全文，其余提供摘要与阅读链接。",
-                            "/api/hotspot/feed/full.xml", 30)
+                            "/api/feed/feed/full.xml", 30)
                     : new FeedMeta(name + " — " + label + "全文", "/hotspot",
                             name + "「" + label + "」分类精选：允许转载的来源直接附上全文，其余提供摘要与阅读链接。",
-                            "/api/hotspot/feed/full/category/" + category + ".xml", 30);
+                            "/api/feed/feed/full/category/" + category + ".xml", 30);
             case ALL -> new FeedMeta(name + " — 全部动态", "/hotspot/all",
                     "最近 7 天发布的动态，按发布时间倒序，已过滤重复和低价值内容。",
-                    "/api/hotspot/feed/all.xml", 30);
+                    "/api/feed/feed/all.xml", 30);
         };
     }
 
@@ -282,13 +282,13 @@ public class HotspotFeedService {
         return switch (kind) {
             case DAILY -> new FeedMeta(name + " 日报", "/hotspot/daily",
                     name + " 每日 08:00（北京时间）发布的精编日报，保留最近 30 期。",
-                    "/api/hotspot/feed/daily.xml", 30);
+                    "/api/feed/feed/daily.xml", 30);
             case WEEKLY -> new FeedMeta(name + " 周报", "/hotspot/weekly",
                     name + " 周报：整理自上周日报的重点，按栏目归类并附总述，保留最近 12 期。",
-                    "/api/hotspot/feed/weekly.xml", 180);
+                    "/api/feed/feed/weekly.xml", 180);
             case MONTHLY -> new FeedMeta(name + " 月报", "/hotspot/monthly",
                     name + " 月报：整理自上月日报的重点，按栏目归类并附总述，保留最近 12 期。",
-                    "/api/hotspot/feed/monthly.xml", 360);
+                    "/api/feed/feed/monthly.xml", 360);
         };
     }
 

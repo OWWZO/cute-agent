@@ -621,8 +621,9 @@ public class JdbcMemoryIndexService implements MemoryIndexPort {
             if (i > 0) {
                 where.append(" OR ");
             }
-            where.append(column).append(" LIKE ? ESCAPE '\\\\'");
+            where.append(column).append(" LIKE ? ESCAPE ?");
             params.add("%" + escapeLike(terms.get(i)) + "%");
+            params.add("\\");
         }
         return where.append(")").toString();
     }
@@ -1048,6 +1049,30 @@ public class JdbcMemoryIndexService implements MemoryIndexPort {
         plan.put("context_items", idsByMessageIds(
                 "SELECT context_item_id AS id FROM agent_context_items "
                         + "WHERE owner_user_id = ? AND message_id IN (", owner, messageIds));
+        // 副本层：事件 payload / 工具输出（含 typed payload 与错误列）/
+        // LLM 请求·响应 JSON、响应正文与错误列同样含被遗忘内容，确认时
+        // 脱敏（保留账本骨架
+        // 与计数，不留正文）。runtime_llm_reasoning 推理原文为隔离表，
+        // 本批后置未纳入 forget（复审明示，见 spec 修订记录）。
+        plan.put("event_payloads", likeIds(
+                "SELECT event_id AS id FROM runtime_events "
+                        + "WHERE owner_user_id = ? AND (",
+                "CAST(payload_json AS CHAR(65535))", terms, owner));
+        plan.put("tool_outputs", likeIdsAny(
+                "SELECT tool_output_id AS id FROM runtime_tool_outputs "
+                        + "WHERE owner_user_id = ? AND (",
+                terms, owner, "output_text", "model_content_json", "error_text"));
+        plan.put("tool_output_payloads", likeIdsAny(
+                "SELECT payload_id AS id FROM runtime_tool_output_payloads "
+                        + "WHERE owner_user_id = ? AND (",
+                terms, owner, "CAST(payload_json AS CHAR(65535))", "error_msg"));
+        plan.put("llm_responses", likeIdsAny(
+                "SELECT llm_call_uuid AS id FROM runtime_llm_calls "
+                        + "WHERE owner_user_id = ? AND (",
+                terms, owner, "response_text",
+                "CAST(`request` AS CHAR(65535))",
+                "CAST(`response` AS CHAR(65535))",
+                "error_text", "`error`"));
         plan.put("outbox", likeIds(
                 "SELECT outbox_id AS id FROM runtime_outbox "
                         + "WHERE owner_user_id = ? AND state = 'pending' AND (",
@@ -1076,8 +1101,31 @@ public class JdbcMemoryIndexService implements MemoryIndexPort {
             if (i > 0) {
                 sql.append(" OR ");
             }
-            sql.append(column).append(" LIKE ? ESCAPE '\\\\'");
+            sql.append(column).append(" LIKE ? ESCAPE ?");
             params.add("%" + escapeLike(terms.get(i)) + "%");
+            params.add("\\");
+        }
+        sql.append(") LIMIT 500");
+        return jdbc.queryForList(sql.toString(), params.toArray()).stream()
+                .map(r -> String.valueOf(r.get("id"))).toList();
+    }
+
+    /** 多列任一命中：每词对每列 OR 展开，参数顺序与生成顺序一致。 */
+    private List<String> likeIdsAny(String prefix, List<String> terms,
+                                    String owner, String... columns) {
+        StringBuilder sql = new StringBuilder(prefix);
+        List<Object> params = new ArrayList<>(List.of(owner));
+        boolean first = true;
+        for (String term : terms) {
+            for (String column : columns) {
+                if (!first) {
+                    sql.append(" OR ");
+                }
+                first = false;
+                sql.append(column).append(" LIKE ? ESCAPE ?");
+                params.add("%" + escapeLike(term) + "%");
+                params.add("\\");
+            }
         }
         sql.append(") LIMIT 500");
         return jdbc.queryForList(sql.toString(), params.toArray()).stream()
@@ -1194,12 +1242,36 @@ public class JdbcMemoryIndexService implements MemoryIndexPort {
             if (i > 0) {
                 summaryWhere.append(" OR ");
             }
-            summaryWhere.append("summary_text LIKE ? ESCAPE '\\\\'");
+            summaryWhere.append("summary_text LIKE ? ESCAPE ?");
             summaryParams.add("%" + escapeLike(terms.get(i)) + "%");
+            summaryParams.add("\\");
         }
         summaryWhere.append(")");
         report.put("summaries_deleted",
                 jdbc.update(summaryWhere.toString(), summaryParams.toArray()));
+        // 副本脱敏：事件 payload 置 forgotten 标记、工具输出/typed payload
+        // 与 LLM 请求·响应 JSON 及正文清零（同行错误文本一并清），账本行与
+        // 计数保留供审计，不再留被遗忘正文副本。reasoning 后置未纳入。
+        report.put("event_payloads_redacted", redactByIds(
+                "UPDATE runtime_events SET payload_json = CAST('{\"forgotten\":true}' AS JSON) "
+                        + "WHERE owner_user_id = ? AND event_id IN (",
+                ownerUserId, stringList(targets.get("event_payloads"))));
+        report.put("tool_outputs_redacted", redactByIds(
+                "UPDATE runtime_tool_outputs SET output_text = NULL, "
+                        + "model_content_json = NULL, error_text = NULL "
+                        + "WHERE owner_user_id = ? AND tool_output_id IN (",
+                ownerUserId, stringList(targets.get("tool_outputs"))));
+        report.put("tool_output_payloads_redacted", redactByIds(
+                "UPDATE runtime_tool_output_payloads SET payload_json = NULL, "
+                        + "error_msg = NULL "
+                        + "WHERE owner_user_id = ? AND payload_id IN (",
+                ownerUserId, stringList(targets.get("tool_output_payloads"))));
+        report.put("llm_responses_redacted", redactByIds(
+                "UPDATE runtime_llm_calls SET response_text = NULL, "
+                        + "`request` = NULL, `response` = NULL, "
+                        + "error_text = NULL, `error` = NULL "
+                        + "WHERE owner_user_id = ? AND llm_call_uuid IN (",
+                ownerUserId, stringList(targets.get("llm_responses"))));
         report.put("retained", "审计 event 只记计数与查询哈希，不保留被遗忘正文");
         appendEvent(ownerUserId, "audit", "memory_forget", null, null, null,
                 JSON.toJSONString(Map.of(
@@ -1251,6 +1323,11 @@ public class JdbcMemoryIndexService implements MemoryIndexPort {
         } catch (RuntimeException e) {
             return false;
         }
+    }
+
+    /** 与 deleteByIds 同形：prefix 以 IN ( 结尾，这里补占位与右括号执行脱敏更新。 */
+    private int redactByIds(String prefix, String owner, List<String> ids) {
+        return deleteByIds(prefix, owner, ids);
     }
 
     private int deleteByIds(String prefix, String owner, List<String> ids) {
@@ -1387,18 +1464,35 @@ public class JdbcMemoryIndexService implements MemoryIndexPort {
             upsertSearchDoc(ownerUserId, "message", baseKey + ":final", sessionId,
                     baseKey + ":final", null, "final_reply", "assistant", null,
                     finalText, MemoryMarkdown.sha256(finalText), null, null, null);
+            // 与 final_reply 同口径置位原文行，蒸馏查 is_final=1 取结论。
+            // 正文精确匹配优先，无匹配回退本 request 最后一条可见 assistant。
+            List<String> finalIds = jdbc.queryForList(
+                    "SELECT message_id FROM runtime_messages "
+                            + "WHERE owner_user_id = ? AND session_id = ? "
+                            + "AND role = 'assistant' AND visibility = 'visible' "
+                            + "AND (? IS NULL OR request_id = ?) "
+                            + "ORDER BY CASE WHEN body_text = ? THEN 0 ELSE 1 END, "
+                            + "created_at DESC, message_id DESC LIMIT 1",
+                    String.class, ownerUserId, sessionId, requestId, requestId, finalText);
+            if (!finalIds.isEmpty()) {
+                jdbc.update("UPDATE runtime_messages SET is_final = 1, message_kind = 'final' "
+                                + "WHERE owner_user_id = ? AND message_id = ?",
+                        ownerUserId, finalIds.get(0));
+            }
         }
         // 捕获截止水位：蒸馏防漏防重（空闲 30 分钟后到期，每日凌晨兜底）
         String agentId = agentIdOf(sessionId, ownerUserId);
+        java.sql.Timestamp deadlineAt = java.sql.Timestamp.valueOf(
+                LocalDateTime.now(ZONE).plusMinutes(30));
         jdbc.update("INSERT INTO agent_session_memory_capture_deadlines "
                         + "(deadline_id, owner_user_id, session_id, agent_id, capture_kind, "
                         + "watermark_event_seq, deadline_at, state, updated_at) "
-                        + "VALUES (?, ?, ?, ?, 'distill', 0, DATE_ADD(NOW(3), INTERVAL 30 MINUTE), "
+                        + "VALUES (?, ?, ?, ?, 'distill', 0, ?, "
                         + "'pending', NOW(3)) ON DUPLICATE KEY UPDATE "
-                        + "deadline_at = DATE_ADD(NOW(3), INTERVAL 30 MINUTE), "
+                        + "deadline_at = VALUES(deadline_at), "
                         + "state = 'pending', updated_at = NOW(3)",
                 UUID.randomUUID().toString(), ownerUserId, sessionId,
-                agentId == null ? sessionId : agentId);
+                agentId == null ? sessionId : agentId, deadlineAt);
     }
 
     @Override

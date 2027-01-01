@@ -16,7 +16,7 @@ import static org.mockito.Mockito.when;
 
 /**
  * spec 034 第 10 批 T101：派生保留期清理——outbox 已投递 7 天、死信不删、
- * progress/payload fields 跟随 run/事件 30 天、旧纪元进程跳过、清理写 event 与标记。
+ * progress 跟随 run 30 天、旧纪元进程跳过、清理写 event 与标记。
  */
 public class DerivedRetentionCleanupJobTest {
 
@@ -35,8 +35,6 @@ public class DerivedRetentionCleanupJobTest {
                 any(Object[].class))).thenReturn(7);
         when(jdbc.update(contains("DELETE FROM agent_subagent_progress\n"),
                 any(Object[].class))).thenReturn(2);
-        when(jdbc.update(contains("DELETE FROM runtime_event_payload_fields"),
-                any(Object[].class))).thenReturn(13);
 
         DerivedRetentionCleanupJob.CleanupResult result =
                 new DerivedRetentionCleanupJob(jdbc, guard).runCleanup(now);
@@ -45,7 +43,6 @@ public class DerivedRetentionCleanupJobTest {
         Assert.assertEquals(11, result.outboxDeleted());
         Assert.assertEquals(2, result.progressDeleted());
         Assert.assertEquals(12, result.progressEventsDeleted());
-        Assert.assertEquals(13, result.payloadFieldsDeleted());
         // outbox 只删已投递且过 7 天：截止时间传参核对，dead 不在删除条件内
         verify(jdbc).update(contains("state = 'delivered'"),
                 org.mockito.ArgumentMatchers.eq(now.minusDays(7)),

@@ -38,7 +38,7 @@ import java.util.regex.Pattern;
  * 公开站点 API：匿名只读、宽松查询、弱 ETag、Problem JSON 与分层缓存头。
  */
 @RestController
-@RequestMapping({"/api/hotspot/site", "/api/feed/site"})
+@RequestMapping("/api/feed/site")
 public class HotspotSiteController {
 
     private static final String ALLOW = "GET, HEAD, OPTIONS";

@@ -139,7 +139,7 @@ export default defineConfig(({ command, mode }) => {
           target: env.SERVICE_BASE_URL,
           changeOrigin: true,
         },
-        '/api/hotspot': {
+        '/api/feed': {
           target: env.SERVICE_BASE_URL,
           changeOrigin: true,
         },

@@ -132,7 +132,7 @@ Conversation write path, history list, history replay projection, and session co
 - `sessions` — session head (title, counts, latest activity)；`agent_agents` — agent identity
 - `runtime_work_items` (work_class=run) — one user request / execution run；排障读 work items 与 `v_ledger_run`
 - `runtime_requests` / `runtime_messages` — request causality / message bodies (正文只存一份)
-- `runtime_events` — canonical events, `event_seq` 全库水位
+- `runtime_events` — canonical events, `event_seq` 账本因果坐标（非 SSE 续传水位，续传为会话投影序号）
 - `runtime_llm_calls` (+ provider_state / reasoning / `agent_token_usage`) — LLM call records
 - `runtime_tool_calls` / `runtime_tool_outputs` — tool call records
 - `runtime_resources` — file artifacts (input/output)

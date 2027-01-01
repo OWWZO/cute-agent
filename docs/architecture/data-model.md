@@ -37,7 +37,7 @@ superseded_by:
 | agent | `agent_agents` / `agent_context_items` / `agent_runtime_state` / `agent_compactions` | 是 | Agent 身份、上下文清单、压缩检查点；正文不在此复制 |
 | sessions | `sessions` 薄表 | 是 | 会话身份与展示缓存（标题、计数、最近活跃） |
 | runtime 消息 | `runtime_requests` / `runtime_messages` | 是 | 正文只存 `runtime_messages` 一份 |
-| runtime 事件 | `runtime_events` | 是 | canonical 事件，`event_seq` 全库水位 |
+| runtime 事件 | `runtime_events` | 是 | canonical 事件，`event_seq` 全库因果坐标（非 SSE 续传水位，续传为会话投影序号） |
 | runtime 账本 | `runtime_tool_calls` / `runtime_tool_outputs` / `runtime_tool_output_payloads` / `runtime_llm_calls` / `runtime_llm_provider_state` / `runtime_llm_reasoning` / `agent_token_usage` | 是 | 工具与 LLM 调用账本，推理隔离长期存 |
 | runtime 工作 | `runtime_work_items` / `agent_message_mailbox` / `agent_subagent_spawns` / `agent_ancestors` / `runtime_interactions` | 是 | run、后台任务、外部事件统一 work item；HITL 三合一 |
 | runtime 读模型 | `runtime_resources` / `runtime_message_attachments` / `runtime_widgets` / `runtime_browser_tasks` / `runtime_cuteui_repair_intents` / `chat_bindings` / `chat_event_transports` | 是 | 附件、widget、浏览器任务、cute-ui 修复意图、渠道绑定 |
@@ -45,7 +45,7 @@ superseded_by:
 | feed/ingest/media | `feed_*` / `ingest_*` / `media_items` / `eval_*` | 是 | AI 热点产品与基础设施分域（原热点表已清零） |
 | scheduler | `scheduler_jobs` / `scheduler_cron_mutations` / `scheduler_scheduled_resume_*` / `scheduler_terminal_signals` | 是 | cron 登记审计、定时唤醒、终态信号；执行器仍是 Spring `@Scheduled` |
 | provider/data | `runtime_providers` / `runtime_provider_models` / `runtime_tool_servers` / `data_models` / `data_fields` / `data_relations` / `data_metrics` | 是 | 模型与 MCP 配置、数据问数元数据 |
-| 派生层 | `runtime_outbox` / `runtime_derived_backlog` / `runtime_derived_versions` / `runtime_search_documents` / `runtime_event_payload_fields` / `agent_subagent_progress*` / `agent_context_item_fields` / `agent_context_text_segments` / `agent_context_item_resume_projection` | 否 | 可整段删除后由投影器重建；保留期见下 |
+| 派生层 | `runtime_outbox` / `runtime_derived_backlog` / `runtime_derived_versions` / `runtime_search_documents` / `agent_subagent_progress*` / `agent_context_item_fields` / `agent_context_text_segments` / `agent_context_item_resume_projection` | 否 | 可整段删除后由投影器重建；保留期见下 |
 | 维护 | `runtime_writer_epoch` / `runtime_maintenance_markers` | 否 | 写入纪元防旧进程、维护动作留痕 |
 
 run 无物理表：排障读 `runtime_work_items` 与 `v_ledger_run` 安全投影；
@@ -55,8 +55,7 @@ run 无物理表：排障读 `runtime_work_items` 与 `v_ledger_run` 安全投�
 
 事实层长期存不自动删。派生层由 `DerivedRetentionCleanupJob` 每日 03:45
 （Asia/Shanghai）清理：`runtime_outbox` 已投递保留 7 天、死信留待人工；
-子 Agent 进度投影终态后 30 天清；`runtime_event_payload_fields` 随事件
-30 天清。执行前核对 `runtime_writer_epoch`，旧进程跳过；结果写
+子 Agent 进度投影终态后 30 天清；30 天清。执行前核对 `runtime_writer_epoch`，旧进程跳过；结果写
 `runtime_events` 系统事件与 `runtime_maintenance_markers` 留痕。
 
 ## 迁移基线

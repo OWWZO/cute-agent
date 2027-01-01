@@ -90,11 +90,11 @@ function fakeCallCount() {
 }
 
 export function setup() {
-  const items = fetchJson(`${BASE}/api/hotspot/v1/items?mode=selected&limit=10`);
-  const hot = fetchJson(`${BASE}/api/hotspot/v1/hot-topics`);
+  const items = fetchJson(`${BASE}/api/feed/v1/items?mode=selected&limit=10`);
+  const hot = fetchJson(`${BASE}/api/feed/v1/hot-topics`);
   const itemIds = (items?.items || []).map((item) => item.id).filter(Boolean).slice(0, 10);
   const storyIds = (hot?.items || []).map((item) => item.storyPublicId).filter(Boolean).slice(0, 10);
-  const dailies = fetchJson(`${BASE}/api/hotspot/v1/dailies?limit=3`);
+  const dailies = fetchJson(`${BASE}/api/feed/v1/dailies?limit=3`);
   const dailyDates = (dailies?.items || []).map((item) => item.date).filter(Boolean);
   return {
     itemIds,
@@ -121,13 +121,13 @@ export function publicMix(data) {
   if (roll < 0.60) {
     kind = "cache";
     const routes = [
-      "/api/hotspot/site/timeline?limit=20",
-      "/api/hotspot/site/hot",
-      "/api/hotspot/v1/items?mode=selected&limit=20",
-      "/api/hotspot/v1/hot-topics",
-      "/api/hotspot/site/reports/daily/latest-page",
-      "/api/hotspot/site/meta",
-      "/api/hotspot/site/stories?page=1",
+      "/api/feed/site/timeline?limit=20",
+      "/api/feed/site/hot",
+      "/api/feed/v1/items?mode=selected&limit=20",
+      "/api/feed/v1/hot-topics",
+      "/api/feed/site/reports/daily/latest-page",
+      "/api/feed/site/meta",
+      "/api/feed/site/stories?page=1",
     ];
     const path = routes[Math.floor(Math.random() * routes.length)];
     res = record(http.get(`${BASE}${path}`, { tags: { kind: "cache" } }), "cache");
@@ -135,23 +135,23 @@ export function publicMix(data) {
     kind = "miss";
     const limit = 2 + (__ITER % 30);
     const mode = __ITER % 2 === 0 ? "selected" : "all";
-    res = record(http.get(`${BASE}/api/hotspot/v1/items?mode=${mode}&limit=${limit}`, { tags: { kind: "miss" } }), "miss");
+    res = record(http.get(`${BASE}/api/feed/v1/items?mode=${mode}&limit=${limit}`, { tags: { kind: "miss" } }), "miss");
   } else if (roll < 0.95) {
     kind = "detail";
     const useItem = __ITER % 2 === 0;
     const id = useItem ? pick(data.itemIds, __ITER) : pick(data.storyIds, __ITER + 100);
     let path;
-    if (useItem && id) path = `/api/hotspot/site/items/${id}`;
-    else if (!useItem && id) path = `/api/hotspot/site/stories/${id}`;
-    else if (data.dailyDates.length > 0) path = `/api/hotspot/site/reports/daily/${pick(data.dailyDates, __ITER)}`;
-    else path = "/api/hotspot/site/topics";
+    if (useItem && id) path = `/api/feed/site/items/${id}`;
+    else if (!useItem && id) path = `/api/feed/site/stories/${id}`;
+    else if (data.dailyDates.length > 0) path = `/api/feed/site/reports/daily/${pick(data.dailyDates, __ITER)}`;
+    else path = "/api/feed/site/topics";
     res = record(http.get(`${BASE}${path}`, { tags: { kind: "detail" } }), "detail");
   } else {
     kind = "search";
     const page = 1 + (__ITER % 5);
     const path = __ITER % 2 === 0
-      ? `/api/hotspot/site/pool?q=AI&page=${page}`
-      : `/api/hotspot/v1/items?mode=all&q=GPT&limit=20`;
+      ? `/api/feed/site/pool?q=AI&page=${page}`
+      : `/api/feed/v1/items?mode=all&q=GPT&limit=20`;
     res = record(http.get(`${BASE}${path}`, { tags: { kind: "search" }, timeout: "10s" }), "search");
   }
   const ok = check(res, {
@@ -168,8 +168,8 @@ export function publicMix(data) {
 export function searchBurst() {
   const page = 1 + (__ITER % 50);
   const path = __ITER % 2 === 0
-    ? `/api/hotspot/site/pool?q=AI&page=${page}`
-    : `/api/hotspot/v1/items?mode=all&q=AI&limit=20`;
+    ? `/api/feed/site/pool?q=AI&page=${page}`
+    : `/api/feed/v1/items?mode=all&q=AI&limit=20`;
   const res = http.get(`${BASE}${path}`, { tags: { kind: "search_burst" }, timeout: "10s" });
   if (res.status === 200) {
     searchUnexpected.add(false);

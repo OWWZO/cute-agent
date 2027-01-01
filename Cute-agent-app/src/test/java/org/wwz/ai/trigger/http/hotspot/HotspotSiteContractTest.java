@@ -115,7 +115,7 @@ public class HotspotSiteContractTest {
 
     @Test
     public void metaTimelinePoolAndConditionalRequests() throws Exception {
-        MockHttpServletResponse meta = get("/api/hotspot/site/meta");
+        MockHttpServletResponse meta = get("/api/feed/site/meta");
         Assert.assertEquals(200, meta.getStatus());
         Assert.assertEquals("2026-12-23T00:00", json(meta).path("changelogVersion").asText());
         Assert.assertTrue(meta.getHeader(HttpHeaders.CACHE_CONTROL).contains("max-age=60"));
@@ -123,11 +123,11 @@ public class HotspotSiteContractTest {
         Assert.assertTrue(etag.startsWith("W/\"site-meta-"));
         Assert.assertEquals("Accept-Encoding", meta.getHeader(HttpHeaders.VARY));
         MvcResult notModified = mockMvc.perform(
-                MockMvcRequestBuilders.get("/api/hotspot/site/meta")
+                MockMvcRequestBuilders.get("/api/feed/site/meta")
                         .header(HttpHeaders.IF_NONE_MATCH, etag)).andReturn();
         Assert.assertEquals(304, notModified.getResponse().getStatus());
 
-        MockHttpServletResponse timeline = get("/api/hotspot/site/timeline?limit=10");
+        MockHttpServletResponse timeline = get("/api/feed/site/timeline?limit=10");
         Assert.assertEquals(200, timeline.getStatus());
         JsonNode timelineBody = json(timeline);
         Assert.assertEquals("all", timelineBody.path("filters").path("channel").asText());
@@ -136,44 +136,44 @@ public class HotspotSiteContractTest {
         Assert.assertEquals(0, timelineBody.path("hot").size());
         Assert.assertTrue(timelineBody.path("dayCounts").size() > 0);
 
-        MockHttpServletResponse pool = get("/api/hotspot/site/pool?q=OpenAI&tab=relevance");
+        MockHttpServletResponse pool = get("/api/feed/site/pool?q=OpenAI&tab=relevance");
         JsonNode poolBody = json(pool);
         Assert.assertEquals("OpenAI", poolBody.path("filters").path("q").asText());
         Assert.assertEquals("relevance", poolBody.path("filters").path("tab").asText());
         Assert.assertEquals("item-1", poolBody.path("items").get(0).path("id").asText());
 
-        MockHttpServletResponse ignored = get("/api/hotspot/site/pool?unknown=1");
+        MockHttpServletResponse ignored = get("/api/feed/site/pool?unknown=1");
         Assert.assertEquals(200, ignored.getStatus());
 
         // 分类（渠道）筛选必须真过滤：夹具条目全是 news，channel=x 应为 0 条。
-        JsonNode allPool = json(get("/api/hotspot/site/pool"));
-        JsonNode newsPool = json(get("/api/hotspot/site/pool?channel=news"));
-        JsonNode xPool = json(get("/api/hotspot/site/pool?channel=x"));
+        JsonNode allPool = json(get("/api/feed/site/pool"));
+        JsonNode newsPool = json(get("/api/feed/site/pool?channel=news"));
+        JsonNode xPool = json(get("/api/feed/site/pool?channel=x"));
         Assert.assertEquals("news", newsPool.path("filters").path("channel").asText());
         Assert.assertEquals(allPool.path("total").asInt(), newsPool.path("total").asInt());
         Assert.assertEquals(0, xPool.path("total").asInt());
         Assert.assertEquals(0, xPool.path("items").size());
 
         // 页面刷新按钮带 refresh=1：绕开服务端缓存，响应 no-store。
-        MockHttpServletResponse refreshed = get("/api/hotspot/site/pool?channel=news&refresh=1");
+        MockHttpServletResponse refreshed = get("/api/feed/site/pool?channel=news&refresh=1");
         Assert.assertEquals(200, refreshed.getStatus());
         Assert.assertTrue(refreshed.getHeader(HttpHeaders.CACHE_CONTROL).contains("no-store"));
     }
 
     @Test
     public void hotStripsSourceNamesAndRendersParticipantFaces() throws Exception {
-        JsonNode hot = json(get("/api/hotspot/site/hot"));
+        JsonNode hot = json(get("/api/feed/site/hot"));
         JsonNode entry = hot.path("entries").get(0);
         Assert.assertEquals("示例来源", entry.path("sourceNames").get(0).asText());
         JsonNode participant = entry.path("participants").get(0);
         Assert.assertTrue(participant.path("iconUrl").asText()
-                .contains("/api/hotspot/img-proxy"));
+                .contains("/api/feed/img-proxy"));
         Assert.assertTrue(participant.path("iconSrcSet").asText().contains(" 96w"));
     }
 
     @Test
     public void itemDetailMarkdownAndErrors() throws Exception {
-        MockHttpServletResponse detail = get("/api/hotspot/site/items/item-1");
+        MockHttpServletResponse detail = get("/api/feed/site/items/item-1");
         Assert.assertEquals(200, detail.getStatus());
         JsonNode body = json(detail);
         Assert.assertEquals("item-1", body.path("id").asText());
@@ -182,89 +182,89 @@ public class HotspotSiteContractTest {
         Assert.assertTrue(body.path("body").path("zh").asText().contains("正文"));
         Assert.assertEquals("2026-12-22", body.path("daily").path("key").asText());
 
-        MockHttpServletResponse original = get("/api/hotspot/site/items/item-1/original");
+        MockHttpServletResponse original = get("/api/feed/site/items/item-1/original");
         Assert.assertTrue(json(original).path("body").path("original").asText().contains("正文"));
 
-        MockHttpServletResponse markdown = get("/api/hotspot/site/items/item-1/markdown");
+        MockHttpServletResponse markdown = get("/api/feed/site/items/item-1/markdown");
         Assert.assertEquals(200, markdown.getStatus());
         Assert.assertTrue(markdown.getContentType().startsWith("text/markdown"));
         Assert.assertTrue(markdown.getHeader(HttpHeaders.CONTENT_DISPOSITION).startsWith("attachment;"));
         Assert.assertEquals("noindex", markdown.getHeader("X-Robots-Tag"));
         Assert.assertTrue(markdown.getContentAsString(StandardCharsets.UTF_8).startsWith("# "));
 
-        Assert.assertEquals(404, get("/api/hotspot/site/items/no-such").getStatus());
-        Assert.assertEquals(404, get("/api/hotspot/site/items/%20invalid").getStatus());
-        MockHttpServletResponse gone = get("/api/hotspot/site/items/item-4");
+        Assert.assertEquals(404, get("/api/feed/site/items/no-such").getStatus());
+        Assert.assertEquals(404, get("/api/feed/site/items/%20invalid").getStatus());
+        MockHttpServletResponse gone = get("/api/feed/site/items/item-4");
         Assert.assertEquals(410, gone.getStatus());
         Assert.assertEquals("withdrawn", json(gone).path("code").asText());
         Assert.assertTrue(gone.getHeader(HttpHeaders.CACHE_CONTROL).contains("s-maxage=3600"));
-        Assert.assertEquals(404, get("/api/hotspot/site/items/item-3/markdown").getStatus());
+        Assert.assertEquals(404, get("/api/feed/site/items/item-3/markdown").getStatus());
     }
 
     @Test
     public void storiesTopicsReportsAndNoStoreRoutes() throws Exception {
-        MockHttpServletResponse stories = get("/api/hotspot/site/stories");
+        MockHttpServletResponse stories = get("/api/feed/site/stories");
         Assert.assertEquals(200, stories.getStatus());
         Assert.assertEquals(1, json(stories).path("total").asInt());
         Assert.assertEquals(30, json(stories).path("pageSize").asInt());
 
-        MockHttpServletResponse story = get("/api/hotspot/site/stories/story-1");
+        MockHttpServletResponse story = get("/api/feed/site/stories/story-1");
         Assert.assertEquals(200, story.getStatus());
         Assert.assertEquals("active", json(story).path("status").asText());
         Assert.assertTrue(json(story).path("timeline").size() >= 2);
 
-        MockHttpServletResponse merged = get("/api/hotspot/site/stories/story-2");
+        MockHttpServletResponse merged = get("/api/feed/site/stories/story-2");
         Assert.assertEquals(308, merged.getStatus());
-        Assert.assertEquals("/api/hotspot/site/stories/story-1",
+        Assert.assertEquals("/api/feed/site/stories/story-1",
                 merged.getHeader(HttpHeaders.LOCATION));
 
-        MockHttpServletResponse followups = get("/api/hotspot/site/stories/story-1/followups");
+        MockHttpServletResponse followups = get("/api/feed/site/stories/story-1/followups");
         Assert.assertEquals("no-store", followups.getHeader(HttpHeaders.CACHE_CONTROL));
 
-        MockHttpServletResponse topics = get("/api/hotspot/site/topics");
+        MockHttpServletResponse topics = get("/api/feed/site/topics");
         Assert.assertEquals(200, topics.getStatus());
         Assert.assertEquals("openai", json(topics).path("topics").get(0).path("slug").asText());
 
-        MockHttpServletResponse topic = get("/api/hotspot/site/topics/openai");
+        MockHttpServletResponse topic = get("/api/feed/site/topics/openai");
         Assert.assertEquals(200, topic.getStatus());
         Assert.assertEquals("公司与模型", json(topic).path("topic").path("groupName").asText());
 
-        MockHttpServletResponse suggestions = get("/api/hotspot/site/search/suggestions");
+        MockHttpServletResponse suggestions = get("/api/feed/site/search/suggestions");
         Assert.assertTrue(json(suggestions).path("hot").size() >= 1);
 
-        MockHttpServletResponse index = get("/api/hotspot/site/reports/daily");
+        MockHttpServletResponse index = get("/api/feed/site/reports/daily");
         Assert.assertEquals(200, index.getStatus());
         Assert.assertEquals("2026-12-22", json(index).path("items").get(0).path("key").asText());
 
-        MockHttpServletResponse latest = get("/api/hotspot/site/reports/daily/latest-page");
+        MockHttpServletResponse latest = get("/api/feed/site/reports/daily/latest-page");
         Assert.assertEquals(200, latest.getStatus());
         Assert.assertEquals("2026-12-22", json(latest).path("report").path("key").asText());
 
-        MockHttpServletResponse report = get("/api/hotspot/site/reports/daily/2026-12-22");
+        MockHttpServletResponse report = get("/api/feed/site/reports/daily/2026-12-22");
         Assert.assertEquals(200, report.getStatus());
         Assert.assertTrue(json(report).path("sections").size() >= 1);
         Assert.assertTrue(json(report).path("highlights").get(0).path("available").asBoolean());
 
-        Assert.assertEquals(404, get("/api/hotspot/site/reports/daily/2026-99-99").getStatus());
-        Assert.assertEquals(404, get("/api/hotspot/site/reports/weekly/bad").getStatus());
+        Assert.assertEquals(404, get("/api/feed/site/reports/daily/2026-99-99").getStatus());
+        Assert.assertEquals(404, get("/api/feed/site/reports/weekly/bad").getStatus());
     }
 
     @Test
     public void queryValidationMethodSemanticsAndAvailability() throws Exception {
-        MockHttpServletResponse nul = get("/api/hotspot/site/pool?q=a%00b");
+        MockHttpServletResponse nul = get("/api/feed/site/pool?q=a%00b");
         Assert.assertEquals(400, nul.getStatus());
         Assert.assertEquals("invalid_request", json(nul).path("code").asText());
         Assert.assertTrue(nul.getContentType().startsWith("application/problem+json"));
 
         MvcResult options = mockMvc.perform(
-                MockMvcRequestBuilders.options("/api/hotspot/site/pool")).andReturn();
+                MockMvcRequestBuilders.options("/api/feed/site/pool")).andReturn();
         Assert.assertEquals(204, options.getResponse().getStatus());
         MvcResult post = mockMvc.perform(
-                MockMvcRequestBuilders.post("/api/hotspot/site/pool")).andReturn();
+                MockMvcRequestBuilders.post("/api/feed/site/pool")).andReturn();
         Assert.assertEquals(405, post.getResponse().getStatus());
 
         MockHttpServletResponse availability = get(
-                "/api/hotspot/site/items/availability?ids=item-1,item-3,item-4,missing");
+                "/api/feed/site/items/availability?ids=item-1,item-3,item-4,missing");
         Assert.assertEquals("no-store", availability.getHeader(HttpHeaders.CACHE_CONTROL));
         JsonNode body = json(availability);
         Assert.assertEquals("public", body.path("item-1").path("status").asText());
@@ -285,7 +285,7 @@ public class HotspotSiteContractTest {
         MockMvc busyMvc = buildMvc(busy);
 
         MockHttpServletResponse search = busyMvc.perform(
-                MockMvcRequestBuilders.get("/api/hotspot/site/pool?q=OpenAI&tab=relevance"))
+                MockMvcRequestBuilders.get("/api/feed/site/pool?q=OpenAI&tab=relevance"))
                 .andReturn().getResponse();
         Assert.assertEquals(503, search.getStatus());
         Assert.assertEquals("5", search.getHeader(HttpHeaders.RETRY_AFTER));
@@ -294,7 +294,7 @@ public class HotspotSiteContractTest {
                 mapper.readTree(search.getContentAsByteArray()).path("code").asText());
 
         MockHttpServletResponse browse = busyMvc.perform(
-                MockMvcRequestBuilders.get("/api/hotspot/site/pool?page=1"))
+                MockMvcRequestBuilders.get("/api/feed/site/pool?page=1"))
                 .andReturn().getResponse();
         Assert.assertEquals(200, browse.getStatus());
     }

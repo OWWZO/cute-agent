@@ -11,8 +11,10 @@
     </select>
     <insert id="insertSnapshot">
         INSERT INTO runtime_agent_todo_snapshots
-            (snapshot_id, agent_id, session_id, snapshot_no, todo_json)
-        SELECT UUID(), #{sessionId}, #{sessionId},
+            (snapshot_id, owner_user_id, agent_id, session_id, snapshot_no, todo_json)
+        SELECT UUID(),
+               (SELECT s.owner_user_id FROM sessions s WHERE s.session_id = #{sessionId} LIMIT 1),
+               #{sessionId}, #{sessionId},
                COALESCE(MAX(snapshot_no), 0) + 1, CAST(#{todoJson} AS JSON)
         FROM runtime_agent_todo_snapshots
         WHERE session_id = #{sessionId}

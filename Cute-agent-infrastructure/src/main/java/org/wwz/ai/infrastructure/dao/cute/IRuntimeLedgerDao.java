@@ -123,6 +123,9 @@ public interface IRuntimeLedgerDao {
 
     int markGuidanceMerged(@Param("ids") List<Long> ids);
 
+    /** 运行中子 Agent 按自身 agentId drain 排队指导（父会话维度不参与）。 */
+    List<Map<String, Object>> queryQueuedGuidanceByAgent(@Param("agentId") String agentId);
+
     Integer queryMaxRecoveryGeneration(@Param("agentId") String agentId);
 
     int insertRecoveryOwner(@Param("recoveryOwnerId") String recoveryOwnerId,

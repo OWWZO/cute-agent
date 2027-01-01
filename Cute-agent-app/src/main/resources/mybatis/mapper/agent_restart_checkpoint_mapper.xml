@@ -19,9 +19,12 @@
     </select>
     <insert id="upsert">
         INSERT INTO agent_restart_checkpoints
-            (checkpoint_id, agent_id, session_id, mode, payload_json, version, updated_at)
-        VALUES (UUID(), #{sessionId}, #{sessionId}, #{kind}, #{payloadJson}, 1, NOW(3))
-        ON DUPLICATE KEY UPDATE payload_json = VALUES(payload_json),
+            (checkpoint_id, owner_user_id, agent_id, session_id, mode, payload_json, version, updated_at)
+        VALUES (UUID(),
+                (SELECT s.owner_user_id FROM sessions s WHERE s.session_id = #{sessionId} LIMIT 1),
+                #{sessionId}, #{sessionId}, #{kind}, #{payloadJson}, 1, NOW(3))
+        ON DUPLICATE KEY UPDATE owner_user_id = COALESCE(VALUES(owner_user_id), owner_user_id),
+                                payload_json = VALUES(payload_json),
                                 version = version + 1, updated_at = NOW(3)
     </insert>
     <delete id="deleteOne">

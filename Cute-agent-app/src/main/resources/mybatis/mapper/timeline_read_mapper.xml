@@ -29,7 +29,14 @@
             payload_json, created_at
         ) VALUES (
             UUID(),
-            (SELECT s.owner_user_id FROM sessions s WHERE s.session_id = #{sessionId} LIMIT 1),
+            COALESCE(
+                (SELECT s.owner_user_id FROM sessions s WHERE s.session_id = #{sessionId} LIMIT 1),
+                (SELECT r.owner_user_id FROM runtime_requests r WHERE r.request_id = #{runId} LIMIT 1),
+                (SELECT w.owner_user_id FROM runtime_work_items w
+                  WHERE w.work_class = 'run' AND w.request_id = #{runId}
+                    AND w.owner_user_id IS NOT NULL LIMIT 1),
+                (SELECT a.owner_user_id FROM agent_agents a
+                  WHERE a.session_id = #{sessionId} AND a.owner_user_id IS NOT NULL LIMIT 1)),
             #{eventKind}, 'timeline_item', 'visible',
             #{sessionId}, #{runId}, #{runId}, 'system', #{idempotencyKey},
             #{payloadJson}, NOW(3)

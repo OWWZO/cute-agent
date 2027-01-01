@@ -22,7 +22,7 @@ public interface ITimelineItemRepository {
      */
     List<TimelineItem> queryByRunIds(List<String> runIds);
 
-    /** 会话 timeline 事件水位（runtime_events.event_seq 最大值），SSE 续传坐标。 */
+    /** 会话 timeline 事件水位（runtime_events.event_seq 最大值），账本因果坐标；SSE 续传水位是会话投影序号，两套坐标不得混用。 */
     default long maxEventSeq(String sessionId) {
         return 0L;
     }

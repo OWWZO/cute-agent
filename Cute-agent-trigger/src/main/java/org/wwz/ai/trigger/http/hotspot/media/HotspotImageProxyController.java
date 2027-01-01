@@ -20,7 +20,7 @@ import java.time.Instant;
  * 签名图片代理：先验签、再撤回、再缓存/回源，任何失败都不绕过签名。
  */
 @RestController
-@RequestMapping({"/api/hotspot", "/api/feed"})
+@RequestMapping("/api/feed")
 public class HotspotImageProxyController {
 
     private static final String ALLOW = "GET, HEAD, OPTIONS";

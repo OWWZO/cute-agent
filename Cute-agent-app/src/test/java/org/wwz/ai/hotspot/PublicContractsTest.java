@@ -193,7 +193,7 @@ public class PublicContractsTest extends HotspotMySqlTestSupport {
 
     @Test
     public void v1ApiValidatesParamsPaginatesAndSupportsConditionalRequests() throws Exception {
-        MockHttpServletResponse first = get("/api/hotspot/v1/items?mode=selected&limit=1");
+        MockHttpServletResponse first = get("/api/feed/v1/items?mode=selected&limit=1");
         Assert.assertEquals(200, first.getStatus());
         JsonNode firstBody = json(first);
         Assert.assertEquals(1, firstBody.path("schemaVersion").asInt());
@@ -203,79 +203,79 @@ public class PublicContractsTest extends HotspotMySqlTestSupport {
         String cursor = firstBody.path("page").path("nextCursor").asText();
         Assert.assertFalse(cursor.isBlank());
 
-        MockHttpServletResponse second = get("/api/hotspot/v1/items?mode=selected&limit=1&cursor=" + cursor);
+        MockHttpServletResponse second = get("/api/feed/v1/items?mode=selected&limit=1&cursor=" + cursor);
         Assert.assertEquals(200, second.getStatus());
         Assert.assertNotEquals(firstBody.path("items").get(0).path("id").asText(),
                 json(second).path("items").get(0).path("id").asText());
 
-        Assert.assertEquals(400, get("/api/hotspot/v1/items?unknown=1").getStatus());
-        Assert.assertEquals(400, get("/api/hotspot/v1/items?limit=0").getStatus());
-        Assert.assertEquals(400, get("/api/hotspot/v1/items?mode=nope").getStatus());
+        Assert.assertEquals(400, get("/api/feed/v1/items?unknown=1").getStatus());
+        Assert.assertEquals(400, get("/api/feed/v1/items?limit=0").getStatus());
+        Assert.assertEquals(400, get("/api/feed/v1/items?mode=nope").getStatus());
 
         String etag = first.getHeader(HttpHeaders.ETAG);
         Assert.assertNotNull(etag);
         MockHttpServletResponse notModified = mockMvc.perform(
-                MockMvcRequestBuilders.get("/api/hotspot/v1/items?mode=selected&limit=1")
+                MockMvcRequestBuilders.get("/api/feed/v1/items?mode=selected&limit=1")
                         .header(HttpHeaders.IF_NONE_MATCH, etag)).andReturn().getResponse();
         Assert.assertEquals(304, notModified.getStatus());
         Assert.assertEquals("", notModified.getContentAsString());
 
-        Assert.assertEquals(200, get("/api/hotspot/v1/hot-topics").getStatus());
+        Assert.assertEquals(200, get("/api/feed/v1/hot-topics").getStatus());
         Assert.assertEquals("story-t157",
-                json(get("/api/hotspot/v1/hot-topics")).path("items").get(0).path("storyPublicId").asText());
-        Assert.assertEquals(200, get("/api/hotspot/v1/stories/story-t157").getStatus());
-        Assert.assertEquals(200, get("/api/hotspot/v1/dailies/latest").getStatus());
+                json(get("/api/feed/v1/hot-topics")).path("items").get(0).path("storyPublicId").asText());
+        Assert.assertEquals(200, get("/api/feed/v1/stories/story-t157").getStatus());
+        Assert.assertEquals(200, get("/api/feed/v1/dailies/latest").getStatus());
 
-        MockHttpServletResponse merged = get("/api/hotspot/v1/stories/story-old-157");
+        MockHttpServletResponse merged = get("/api/feed/v1/stories/story-old-157");
         Assert.assertEquals(308, merged.getStatus());
-        Assert.assertEquals("/api/hotspot/v1/stories/story-t157", merged.getHeader(HttpHeaders.LOCATION));
-        Assert.assertEquals(200, get("/api/hotspot/v1/stories/story-alias-157").getStatus());
-        Assert.assertEquals(404, get("/api/hotspot/v1/stories/story-missing").getStatus());
-        Assert.assertEquals(405, post("/api/hotspot/v1/items", "{}").getStatus());
+        Assert.assertEquals("/api/feed/v1/stories/story-t157", merged.getHeader(HttpHeaders.LOCATION));
+        Assert.assertEquals(200, get("/api/feed/v1/stories/story-alias-157").getStatus());
+        Assert.assertEquals(404, get("/api/feed/v1/stories/story-missing").getStatus());
+        Assert.assertEquals(405, post("/api/feed/v1/items", "{}").getStatus());
     }
 
     @Test
     public void siteApiCoversMetaTimelinePoolDetailAvailabilityAndErrors() throws Exception {
-        MockHttpServletResponse meta = get("/api/hotspot/site/meta");
+        MockHttpServletResponse meta = get("/api/feed/site/meta");
         Assert.assertEquals(200, meta.getStatus());
         String etag = meta.getHeader(HttpHeaders.ETAG);
         Assert.assertNotNull(etag);
         Assert.assertTrue(meta.getHeader(HttpHeaders.CACHE_CONTROL).contains("max-age=60"));
         MockHttpServletResponse meta304 = mockMvc.perform(
-                MockMvcRequestBuilders.get("/api/hotspot/site/meta")
+                MockMvcRequestBuilders.get("/api/feed/site/meta")
                         .header(HttpHeaders.IF_NONE_MATCH, etag)).andReturn().getResponse();
         Assert.assertEquals(304, meta304.getStatus());
 
-        Assert.assertEquals(200, get("/api/hotspot/site/timeline?limit=10").getStatus());
-        JsonNode pool = json(get("/api/hotspot/site/pool?tab=time"));
+        Assert.assertEquals(200, get("/api/feed/site/timeline?limit=10").getStatus());
+        JsonNode pool = json(get("/api/feed/site/pool?tab=time"));
         Assert.assertTrue(ids(pool.path("items")).contains("item-1"));
-        Assert.assertEquals(200, get("/api/hotspot/site/pool?q=OpenAI&tab=relevance").getStatus());
+        Assert.assertEquals(200, get("/api/feed/site/pool?q=OpenAI&tab=relevance").getStatus());
 
-        JsonNode detail = json(get("/api/hotspot/site/items/item-1"));
+        JsonNode detail = json(get("/api/feed/site/items/item-1"));
         Assert.assertEquals("item-1", detail.path("id").asText());
         Assert.assertEquals("full", detail.path("readingMode").asText());
-        Assert.assertEquals("summary-only", json(get("/api/hotspot/site/items/item-3"))
+        Assert.assertEquals("summary-only", json(get("/api/feed/site/items/item-3"))
                 .path("readingMode").asText());
-        Assert.assertEquals(410, get("/api/hotspot/site/items/item-4").getStatus());
+        Assert.assertEquals(410, get("/api/feed/site/items/item-4").getStatus());
 
-        JsonNode availability = json(get("/api/hotspot/site/items/availability?ids=item-1,item-4"));
+        JsonNode availability = json(get("/api/feed/site/items/availability?ids=item-1,item-4"));
         Assert.assertEquals("public", availability.path("item-1").path("status").asText());
         Assert.assertEquals("unavailable", availability.path("item-4").path("status").asText());
 
-        MockHttpServletResponse markdown = get("/api/hotspot/site/items/item-1/markdown");
+        MockHttpServletResponse markdown = get("/api/feed/site/items/item-1/markdown");
         Assert.assertEquals(200, markdown.getStatus());
         Assert.assertTrue(markdown.getContentType().startsWith("text/markdown"));
         Assert.assertEquals("noindex", markdown.getHeader("X-Robots-Tag"));
 
-        Assert.assertEquals(200, get("/api/hotspot/site/stories/story-t157").getStatus());
-        MockHttpServletResponse missing = get("/api/hotspot/site/stories/missing-story");
+        Assert.assertEquals(200, get("/api/feed/site/stories/story-t157").getStatus());
+        MockHttpServletResponse missing = get("/api/feed/site/stories/missing-story");
         Assert.assertEquals(404, missing.getStatus());
         Assert.assertTrue(missing.getContentType().startsWith("application/problem+json"));
     }
 
     @Test
     public void rssAgentAndDiscoveryRespectVisibilityAndCacheSemantics() throws Exception {
-        MockHttpServletResponse feed = get("/api/hotspot/feed.xml");
+        MockHttpServletResponse feed = get("/api/feed/feed.xml");
         Assert.assertEquals(200, feed.getStatus());
         Assert.assertTrue(feed.getContentType().startsWith("application/rss+xml"));
         Assert.assertNotNull(feed.getHeader(HttpHeaders.ETAG));
@@ -284,29 +284,29 @@ public class PublicContractsTest extends HotspotMySqlTestSupport {
         Assert.assertTrue(feedXml.contains("item-1"));
         Assert.assertFalse(feedXml.contains("item-4"));
         Assert.assertFalse(feedXml.contains("content:encoded"));
-        Assert.assertTrue(get("/api/hotspot/feed/full.xml")
+        Assert.assertTrue(get("/api/feed/feed/full.xml")
                 .getContentAsString(StandardCharsets.UTF_8).contains("<content:encoded>"));
-        Assert.assertTrue(get("/api/hotspot/feed/daily.xml")
+        Assert.assertTrue(get("/api/feed/feed/daily.xml")
                 .getContentAsString(StandardCharsets.UTF_8).contains("daily-2026-12-22"));
 
-        MockHttpServletResponse agent = get("/api/hotspot/v1/agent/latest");
+        MockHttpServletResponse agent = get("/api/feed/v1/agent/latest");
         Assert.assertEquals(200, agent.getStatus());
         Assert.assertTrue(agent.getContentType().startsWith("text/markdown"));
         String agentText = agent.getContentAsString(StandardCharsets.UTF_8);
         Assert.assertTrue(agentText.contains("item-1"));
         Assert.assertFalse(agentText.contains("item-4"));
-        Assert.assertTrue(get("/api/hotspot/v1/agent/daily")
+        Assert.assertTrue(get("/api/feed/v1/agent/daily")
                 .getContentAsString(StandardCharsets.UTF_8).contains("item-1"));
-        Assert.assertTrue(get("/api/hotspot/v1/agent/hot")
+        Assert.assertTrue(get("/api/feed/v1/agent/hot")
                 .getContentAsString(StandardCharsets.UTF_8).contains("story-t157"));
 
-        MockHttpServletResponse sitemap = get("/api/hotspot/sitemap.xml");
+        MockHttpServletResponse sitemap = get("/api/feed/sitemap.xml");
         Assert.assertEquals(200, sitemap.getStatus());
         Assert.assertTrue(sitemap.getContentType().contains("xml"));
-        Assert.assertTrue(get("/api/hotspot/llms.txt").getContentAsString(StandardCharsets.UTF_8)
+        Assert.assertTrue(get("/api/feed/llms.txt").getContentAsString(StandardCharsets.UTF_8)
                 .contains("https://hotspot.test"));
-        Assert.assertTrue(get("/api/hotspot/openapi-v1.json")
-                .getContentAsString(StandardCharsets.UTF_8).contains("/api/hotspot/v1/items"));
+        Assert.assertTrue(get("/api/feed/openapi-v1.json")
+                .getContentAsString(StandardCharsets.UTF_8).contains("/api/feed/v1/items"));
     }
 
     @Test
@@ -321,17 +321,17 @@ public class PublicContractsTest extends HotspotMySqlTestSupport {
 
         db.updateVisibility("item-1", "withdrawn", false);
 
-        Assert.assertFalse(ids(json(get("/api/hotspot/v1/items?limit=10")).path("items")).contains("item-1"));
-        Assert.assertFalse(ids(json(get("/api/hotspot/v1/items?mode=all&limit=10")).path("items")).contains("item-1"));
-        Assert.assertFalse(get("/api/hotspot/v1/agent/latest")
+        Assert.assertFalse(ids(json(get("/api/feed/v1/items?limit=10")).path("items")).contains("item-1"));
+        Assert.assertFalse(ids(json(get("/api/feed/v1/items?mode=all&limit=10")).path("items")).contains("item-1"));
+        Assert.assertFalse(get("/api/feed/v1/agent/latest")
                 .getContentAsString(StandardCharsets.UTF_8).contains("item-1"));
-        Assert.assertFalse(get("/api/hotspot/feed.xml")
+        Assert.assertFalse(get("/api/feed/feed.xml")
                 .getContentAsString(StandardCharsets.UTF_8).contains("item-1"));
         Assert.assertFalse(ids(mcpLatest("3")).contains("item-1"));
-        Assert.assertEquals(410, get("/api/hotspot/site/items/item-1").getStatus());
-        Assert.assertEquals("unavailable", json(get("/api/hotspot/site/items/availability?ids=item-1"))
+        Assert.assertEquals(410, get("/api/feed/site/items/item-1").getStatus());
+        Assert.assertEquals("unavailable", json(get("/api/feed/site/items/availability?ids=item-1"))
                 .path("item-1").path("status").asText());
-        Assert.assertFalse(get("/api/hotspot/sitemaps/news.xml")
+        Assert.assertFalse(get("/api/feed/sitemaps/news.xml")
                 .getContentAsString(StandardCharsets.UTF_8).contains("/hotspot/items/item-1"));
     }
 
@@ -346,7 +346,7 @@ public class PublicContractsTest extends HotspotMySqlTestSupport {
 
     private String mcpCall(String id, String body) throws Exception {
         MockHttpServletResponse response = mockMvc.perform(
-                MockMvcRequestBuilders.post("/api/hotspot/mcp")
+                MockMvcRequestBuilders.post("/api/feed/mcp")
                         .header(HttpHeaders.HOST, "hotspot.test")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(body)).andReturn().getResponse();

@@ -30,13 +30,15 @@
 
     <insert id="upsertTokenUsage">
         INSERT INTO agent_token_usage
-            (usage_id, run_id, llm_call_id, prompt_tokens, completion_tokens, total_tokens,
+            (usage_id, owner_user_id, run_id, llm_call_id, prompt_tokens, completion_tokens, total_tokens,
              cache_read_tokens, cache_write_tokens, reasoning_tokens,
              prompt_text_tokens, prompt_audio_tokens, prompt_image_tokens,
              completion_text_tokens, completion_audio_tokens,
              est_total_tokens, est_system_tokens, est_message_tokens, est_tool_tokens,
              context_breakdown_json)
-        VALUES (UUID(), #{runId}, #{id},
+        VALUES (UUID(),
+                (SELECT w.owner_user_id FROM runtime_work_items w WHERE w.legacy_id = #{runId} LIMIT 1),
+                #{runId}, #{id},
                 COALESCE(#{promptTokens},0), COALESCE(#{completionTokens},0), COALESCE(#{totalTokens},0),
                 COALESCE(#{cachedPromptTokens},0), #{cacheWritePromptTokens}, #{reasoningTokens},
                 #{promptTextTokens}, #{promptAudioTokens}, #{promptImageTokens},
@@ -44,6 +46,7 @@
                 #{estTotalTokens}, #{estSystemTokens}, #{estMessageTokens}, #{estToolTokens},
                 #{contextBreakdownJson})
         ON DUPLICATE KEY UPDATE
+            owner_user_id = COALESCE(VALUES(owner_user_id), owner_user_id),
             run_id = VALUES(run_id),
             prompt_tokens = VALUES(prompt_tokens), completion_tokens = VALUES(completion_tokens),
             total_tokens = VALUES(total_tokens), cache_read_tokens = VALUES(cache_read_tokens),
@@ -68,9 +71,12 @@
     </insert>
 
     <insert id="upsertReasoning">
-        INSERT INTO runtime_llm_reasoning (llm_call_id, reasoning_text)
-        VALUES (#{id}, #{reasoningContent})
-        ON DUPLICATE KEY UPDATE reasoning_text = VALUES(reasoning_text)
+        INSERT INTO runtime_llm_reasoning (llm_call_id, owner_user_id, reasoning_text)
+        VALUES (#{id},
+                (SELECT l.owner_user_id FROM runtime_llm_calls l WHERE l.legacy_id = #{id} LIMIT 1),
+                #{reasoningContent})
+        ON DUPLICATE KEY UPDATE owner_user_id = COALESCE(VALUES(owner_user_id), owner_user_id),
+                                reasoning_text = VALUES(reasoning_text)
     </insert>
 
     <update id="backfillLlmCallIdentity">
@@ -212,6 +218,14 @@
         WHERE session_id = #{sessionId} AND submission_kind = 'guidance'
           AND (#{agentId} IS NULL OR agent_id = #{agentId})
           AND state = 'PENDING' AND deleted = 0
+    </select>
+
+    <select id="queryQueuedGuidanceByAgent" resultType="java.util.Map">
+        SELECT legacy_id, submission_id, session_id, agent_id, payload_json, accepted_ordinal
+        FROM agent_message_mailbox
+        WHERE agent_id = #{agentId} AND submission_kind = 'guidance'
+          AND state = 'PENDING' AND deleted = 0
+        ORDER BY accepted_ordinal ASC, legacy_id ASC
     </select>
 
     <update id="markGuidanceMerged">

@@ -39,6 +39,15 @@ public interface ISubagentLedgerRepository {
     String drainMergedGuidance(String sessionId, String agentId);
 
     /**
+     * 运行中子 Agent 在 loop 步进边界主动 drain：只按 agentId 取排队指导
+     * （指导按父会话入队，子 Agent 只知自身 agentId），合并为一轮文本，
+     * 不依赖 send_message 唤醒。无排队指导返回 null。
+     */
+    default String drainMergedGuidanceForAgent(String agentId) {
+        return null;
+    }
+
+    /**
      * 显式唤醒已完成的子 Agent：新 run_no、沿用上一轮审批
      * （approval_reuse_from_run_no=上一轮，不重复弹审批卡）、旧报告不变。
      *

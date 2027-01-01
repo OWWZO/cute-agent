@@ -15,7 +15,7 @@ import org.wwz.ai.application.hotspot.operations.HotspotDiscoveryPushService;
 import java.util.Map;
 
 @RestController
-@RequestMapping({"/api/hotspot/admin/operations", "/api/feed/admin/operations"})
+@RequestMapping("/api/feed/admin/operations")
 public class HotspotAdminOperationsController {
 
     private final HotspotAdminOperationsService service;

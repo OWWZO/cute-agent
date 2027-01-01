@@ -95,7 +95,7 @@ public class FeedbackFlowTest extends HotspotMySqlTestSupport {
     @Test
     public void anonymousSubmitStoresHashedSourceAndDecodableScreenshot() throws Exception {
         byte[] png = png();
-        MvcResult result = mockMvc.perform(MockMvcRequestBuilders.multipart("/api/hotspot/site/feedback")
+        MvcResult result = mockMvc.perform(MockMvcRequestBuilders.multipart("/api/feed/site/feedback")
                         .param("content", "首页加载有点慢，希望优化。")
                         .param("email", "reader@example.com")
                         .param("pageUrl", "/hotspot/all?q=OpenAI")
@@ -207,13 +207,13 @@ public class FeedbackFlowTest extends HotspotMySqlTestSupport {
     @Test
     public void invalidInputIsRejectedBeforePersisting() throws Exception {
         MvcResult shortContent = mockMvc.perform(
-                        MockMvcRequestBuilders.multipart("/api/hotspot/site/feedback")
+                        MockMvcRequestBuilders.multipart("/api/feed/site/feedback")
                                 .param("content", "a"))
                 .andReturn();
         Assert.assertEquals(400, shortContent.getResponse().getStatus());
 
         MvcResult badImage = mockMvc.perform(
-                        MockMvcRequestBuilders.multipart("/api/hotspot/site/feedback")
+                        MockMvcRequestBuilders.multipart("/api/feed/site/feedback")
                                 .param("content", "截图损坏的反馈")
                                 .file(new MockMultipartFile("screenshot", "fake.png", "image/png",
                                         "not-an-image".getBytes(StandardCharsets.UTF_8))))
@@ -224,7 +224,7 @@ public class FeedbackFlowTest extends HotspotMySqlTestSupport {
     }
 
     private static MvcResult submit(String content, String ip) throws Exception {
-        return mockMvc.perform(MockMvcRequestBuilders.multipart("/api/hotspot/site/feedback")
+        return mockMvc.perform(MockMvcRequestBuilders.multipart("/api/feed/site/feedback")
                         .param("content", content)
                         .header("X-Forwarded-For", ip)
                         .header(HttpHeaders.USER_AGENT, "Mozilla/5.0 (Windows NT 10.0) Chrome/120 Safari/537.36"))

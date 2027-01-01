@@ -34,11 +34,40 @@
 - Q: 后台蒸馏何时触发？ → A: 每日凌晨加空闲触发，压缩前 flush 保留。
 - Q: ledger_sql 查询范围？ → A: 主 Agent 查全用户轨迹，子 Agent 只查自己子树。
 - Q: 账号如何迁移？ → A: 账号密码原样迁移。
-- Q: 轨迹与派生数据保留期？ → A: 事实层长期存不自动删；派生层可重建，outbox 已投递保留 7 天、死信留待人工，progress 与 event payload fields 跟随 run；清理走 scheduler 每日凌晨并写 event 留痕。
+- Q: 轨迹与派生数据保留期？ → A: 事实层长期存不自动删；派生层可重建，outbox 已投递保留 7 天、死信留待人工，progress 跟随 run（payload fields 表已删，见 FR-025）；清理走 scheduler 每日凌晨并写 event 留痕。
 - Q: constitution 是否填写？ → A: 先不管，保持未填模板。
-- Q: ID 策略？ → A: UUID 主键加 event_seq 全库自增水位线。
+- Q: ID 策略？ → A: UUID 主键加 event_seq 全库自增因果坐标；SSE 续传水位为会话投影序号（见 FR-003 修订）。
 - Q: forget 清理范围？ → A: 文件、索引、原文全链路一起清，先出计划确认再执行。
 - Q: 子 Agent 唤醒后审批如何算？ → A: 新一轮沿用上一轮审批。
+
+
+### 修订记录 2027-01-02（034 收尾批，impl/034-finish）
+
+三处实现与 spec 原文的偏差在此定性，提交历史不重写、目录名不改：
+
+- **FR-003（ID 策略）**：实体主键为 UUID（确为 UUID 的 ID 列已收缩 CHAR(36)，见迁移
+  `20270102_034_id_char36.sql`）；带前缀的 ID（如渠道内部身份 `ch_*`、记忆 URI、
+  任务/请求稳定标识）是对外稳定标识，保留前缀形态不强制 UUID——它们承担跨系统
+  对账与幂等键职责，改 UUID 会破坏既有引用。event_seq 全库自增因果坐标不变（账本排序与归属追溯）；SSE 续传水位为会话投影序号（SessionEventClock 发号、与快照 seq 同值），两套坐标不得混用——此前 data-model/plan/research 误写续传以 event_seq 为水位，2027-01-02 复审已统一修订。
+- **FR-020（接口契约）**：热点路由双映射别名 `/api/hotspot/**` 已全删，只留
+  `/api/feed/**`（含 `/api/feed/feed.xml`）；后端生成 URL、鉴权过滤器、前端文档页
+  与 vite 代理同步。包名 `hotspot` 全量改名因同步机制不支持删除文件而阻塞，
+  不在本批范围，待同步机制支持后另行处理。
+- **FR-025（保留期）**：progress 与 event payload fields 跟随 run 的实现口径定为
+  run 终态后保留 30 天宽限再清理（排障/回放窗口），运行中永不删；无 run 的系统
+  事件 payload fields 按事件创建时间同宽限。清理任务每日凌晨执行，写
+  runtime_events 系统事件留痕，并落 scheduler_job_runs 记录（job 名/结果/时间）。
+  日报 compose 与热点保留期清理同样落 job_runs 记录。
+
+本批其余收尾：owner 可收紧子集 17 表改 NOT NULL（写入方插入时派生补齐；
+runtime_llm_calls 热点回执行与 agent_message_mailbox 系统唤醒行保留可空并注释定义；
+sessions/agent_agents 渠道未绑定保留可空、读侧 fail-closed）；sessions 的
+channel_*/latest_* 列评估后保留（回复路由真相与带结算语义的缓存，原因见迁移
+`20270102_034_sessions_retained_columns.sql`）；Qdrant 默认不再指向已失效云端，
+改环境变量占位、无配置时明确关闭，health 详情改 when-authorized。
+向量搜索仍按原拍板后置，本批不做。
+
+复审修复（2027-01-02）：forget 全链路扩展到 runtime_llm_calls.request/response JSON、runtime_tool_output_payloads.payload_json，runtime_tool_outputs 匹配列补 model_content_json/error_text，plan/report 计数同步、均带 owner 条件；runtime_llm_reasoning 推理原文为隔离表，forget 覆盖后置、未纳入本批。SSE 文档旧口径（event_seq 续传/全库水位线）已在 data-model/plan/research/tasks 与 docs/architecture、docs/reference 统一为新口径。
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -173,7 +202,7 @@
 
 - **FR-001**: 系统 MUST 为每个 Agent（主、子、后台、渠道、系统）提供一等身份，含归属用户、父子关系、深度、状态与所用模型。
 - **FR-002**: 系统 MUST 只存一份消息、工具调用、工具结果与模型响应正文；上下文、时间线、搜索与恢复视图 MUST 为引用或可重建派生数据。
-- **FR-003**: 系统 MUST 提供统一事件与请求因果链，跨入口、跨后台、跨子 Agent 的顺序与归属可追溯；流式续传 MUST 以事件顺序为水位线。实体 ID MUST 为 UUID，event_seq MUST 为全库自增水位线，承担排序与续传坐标。
+- **FR-003**: 系统 MUST 提供统一事件与请求因果链，跨入口、跨后台、跨子 Agent 的顺序与归属可追溯。实体 ID MUST 为 UUID，runtime_events.event_seq MUST 为全库自增因果坐标（账本排序与归属追溯）；SSE 流式续传水位为会话投影序号（SessionEventClock 发号、与快照 seq 同值），二者是两套坐标、不得混用（2027-01-02 审计修订：实现一直如此，此前 spec 误写续传以 event_seq 为水位）。
 - **FR-004**: 上下文装配 MUST 基于有序清单加引用；压缩 MUST 只记录摘要与被替代范围，不复制保留段落正文，不保留旧代际副本。
 - **FR-005**: 系统 MUST 支持子 Agent 独立上下文、进度可见、完成后唤醒续跑、指导排队合并、报告版本化与整树取消。子 Agent 唤醒后的新一轮 MUST 沿用上一轮审批，不重复弹审批卡。
 - **FR-006**: 系统 MUST 提供统一工作项机制承载后台任务、定时触发、投递重试与恢复租约；各业务域 MUST NOT 自带任务、租约、重试、搜索、设置或审计机制。
@@ -195,7 +224,7 @@
 - **FR-022**: 密钥加密存储的主密钥 MUST 来自环境变量，MUST NOT 进入数据库、代码仓库或配置文件明文。
 - **FR-023**: 旧策展记忆导入 Markdown 时 MUST 按 Muse 落位：用户层进核心层 MEMORY.md，策展层进主题文件，原条目时间 MUST 保留。
 - **FR-024**: 热点文章重抓 MUST NOT 回填历史，只从切换日起向前抓取。
-- **FR-025**: 保留期 MUST 分层：事实层（events、messages、tool calls/outputs、LLM 调用、推理原文、claims、压缩摘要）长期存、不自动删；派生层（timeline、search、context 投影）可重建，outbox 已投递记录保留 7 天后清、死信留待人工处理，subagent progress 与 event payload fields 跟随对应 run 清理；清理任务 MUST 走 scheduler 每日凌晨执行并写 event 留痕。
+- **FR-025**: 保留期 MUST 分层：事实层（events、messages、tool calls/outputs、LLM 调用、推理原文、claims、压缩摘要）长期存、不自动删；派生层（timeline、search、context 投影）可重建，outbox 已投递记录保留 7 天后清、死信留待人工处理，subagent progress 跟随对应 run 清理（event payload fields 投影表无生产写入方、已于 2027-01-02 审计修复删除，事件字段查询走 payload_json）；清理任务 MUST 走 scheduler 每日凌晨执行并写 event 留痕。
 
 ### Key Entities *(include if feature involves data)*
 

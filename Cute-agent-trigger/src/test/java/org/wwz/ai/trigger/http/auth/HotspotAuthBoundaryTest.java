@@ -14,24 +14,19 @@ public class HotspotAuthBoundaryTest {
 
     @Test
     public void publicHotspotPathsAreAnonymous() {
-        Assert.assertTrue(filter.shouldNotFilter(request("/api/hotspot/v1/items/1")));
-        Assert.assertTrue(filter.shouldNotFilter(request("/api/hotspot/site/home")));
-        Assert.assertTrue(filter.shouldNotFilter(request("/api/hotspot/feed.xml")));
-        Assert.assertTrue(filter.shouldNotFilter(request("/api/hotspot/mcp")));
-        Assert.assertTrue(filter.shouldNotFilter(request("/api/hotspot/ingest/items")));
-        Assert.assertTrue(filter.shouldNotFilter(request("/api/hotspot/img-proxy")));
         Assert.assertTrue(filter.shouldNotFilter(request("/api/feed/v1/items/1")));
         Assert.assertTrue(filter.shouldNotFilter(request("/api/feed/site/home")));
         Assert.assertTrue(filter.shouldNotFilter(request("/api/feed/feed.xml")));
+        Assert.assertTrue(filter.shouldNotFilter(request("/api/feed/mcp")));
+        Assert.assertTrue(filter.shouldNotFilter(request("/api/feed/ingest/items")));
+        Assert.assertTrue(filter.shouldNotFilter(request("/api/feed/img-proxy")));
     }
 
     @Test
     public void hotspotAdminPathsRequireAuthenticationAndAdminRole() {
-        Assert.assertFalse(filter.shouldNotFilter(request("/api/hotspot/admin")));
-        Assert.assertFalse(filter.shouldNotFilter(request("/api/hotspot/admin/sources")));
-        Assert.assertFalse(filter.shouldNotFilter(request("/api/hotspot/admin/runs")));
         Assert.assertFalse(filter.shouldNotFilter(request("/api/feed/admin")));
         Assert.assertFalse(filter.shouldNotFilter(request("/api/feed/admin/sources")));
+        Assert.assertFalse(filter.shouldNotFilter(request("/api/feed/admin/runs")));
     }
 
     private static MockHttpServletRequest request(String path) {

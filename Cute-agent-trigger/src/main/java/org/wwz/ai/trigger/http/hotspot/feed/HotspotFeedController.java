@@ -21,7 +21,7 @@ import java.nio.charset.StandardCharsets;
  * RSS 信息流：无 CORS、弱 ETag、300 秒缓存，失败返回 503 text/plain。
  */
 @RestController
-@RequestMapping({"/api/hotspot", "/api/feed"})
+@RequestMapping("/api/feed")
 public class HotspotFeedController {
 
     private static final String RSS_TYPE = "application/rss+xml; charset=utf-8";

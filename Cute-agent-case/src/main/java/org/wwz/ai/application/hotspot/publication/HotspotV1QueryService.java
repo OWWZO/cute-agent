@@ -266,7 +266,7 @@ public class HotspotV1QueryService {
         if (lookup.getKind() == StoryLookup.Kind.MERGED) {
             throw new HotspotPublicException(HotspotPublicException.Code.MERGED,
                     "Story was merged into another.", null,
-                    "/api/hotspot/v1/stories/" + lookup.getTargetPublicId());
+                    "/api/feed/v1/stories/" + lookup.getTargetPublicId());
         }
         return buildStory(lookup.getStoryId());
     }
@@ -323,7 +323,7 @@ public class HotspotV1QueryService {
             StoryLink view = new StoryLink(link.otherPublicId(), link.otherTitle(),
                     link.relation(), new StoryNeighborLinks(
                             properties.getSiteUrl() + "/hotspot/story/" + link.otherPublicId(),
-                            properties.getSiteUrl() + "/api/hotspot/v1/stories/"
+                            properties.getSiteUrl() + "/api/feed/v1/stories/"
                                     + link.otherPublicId()));
             if ("storyline".equals(link.relation())) {
                 storyline.add(view);

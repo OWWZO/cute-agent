@@ -142,7 +142,7 @@ public class PublicCacheInvalidationTest extends HotspotMySqlTestSupport {
     }
 
     private MockHttpServletResponse getItems() throws Exception {
-        return mockMvc.perform(MockMvcRequestBuilders.get("/api/hotspot/v1/items?limit=10"))
+        return mockMvc.perform(MockMvcRequestBuilders.get("/api/feed/v1/items?limit=10"))
                 .andReturn().getResponse();
     }
 

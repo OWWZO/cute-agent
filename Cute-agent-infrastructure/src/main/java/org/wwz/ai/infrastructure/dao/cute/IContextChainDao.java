@@ -92,6 +92,12 @@ public interface IContextChainDao {
 
     int countByRunId(@Param("runId") String runId);
 
+    /** 终态置位：本轮最后一条可见 assistant 消息标 is_final/message_kind=final。 */
+    int markFinalReply(@Param("ownerUserId") String ownerUserId,
+                       @Param("sessionId") String sessionId,
+                       @Param("requestId") String requestId,
+                       @Param("finalText") String finalText);
+
     int upsertResumeProjection(@Param("agentId") String agentId,
                                @Param("ownerUserId") String ownerUserId,
                                @Param("projectionJson") String projectionJson,

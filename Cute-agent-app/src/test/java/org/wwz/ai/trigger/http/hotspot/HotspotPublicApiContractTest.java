@@ -82,7 +82,7 @@ public class HotspotPublicApiContractTest {
 
     @Test
     public void itemsReturnContractFieldsSortingAndCursor() throws Exception {
-        MockHttpServletResponse first = get("/api/hotspot/v1/items?limit=1");
+        MockHttpServletResponse first = get("/api/feed/v1/items?limit=1");
         Assert.assertEquals(200, first.getStatus());
         Assert.assertTrue(first.getHeader(HttpHeaders.ETAG).startsWith("W/\"v1-items-"));
         Assert.assertTrue(first.getHeader(HttpHeaders.CACHE_CONTROL).contains("max-age=60"));
@@ -104,34 +104,34 @@ public class HotspotPublicApiContractTest {
         String cursor = body.path("page").path("nextCursor").asText();
         Assert.assertFalse(cursor.isBlank());
 
-        MockHttpServletResponse second = get("/api/hotspot/v1/items?limit=1&cursor=" + cursor);
+        MockHttpServletResponse second = get("/api/feed/v1/items?limit=1&cursor=" + cursor);
         Assert.assertEquals("item-2", json(second).path("items").get(0).path("id").asText());
 
-        MockHttpServletResponse badCursor = get("/api/hotspot/v1/items?limit=1&cursor=bad");
+        MockHttpServletResponse badCursor = get("/api/feed/v1/items?limit=1&cursor=bad");
         Assert.assertEquals(400, badCursor.getStatus());
         Assert.assertEquals("invalid_cursor", json(badCursor).path("code").asText());
         Assert.assertTrue(badCursor.getContentType().startsWith("application/problem+json"));
 
-        MockHttpServletResponse unknown = get("/api/hotspot/v1/items?unknown=1");
+        MockHttpServletResponse unknown = get("/api/feed/v1/items?unknown=1");
         Assert.assertEquals(400, unknown.getStatus());
         Assert.assertEquals("invalid_request", json(unknown).path("code").asText());
 
-        MockHttpServletResponse shortQuery = get("/api/hotspot/v1/items?q=x");
+        MockHttpServletResponse shortQuery = get("/api/feed/v1/items?q=x");
         Assert.assertEquals(400, shortQuery.getStatus());
         Assert.assertEquals("invalid_request", json(shortQuery).path("code").asText());
     }
 
     @Test
     public void conditionalRequestsAndMethodSemantics() throws Exception {
-        MockHttpServletResponse first = get("/api/hotspot/v1/items");
+        MockHttpServletResponse first = get("/api/feed/v1/items");
         String etag = first.getHeader(HttpHeaders.ETAG);
-        MvcResult conditional = mockMvc.perform(MockMvcRequestBuilders.get("/api/hotspot/v1/items")
+        MvcResult conditional = mockMvc.perform(MockMvcRequestBuilders.get("/api/feed/v1/items")
                 .header(HttpHeaders.IF_NONE_MATCH, etag)).andReturn();
         Assert.assertEquals(304, conditional.getResponse().getStatus());
         Assert.assertEquals("", conditional.getResponse().getContentAsString());
         Assert.assertEquals(etag, conditional.getResponse().getHeader(HttpHeaders.ETAG));
 
-        MvcResult options = mockMvc.perform(MockMvcRequestBuilders.options("/api/hotspot/v1/items"))
+        MvcResult options = mockMvc.perform(MockMvcRequestBuilders.options("/api/feed/v1/items"))
                 .andReturn();
         Assert.assertEquals(204, options.getResponse().getStatus());
         Assert.assertTrue(options.getResponse().getHeader(HttpHeaders.ALLOW)
@@ -139,7 +139,7 @@ public class HotspotPublicApiContractTest {
         Assert.assertTrue(options.getResponse().getHeader(HttpHeaders.CACHE_CONTROL)
                 .contains("max-age=86400"));
 
-        MvcResult post = mockMvc.perform(MockMvcRequestBuilders.post("/api/hotspot/v1/items"))
+        MvcResult post = mockMvc.perform(MockMvcRequestBuilders.post("/api/feed/v1/items"))
                 .andReturn();
         Assert.assertEquals(405, post.getResponse().getStatus());
         JsonNode problem = mapper.readTree(post.getResponse()
@@ -148,7 +148,7 @@ public class HotspotPublicApiContractTest {
         Assert.assertEquals("GET, HEAD, OPTIONS",
                 post.getResponse().getHeader(HttpHeaders.ALLOW));
 
-        MvcResult head = mockMvc.perform(MockMvcRequestBuilders.head("/api/hotspot/v1/items"))
+        MvcResult head = mockMvc.perform(MockMvcRequestBuilders.head("/api/feed/v1/items"))
                 .andReturn();
         Assert.assertEquals(200, head.getResponse().getStatus());
         Assert.assertEquals("", head.getResponse().getContentAsString());
@@ -156,7 +156,7 @@ public class HotspotPublicApiContractTest {
 
     @Test
     public void hotTopicsStoriesAndReports() throws Exception {
-        JsonNode hot = json(get("/api/hotspot/v1/hot-topics"));
+        JsonNode hot = json(get("/api/feed/v1/hot-topics"));
         Assert.assertEquals(1, hot.path("count").asInt());
         JsonNode topic = hot.path("items").get(0);
         Assert.assertEquals(1, topic.path("rank").asInt());
@@ -165,28 +165,28 @@ public class HotspotPublicApiContractTest {
                 topic.path("sourceNames").get(0).asText());
         Assert.assertFalse(topic.has("heat"));
 
-        JsonNode story = json(get("/api/hotspot/v1/stories/story-1"));
+        JsonNode story = json(get("/api/feed/v1/stories/story-1"));
         Assert.assertEquals("story-1", story.path("story").path("publicId").asText());
         Assert.assertEquals(2, story.path("story").path("reports").size());
         Assert.assertEquals("AI 综述", story.path("story").path("digest").asText());
 
-        MockHttpServletResponse merged = get("/api/hotspot/v1/stories/story-2");
+        MockHttpServletResponse merged = get("/api/feed/v1/stories/story-2");
         Assert.assertEquals(308, merged.getStatus());
-        Assert.assertEquals("/api/hotspot/v1/stories/story-1",
+        Assert.assertEquals("/api/feed/v1/stories/story-1",
                 merged.getHeader(HttpHeaders.LOCATION));
 
-        Assert.assertEquals(404, get("/api/hotspot/v1/stories/nope").getStatus());
+        Assert.assertEquals(404, get("/api/feed/v1/stories/nope").getStatus());
 
-        JsonNode dailies = json(get("/api/hotspot/v1/dailies"));
+        JsonNode dailies = json(get("/api/feed/v1/dailies"));
         Assert.assertEquals(1, dailies.path("count").asInt());
-        JsonNode latestDaily = json(get("/api/hotspot/v1/dailies/latest"));
+        JsonNode latestDaily = json(get("/api/feed/v1/dailies/latest"));
         Assert.assertEquals("2026-12-22", latestDaily.path("report").path("date").asText());
-        Assert.assertEquals(404, get("/api/hotspot/v1/dailies/2026-12-21").getStatus());
-        Assert.assertEquals(400, get("/api/hotspot/v1/dailies/not-a-date").getStatus());
+        Assert.assertEquals(404, get("/api/feed/v1/dailies/2026-12-21").getStatus());
+        Assert.assertEquals(400, get("/api/feed/v1/dailies/not-a-date").getStatus());
 
-        JsonNode weekly = json(get("/api/hotspot/v1/weeklies/latest"));
+        JsonNode weekly = json(get("/api/feed/v1/weeklies/latest"));
         Assert.assertEquals("2026-W52", weekly.path("report").path("week").asText());
-        JsonNode monthly = json(get("/api/hotspot/v1/monthlies/latest"));
+        JsonNode monthly = json(get("/api/feed/v1/monthlies/latest"));
         Assert.assertEquals("2026-12", monthly.path("report").path("month").asText());
     }
 
@@ -226,7 +226,7 @@ public class HotspotPublicApiContractTest {
                 .revision(1)
                 .build());
 
-        JsonNode daily = json(get("/api/hotspot/v1/dailies/2026-12-23"));
+        JsonNode daily = json(get("/api/feed/v1/dailies/2026-12-23"));
         JsonNode highlights = daily.path("report").path("highlights");
         Assert.assertEquals(3, highlights.size());
         Assert.assertEquals("item-2", highlights.get(0).path("id").asText());
@@ -235,7 +235,7 @@ public class HotspotPublicApiContractTest {
 
     @Test
     public void selectedSnapshotAndChanges() throws Exception {
-        JsonNode snapshot = json(get("/api/hotspot/v1/selected/snapshot"));
+        JsonNode snapshot = json(get("/api/feed/v1/selected/snapshot"));
         Assert.assertEquals(2, snapshot.path("count").asInt());
         Assert.assertEquals("default", snapshot.path("fields").asText());
         String cursor = snapshot.path("cursor").asText();
@@ -247,11 +247,11 @@ public class HotspotPublicApiContractTest {
         fixture.addItem(fourth);
         selected.sync("item-4");
 
-        MockHttpServletResponse missing = get("/api/hotspot/v1/selected/changes");
+        MockHttpServletResponse missing = get("/api/feed/v1/selected/changes");
         Assert.assertEquals(409, missing.getStatus());
         Assert.assertEquals("snapshot_required", json(missing).path("code").asText());
 
-        JsonNode changes = json(get("/api/hotspot/v1/selected/changes?cursor="
+        JsonNode changes = json(get("/api/feed/v1/selected/changes?cursor="
                 + java.net.URLEncoder.encode(cursor, StandardCharsets.UTF_8) + "&limit=100"));
         Assert.assertEquals(1, changes.path("count").asInt());
         Assert.assertEquals("upsert", changes.path("changes").get(0).path("op").asText());
@@ -259,9 +259,9 @@ public class HotspotPublicApiContractTest {
                 changes.path("changes").get(0).path("item").path("id").asText());
 
         Assert.assertEquals(409,
-                get("/api/hotspot/v1/selected/snapshot?page=bad").getStatus());
+                get("/api/feed/v1/selected/snapshot?page=bad").getStatus());
         Assert.assertEquals(400,
-                get("/api/hotspot/v1/selected/snapshot?fields=bad").getStatus());
+                get("/api/feed/v1/selected/snapshot?fields=bad").getStatus());
     }
 
     private MockHttpServletResponse get(String url) throws Exception {

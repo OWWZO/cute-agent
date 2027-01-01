@@ -155,6 +155,20 @@
           AND owner_user_id = #{ownerUserId}
     </update>
 
+    <!-- 终态结算置位最终回复（审计修复）：正文精确匹配优先，
+         无匹配回退本 request 最后一条可见 assistant；幂等可重跑。 -->
+    <update id="markFinalReply">
+        UPDATE runtime_messages
+        SET is_final = 1, message_kind = 'final'
+        WHERE owner_user_id = #{ownerUserId}
+          AND session_id = #{sessionId}
+          AND role = 'assistant'
+          AND visibility = 'visible'
+          AND (#{requestId} IS NULL OR request_id = #{requestId})
+        ORDER BY (body_text = #{finalText}) DESC, created_at DESC, message_id DESC
+        LIMIT 1
+    </update>
+
     <select id="countByRunId" resultType="int">
         SELECT COUNT(*) FROM agent_context_items WHERE run_id = #{runId}
     </select>

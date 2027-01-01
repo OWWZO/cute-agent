@@ -176,12 +176,12 @@ public class PublicReadingFlowTest extends HotspotMySqlTestSupport {
 
     @Test
     public void anonymousReaderCanBrowseHomeSearchDetailStoryReportsAndTopics() throws Exception {
-        Assert.assertEquals(200, get("/api/hotspot/site/meta").getStatus());
-        Assert.assertEquals(200, get("/api/hotspot/site/contact").getStatus());
-        Assert.assertEquals(200, get("/api/hotspot/site/changelog").getStatus());
-        Assert.assertEquals(200, get("/api/hotspot/site/stats").getStatus());
+        Assert.assertEquals(200, get("/api/feed/site/meta").getStatus());
+        Assert.assertEquals(200, get("/api/feed/site/contact").getStatus());
+        Assert.assertEquals(200, get("/api/feed/site/changelog").getStatus());
+        Assert.assertEquals(200, get("/api/feed/site/stats").getStatus());
 
-        JsonNode timeline = json(get("/api/hotspot/site/timeline?limit=10"));
+        JsonNode timeline = json(get("/api/feed/site/timeline?limit=10"));
         Assert.assertEquals(1, timeline.path("cards").size());
         Assert.assertEquals("item-2", timeline.path("cards").get(0).path("item").path("id").asText());
         Assert.assertEquals(1,
@@ -190,53 +190,53 @@ public class PublicReadingFlowTest extends HotspotMySqlTestSupport {
         // 首页热门条至少 3 条才展示，夹具只有 1 条热点榜记录。
         Assert.assertEquals(0, timeline.path("hot").size());
 
-        JsonNode pool = json(get("/api/hotspot/site/pool?page=1"));
+        JsonNode pool = json(get("/api/feed/site/pool?page=1"));
         Assert.assertEquals("item-1", pool.path("items").get(0).path("id").asText());
 
-        JsonNode search = json(get("/api/hotspot/site/pool?q=OpenAI&tab=relevance"));
+        JsonNode search = json(get("/api/feed/site/pool?q=OpenAI&tab=relevance"));
         Assert.assertEquals("item-1", search.path("items").get(0).path("id").asText());
 
-        JsonNode detail = json(get("/api/hotspot/site/items/item-1"));
+        JsonNode detail = json(get("/api/feed/site/items/item-1"));
         Assert.assertEquals("full", detail.path("readingMode").asText());
         Assert.assertTrue(detail.path("body").path("zh").asText().contains("OpenAI"));
         Assert.assertEquals("2026-12-22", detail.path("daily").path("key").asText());
 
-        JsonNode original = json(get("/api/hotspot/site/items/item-1/original"));
+        JsonNode original = json(get("/api/feed/site/items/item-1/original"));
         Assert.assertTrue(original.path("body").path("original").asText().contains("OpenAI"));
 
-        MockHttpServletResponse markdown = get("/api/hotspot/site/items/item-1/markdown");
+        MockHttpServletResponse markdown = get("/api/feed/site/items/item-1/markdown");
         Assert.assertEquals(200, markdown.getStatus());
         Assert.assertTrue(markdown.getContentType().startsWith("text/markdown"));
         Assert.assertTrue(markdown.getContentAsString(StandardCharsets.UTF_8)
                 .contains("# OpenAI 发布 GPT-5.2"));
 
-        MockHttpServletResponse gone = get("/api/hotspot/site/items/item-4");
+        MockHttpServletResponse gone = get("/api/feed/site/items/item-4");
         Assert.assertEquals(410, gone.getStatus());
 
-        Assert.assertEquals(200, get("/api/hotspot/site/hot").getStatus());
-        JsonNode stories = json(get("/api/hotspot/site/stories"));
+        Assert.assertEquals(200, get("/api/feed/site/hot").getStatus());
+        JsonNode stories = json(get("/api/feed/site/stories"));
         Assert.assertEquals(1, stories.path("total").asInt());
-        JsonNode story = json(get("/api/hotspot/site/stories/story-t102"));
+        JsonNode story = json(get("/api/feed/site/stories/story-t102"));
         Assert.assertTrue(story.path("timeline").size() >= 2);
-        Assert.assertEquals(200, get("/api/hotspot/site/stories/story-t102/followups").getStatus());
+        Assert.assertEquals(200, get("/api/feed/site/stories/story-t102/followups").getStatus());
 
-        JsonNode topics = json(get("/api/hotspot/site/topics"));
+        JsonNode topics = json(get("/api/feed/site/topics"));
         Assert.assertTrue(topics.path("topics").size() > 0);
-        JsonNode topic = json(get("/api/hotspot/site/topics/openai"));
+        JsonNode topic = json(get("/api/feed/site/topics/openai"));
         Assert.assertEquals("openai", topic.path("topic").path("slug").asText());
         Assert.assertTrue(topic.path("items").size() >= 1);
 
-        JsonNode reportLatest = json(get("/api/hotspot/site/reports/daily/latest-page"));
+        JsonNode reportLatest = json(get("/api/feed/site/reports/daily/latest-page"));
         Assert.assertEquals("2026-12-22", reportLatest.path("report").path("key").asText());
-        JsonNode report = json(get("/api/hotspot/site/reports/daily/2026-12-22"));
+        JsonNode report = json(get("/api/feed/site/reports/daily/2026-12-22"));
         Assert.assertEquals("2026-12-22", report.path("key").asText());
         Assert.assertTrue(report.path("sections").size() >= 1);
 
-        JsonNode suggestions = json(get("/api/hotspot/site/search/suggestions"));
+        JsonNode suggestions = json(get("/api/feed/site/search/suggestions"));
         Assert.assertTrue(suggestions.path("hot").size() >= 1);
 
         JsonNode availability = json(get(
-                "/api/hotspot/site/items/availability?ids=item-1,item-4"));
+                "/api/feed/site/items/availability?ids=item-1,item-4"));
         Assert.assertEquals("public", availability.path("item-1").path("status").asText());
         Assert.assertEquals("unavailable", availability.path("item-4").path("status").asText());
     }
@@ -249,16 +249,16 @@ public class PublicReadingFlowTest extends HotspotMySqlTestSupport {
             jdbc.update("DELETE FROM " + table);
         }
 
-        JsonNode timeline = json(get("/api/hotspot/site/timeline"));
+        JsonNode timeline = json(get("/api/feed/site/timeline"));
         Assert.assertEquals(0, timeline.path("cards").size());
-        JsonNode pool = json(get("/api/hotspot/site/pool"));
+        JsonNode pool = json(get("/api/feed/site/pool"));
         Assert.assertEquals(0, pool.path("items").size());
         Assert.assertEquals(0, pool.path("total").asInt());
-        JsonNode stories = json(get("/api/hotspot/site/stories"));
+        JsonNode stories = json(get("/api/feed/site/stories"));
         Assert.assertEquals(0, stories.path("total").asInt());
-        JsonNode latest = json(get("/api/hotspot/site/reports/daily/latest-page"));
+        JsonNode latest = json(get("/api/feed/site/reports/daily/latest-page"));
         Assert.assertTrue(latest.path("report").isNull());
-        Assert.assertEquals(404, get("/api/hotspot/site/items/item-1").getStatus());
+        Assert.assertEquals(404, get("/api/feed/site/items/item-1").getStatus());
     }
 
     private MockHttpServletResponse get(String url) throws Exception {

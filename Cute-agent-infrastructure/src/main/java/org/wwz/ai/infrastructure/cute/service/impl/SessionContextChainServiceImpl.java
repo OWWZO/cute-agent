@@ -249,6 +249,20 @@ public class SessionContextChainServiceImpl implements SessionContextChainServic
     }
 
     @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void markFinalReply(String sessionId, String requestId, String finalText) {
+        if (StringUtils.isBlank(sessionId) || StringUtils.isBlank(finalText)) {
+            return;
+        }
+        Identity identity = identityOf(sessionId);
+        if (identity == null) {
+            return;
+        }
+        contextChainDao.markFinalReply(identity.ownerUserId(), sessionId,
+                StringUtils.isBlank(requestId) ? null : requestId, finalText);
+    }
+
+    @Override
     public boolean hasMessagesForRun(Long runId) {
         if (runId == null || contextChainDao == null) {
             return false;

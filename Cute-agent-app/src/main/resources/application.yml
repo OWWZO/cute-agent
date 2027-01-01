@@ -49,6 +49,9 @@ server:
     min-response-size: 2048
 
 management:
+  endpoint:
+    health:
+      show-details: when-authorized
   endpoints:
     web:
       exposure:

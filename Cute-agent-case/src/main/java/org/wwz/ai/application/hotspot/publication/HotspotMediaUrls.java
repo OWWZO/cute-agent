@@ -86,7 +86,7 @@ public final class HotspotMediaUrls {
         String sig = sign(secret, url, mode, Long.toString(exp)).substring(0, 16);
         String encoded = java.net.URLEncoder.encode(url, StandardCharsets.UTF_8)
                 .replace("+", "%20");
-        return "/api/hotspot/img-proxy?u=" + encoded + "&mode=" + mode
+        return "/api/feed/img-proxy?u=" + encoded + "&mode=" + mode
                 + "&exp=" + exp + "&sig=" + sig;
     }
 

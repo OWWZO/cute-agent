@@ -147,7 +147,7 @@ Agent Window 的窗口/会话行为由浏览器扩展读取 `chrome.storage.loca
 | `JINA_API_KEY` / `JINA_BASE_URL`（或系统属性 `jina.api.key` / `jina.base.url`） | 空字符串 / `https://r.jina.ai` | 正文直连与 RSC 提取失败后的 Jina Reader 回退；请求经 SSRF 校验与预算控制 |
 | `SOCIALDATA_API_KEY`（环境变量） | 空字符串 | SocialData X 搜索采集与 X 账号改名反查所需密钥；请求经 `HotspotPaidCallPort` 走回执与预算 |
 | `hotspot.ingest-token` | 空字符串 | 外部推送接口 Bearer 令牌；生产必须配置 |
-| `hotspot.ingest-rate-limit-per-minute` | `10` | `/api/hotspot/ingest/items` 的单客户端每分钟请求上限 |
+| `hotspot.ingest-rate-limit-per-minute` | `10` | `/api/feed/ingest/items` 的单客户端每分钟请求上限 |
 | `hotspot.feedback-hash-secret` | 空字符串 | 读者反馈来源/网络/邮箱 HMAC 密钥（`HOTSPOT_FEEDBACK_HASH_SECRET`）；为空时回退开发默认值，生产必须配置 |
 | `hotspot.worker.poll-interval-ms` / `lease-seconds` / `batch-size` | `1000` / `120` / `10` | 队列轮询、租约与批处理 |
 | `hotspot.worker.graceful-shutdown-seconds` | `30` | 应用优雅停机时后台任务等待 |
@@ -159,7 +159,7 @@ Agent Window 的窗口/会话行为由浏览器扩展读取 `chrome.storage.loca
 | `hotspot.cache.max-entries` | `20000` | 进程内缓存最大条目数 |
 | `hotspot.cache.l0-enabled` / `l0-dir` | `false` / `./runtime/hotspot/l0` | 可选磁盘 L0 缓存；不是 Redis |
 | `hotspot.media.cache-dir` / `ttl-days` / `max-total-bytes` / `upstream-budget-per-day` | `./runtime/hotspot/media`、`7`、4 GiB、`1000` | 媒体缓存与上游预算 |
-| `hotspot.media.sign-secret` | 空字符串 | 图片代理 URL 的 HMAC 签名密钥；生产必须配置。`/api/hotspot/img-proxy` 校验读取签名，公开详情/列表/报告会把正文、封面、X 头像与媒体改写为签名代理地址；未配置时回退原始 URL |
+| `hotspot.media.sign-secret` | 空字符串 | 图片代理 URL 的 HMAC 签名密钥；生产必须配置。`/api/feed/img-proxy` 校验读取签名，公开详情/列表/报告会把正文、封面、X 头像与媒体改写为签名代理地址；未配置时回退原始 URL |
 | `hotspot.mcp-allowed-hosts` | `localhost`、`127.0.0.1` | MCP 出口允许的主机 |
 | `hotspot.budget.per-minute` / `per-hour` / `per-day` | `60` / `600` / `5000` | 付费调用滚动预算；`0` 表示停用该服务 |
 | `hotspot.fetch.private-hosts` | 空列表 | 显式允许访问的私网信源主机；支持精确主机和通配前缀 |

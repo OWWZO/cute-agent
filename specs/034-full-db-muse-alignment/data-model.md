@@ -4,7 +4,7 @@ Phase 1 产物。字段级设计：每张新表给字段、类型、索引、own
 
 ## 通用约定
 
-- 主键：实体表 `CHAR(36)` UUID；`runtime_events.event_seq` 为 `BIGINT AUTO_INCREMENT` 全库水位线，另有 `event_id CHAR(36)` 唯一。
+- 主键：实体表 `CHAR(36)` UUID；`runtime_events.event_seq` 为 `BIGINT AUTO_INCREMENT` 全库自增因果坐标（账本排序与归属追溯，不是 SSE 续传水位——续传水位为会话投影序号，SessionEventClock 发号、与快照 seq 同值），另有 `event_id CHAR(36)` 唯一。
 - owner：业务表冗余 `owner_user_id VARCHAR(64)`，复合索引以 owner 打头；服务端从登录上下文注入，不接受模型传参。热点全局表 owner 为空表示系统数据。归属不明默认不可见。
 - 时间：`DATETIME(3)` 存 UTC，展示层转 Asia/Shanghai。`created_at`、`updated_at` 由应用写入，不依赖数据库默认值做业务判断。
 - 枚举：`VARCHAR(32)` 存小写蛇形字符串，应用层枚举校验，不用 MySQL ENUM。
@@ -285,7 +285,7 @@ agent_context_item_resume_projection：`agent_id CHAR(36) PK`、`owner_user_id V
 
 | 字段 | 类型 | 说明 |
 |---|---|---|
-| event_seq | BIGINT PK AUTO_INCREMENT | 全库水位线 |
+| event_seq | BIGINT PK AUTO_INCREMENT | 全库自增因果坐标（账本排序/追溯，非 SSE 续传水位） |
 | event_id | CHAR(36) NOT NULL UNIQUE | UUID |
 | owner_user_id | VARCHAR(64) NULL | 归属，空为系统 |
 | event_kind | VARCHAR(32) NOT NULL | message、tool、llm、work、memory、system、audit |
@@ -303,16 +303,14 @@ agent_context_item_resume_projection：`agent_id CHAR(36) PK`、`owner_user_id V
 | created_at | DATETIME(3) NOT NULL | 时间 |
 
 索引：`(owner_user_id, session_id, event_seq)`、`(agent_id, event_seq)`、`(request_id, event_seq)`；唯一键 `(owner_user_id, idempotency_key)`（空值不约束由应用保证）。
-写入方：执行链路与 canonical 同事务；审计与清理任务。读取方：SSE 续传、timeline 投影、ledger_sql 视图、审计。
-验收：断线重连按 event_seq 续传不重不漏；跨入口顺序一致。
+写入方：执行链路与 canonical 同事务；审计与清理任务。读取方：timeline 投影、ledger_sql 视图、审计（SSE 续传不读本表水位，续传水位为会话投影序号 SessionEventClock）。
+验收：断线重连按会话投影序号续传不重不漏；event_seq 跨入口因果顺序一致。
 
-### runtime_event_payload_fields
+### runtime_event_payload_fields（已删除，2027-01-02 审计修复）
 
-事件载荷字段派生投影，可重建，跟随 run 清理。owner 规则：随 event。
-
-`event_seq BIGINT NOT NULL`、`owner_user_id VARCHAR(64) NULL`、`field_key VARCHAR(128) NOT NULL`、`field_value VARCHAR(512) NOT NULL`。主键 `(event_seq, field_key)`；索引 `(owner_user_id, field_key, field_value)`。
-写入方：outbox 投影器。读取方：按字段查事件。
-验收：按字段查事件不解析 JSON，结果与原事件一致。
+原设计为事件载荷字段派生投影，但自建表以来无生产写入方（outbox 投影器未接线），
+只有保留期清理在删空表。已删表（迁移 `20270102_034_drop_payload_fields.sql`），
+事件字段查询走 `runtime_events.payload_json`。需要按字段高频查事件时再立项重建。
 
 ### runtime_requests
 

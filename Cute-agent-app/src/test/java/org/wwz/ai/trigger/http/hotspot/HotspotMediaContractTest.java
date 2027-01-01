@@ -95,7 +95,7 @@ public class HotspotMediaContractTest {
         long exp = Instant.now().plus(Duration.ofHours(1)).getEpochSecond();
         String fullSig = ImageProxyService.sign(secret, url, "thumb", String.valueOf(exp));
         String sig = fullSig.substring(0, 16);
-        String query = "/api/hotspot/img-proxy?u=" + url + "&mode=thumb&exp=" + exp + "&sig=" + sig;
+        String query = "/api/feed/img-proxy?u=" + url + "&mode=thumb&exp=" + exp + "&sig=" + sig;
 
         MockHttpServletResponse ok = get(query);
         Assert.assertEquals(200, ok.getStatus());
@@ -126,7 +126,7 @@ public class HotspotMediaContractTest {
         Assert.assertEquals(400, duplicate.getStatus());
         Assert.assertEquals("invalid", duplicate.getHeader("X-Img-Proxy-Sig"));
 
-        MockHttpServletResponse badSig = get("/api/hotspot/img-proxy?u="
+        MockHttpServletResponse badSig = get("/api/feed/img-proxy?u="
                 + url
                 + "&mode=thumb&exp=" + exp + "&sig=0000000000000000");
         Assert.assertEquals(403, badSig.getStatus());
@@ -135,7 +135,7 @@ public class HotspotMediaContractTest {
         long past = Instant.now().minusSeconds(1).getEpochSecond();
         String pastSig = ImageProxyService.sign(secret, url, "thumb", String.valueOf(past))
                 .substring(0, 16);
-        MockHttpServletResponse expired = get("/api/hotspot/img-proxy?u="
+        MockHttpServletResponse expired = get("/api/feed/img-proxy?u="
                 + url
                 + "&mode=thumb&exp=" + past + "&sig=" + pastSig);
         Assert.assertEquals(403, expired.getStatus());
@@ -156,7 +156,7 @@ public class HotspotMediaContractTest {
         String textUrl = "https://img.test/text";
         String textSig = ImageProxyService.sign(secret, textUrl, "thumb", String.valueOf(exp))
                 .substring(0, 16);
-        MockHttpServletResponse unsupported = get("/api/hotspot/img-proxy?u="
+        MockHttpServletResponse unsupported = get("/api/feed/img-proxy?u="
                 + textUrl
                 + "&mode=thumb&exp=" + exp + "&sig=" + textSig);
         Assert.assertEquals(415, unsupported.getStatus());
@@ -164,7 +164,7 @@ public class HotspotMediaContractTest {
         String brokenUrl = "https://img.test/broken";
         String brokenSig = ImageProxyService.sign(secret, brokenUrl, "thumb", String.valueOf(exp))
                 .substring(0, 16);
-        MockHttpServletResponse broken = get("/api/hotspot/img-proxy?u="
+        MockHttpServletResponse broken = get("/api/feed/img-proxy?u="
                 + brokenUrl
                 + "&mode=thumb&exp=" + exp + "&sig=" + brokenSig);
         Assert.assertEquals(502, broken.getStatus());
@@ -173,7 +173,7 @@ public class HotspotMediaContractTest {
 
     @Test
     public void ogRendersPublicContentWithStrongEtagAndCache() throws Exception {
-        MockHttpServletResponse item = get("/api/hotspot/og/items/item-1.png");
+        MockHttpServletResponse item = get("/api/feed/og/items/item-1.png");
         Assert.assertEquals(200, item.getStatus());
         Assert.assertEquals("image/png", item.getContentType());
         Assert.assertTrue(item.getHeader(HttpHeaders.ETAG).startsWith("\""));
@@ -184,36 +184,36 @@ public class HotspotMediaContractTest {
         Assert.assertEquals(630, decoded.getHeight());
 
         org.springframework.test.web.servlet.MvcResult cached = mockMvc.perform(
-                MockMvcRequestBuilders.get("/api/hotspot/og/items/item-1.png")
+                MockMvcRequestBuilders.get("/api/feed/og/items/item-1.png")
                         .header(HttpHeaders.IF_NONE_MATCH, item.getHeader(HttpHeaders.ETAG)))
                 .andReturn();
         Assert.assertEquals(304, cached.getResponse().getStatus());
 
-        MockHttpServletResponse poster = get("/api/hotspot/og/posters/item-1.png");
+        MockHttpServletResponse poster = get("/api/feed/og/posters/item-1.png");
         Assert.assertEquals(200, poster.getStatus());
         BufferedImage posterImage = ImageIO.read(new ByteArrayInputStream(
                 poster.getContentAsByteArray()));
         Assert.assertEquals(1080, posterImage.getWidth());
         Assert.assertEquals(1440, posterImage.getHeight());
 
-        MockHttpServletResponse site = get("/api/hotspot/og/site.png");
+        MockHttpServletResponse site = get("/api/feed/og/site.png");
         Assert.assertEquals("public, max-age=86400",
                 site.getHeader(HttpHeaders.CACHE_CONTROL));
 
-        MockHttpServletResponse report = get("/api/hotspot/og/reports/daily/2026-12-22.png");
+        MockHttpServletResponse report = get("/api/feed/og/reports/daily/2026-12-22.png");
         Assert.assertEquals(200, report.getStatus());
-        MockHttpServletResponse topic = get("/api/hotspot/og/topics/ai-models.png");
+        MockHttpServletResponse topic = get("/api/feed/og/topics/ai-models.png");
         Assert.assertEquals(200, topic.getStatus());
-        Assert.assertEquals(404, get("/api/hotspot/og/topics/unknown.png").getStatus());
+        Assert.assertEquals(404, get("/api/feed/og/topics/unknown.png").getStatus());
 
-        MockHttpServletResponse story = get("/api/hotspot/og/stories/story-1.png");
+        MockHttpServletResponse story = get("/api/feed/og/stories/story-1.png");
         Assert.assertEquals(200, story.getStatus());
-        MockHttpServletResponse merged = get("/api/hotspot/og/stories/story-2.png");
+        MockHttpServletResponse merged = get("/api/feed/og/stories/story-2.png");
         Assert.assertEquals(308, merged.getStatus());
-        Assert.assertEquals("/api/hotspot/og/stories/story-1.png",
+        Assert.assertEquals("/api/feed/og/stories/story-1.png",
                 merged.getHeader(HttpHeaders.LOCATION));
 
-        MockHttpServletResponse missing = get("/api/hotspot/og/items/nope.png");
+        MockHttpServletResponse missing = get("/api/feed/og/items/nope.png");
         Assert.assertEquals(404, missing.getStatus());
         Assert.assertEquals("public, max-age=300",
                 missing.getHeader(HttpHeaders.CACHE_CONTROL));
@@ -222,7 +222,7 @@ public class HotspotMediaContractTest {
                 Instant.now().minus(Duration.ofHours(1))));
         fixture.items.removeIf(row -> row.getArticleId().equals("item-1")
                 && "public".equals(row.getVisibility()));
-        Assert.assertEquals(404, get("/api/hotspot/og/items/item-1.png").getStatus());
+        Assert.assertEquals(404, get("/api/feed/og/items/item-1.png").getStatus());
     }
 
     private MockHttpServletResponse get(String url) throws Exception {

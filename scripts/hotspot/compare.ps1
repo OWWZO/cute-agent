@@ -620,7 +620,7 @@ try {
   if (-not $FixturesOnly -and -not $SkipLive) {
     Write-Section "检查服务可用性"
     $aiHotProbe = Invoke-Http -Url "$AiHotBase/api/v1/items?limit=1" -TimeoutSec 5
-    $javaProbe = Invoke-Http -Url "$JavaBase/api/hotspot/v1/items?limit=1" -TimeoutSec 5
+    $javaProbe = Invoke-Http -Url "$JavaBase/api/feed/v1/items?limit=1" -TimeoutSec 5
     $aiHotUp = (-not $aiHotProbe.Error -and $aiHotProbe.Status -gt 0 -and $aiHotProbe.Status -lt 500)
     $javaUp = (-not $javaProbe.Error -and $javaProbe.Status -gt 0 -and $javaProbe.Status -lt 500)
     Write-Host "AIHOT=$AiHotBase up=$aiHotUp status=$($aiHotProbe.Status)"
@@ -631,9 +631,9 @@ try {
     if ($aiHotUp -and $javaUp) {
       Write-Section "公开出口对拍"
       $aiHotSelected = Invoke-Http -Url "$AiHotBase/api/v1/items?mode=selected&limit=100"
-      $javaSelected = Invoke-Http -Url "$JavaBase/api/hotspot/v1/items?mode=selected&limit=100"
+      $javaSelected = Invoke-Http -Url "$JavaBase/api/feed/v1/items?mode=selected&limit=100"
       $aiHotHot = Invoke-Http -Url "$AiHotBase/api/v1/hot-topics"
-      $javaHot = Invoke-Http -Url "$JavaBase/api/hotspot/v1/hot-topics"
+      $javaHot = Invoke-Http -Url "$JavaBase/api/feed/v1/hot-topics"
       $liveIds = @{
         aihotItemId = Get-FirstId $aiHotSelected "id"
         javaItemId = Get-FirstId $javaSelected "id"
@@ -696,7 +696,7 @@ try {
 
       Write-Section "实时日报规则对拍"
       $dailyA = Get-DailyShape (Invoke-Http -Url "$AiHotBase/api/v1/dailies/latest")
-      $dailyJ = Get-DailyShape (Invoke-Http -Url "$JavaBase/api/hotspot/v1/dailies/latest")
+      $dailyJ = Get-DailyShape (Invoke-Http -Url "$JavaBase/api/feed/v1/dailies/latest")
       if ($null -eq $dailyA -and $null -eq $dailyJ) {
         $report.daily = [ordered]@{ status = "skipped_empty" }
       } else {

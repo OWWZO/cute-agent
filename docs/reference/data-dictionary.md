@@ -75,7 +75,7 @@ superseded_by:
 | `session_id` | session / run | 会话身份 | 子会话通过 root / parent 字段形成树 |
 | `request_id` | run | 单次请求身份 | 唯一；用于 run 与 SSE 对齐 |
 | `status` | run | 运行状态 | 终态不可静默回退 |
-| `event_seq` | session | SSE 高水位 | 只增；用于断线续接 |
+| `event_seq` | session | 会话投影序号 SSE 高水位（SessionEventClock 发号，与快照 seq 同值；非 runtime_events.event_seq 账本因果坐标） | 只增；用于断线续接 |
 | `timeline_seq` | session | timeline 排序高水位 | 与 committed item 顺序一致 |
 | `invocation_seq` | llm_invocation | run 内 LLM 调用序号 | run 内递增 |
 | `retry_attempt` | llm_invocation | 重试次数 | 1-based |

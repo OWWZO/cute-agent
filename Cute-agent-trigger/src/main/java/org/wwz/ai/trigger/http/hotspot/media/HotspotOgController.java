@@ -39,7 +39,7 @@ import java.util.Set;
  * 分享图 / 海报：只对公开内容生成，强 ETag/304，按内容年龄设置缓存。
  */
 @RestController
-@RequestMapping({"/api/hotspot/og", "/api/feed/og"})
+@RequestMapping("/api/feed/og")
 public class HotspotOgController {
 
     private static final String ALLOW = "GET, HEAD, OPTIONS";
@@ -200,7 +200,7 @@ public class HotspotOgController {
         if (lookup.get().getKind() == StoryLookup.Kind.MERGED) {
             return ResponseEntity.status(308)
                     .header(HttpHeaders.LOCATION,
-                            "/api/hotspot/og/stories/" + lookup.get().getTargetPublicId() + ".png")
+                            "/api/feed/og/stories/" + lookup.get().getTargetPublicId() + ".png")
                     .header(HttpHeaders.CACHE_CONTROL, "no-store")
                     .build();
         }

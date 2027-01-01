@@ -14,10 +14,10 @@ Phase 0 产物。Technical Context 无 NEEDS CLARIFICATION 残留：全部未知
 - Rationale: 当前账本、READY 投影、INVALID 代际、全文索引多份正文复制，存储与索引膨胀、上下文错位。引用清单使刷新、断线、重启按同一条链重建。
 - Alternatives considered: 保留 Working Memory 只瘦身索引（正文复制仍在）；事件溯源全量重放装配（装配成本随历史线性增长，清单加检查点更直接）。
 
-## 决策 3：UUID 主键加 event_seq 全库自增水位线
+## 决策 3：UUID 主键加 event_seq 全库自增因果坐标（2027-01-02 修订口径）
 
-- Decision: 实体主键 CHAR(36) UUID；runtime_events.event_seq BIGINT AUTO_INCREMENT 为跨入口排序与 SSE 续传坐标；context item 以 (agent_id, seq) 唯一。
-- Rationale: UUID 不暴露数据量、跨表引用不撞；event_seq 单独承担全局顺序，各干各的。照 Muse 形态。
+- Decision: 实体主键 CHAR(36) UUID；runtime_events.event_seq BIGINT AUTO_INCREMENT 为跨入口账本因果坐标（排序与归属追溯）；SSE 续传水位为会话投影序号（SessionEventClock 发号、与快照 seq 同值），两套坐标不得混用；context item 以 (agent_id, seq) 唯一。
+- Rationale: UUID 不暴露数据量、跨表引用不撞；event_seq 单独承担全局因果顺序，续传只需会话内单调的投影序号，各干各的。照 Muse 形态。（原决策误写 event_seq 为 SSE 续传坐标，实现一直为投影序号续传，复审修订。）
 - Alternatives considered: 全自增数字 ID（暴露量级、合并数据易撞）；雪花 ID（引入时钟与节点配置，单机部署过度设计）。
 
 ## 决策 4：owner 冗余列加复合索引，热点 owner 为空为系统
@@ -74,10 +74,10 @@ Phase 0 产物。Technical Context 无 NEEDS CLARIFICATION 残留：全部未知
 - Rationale: 热点编辑流水线是产品事实，压成通用表丢语义；重复基础设施才是真收益。改名收益在形态统一，王已选全库激进版。
 - Alternatives considered: 热点原名保留只抽基础设施（王已否决，选全库激进版）。
 
-## 决策 13：前端契约同步改，SSE 以 event_seq 续传
+## 决策 13：前端契约同步改，SSE 以会话投影序号续传（2027-01-02 修订口径）
 
-- Decision: 不保旧契约、不做兼容层；SSE 断线续传坐标从 timeline 序号改 event_seq；视觉与交互形态不动。
-- Rationale: 没上生产无外部调用方，兼容层是长期负担；event_seq 是全库统一水位线，timeline 序号可重建不适合做续传坐标。
+- Decision: 不保旧契约、不做兼容层；SSE 断线续传坐标为会话投影序号（SessionEventClock 发号、帧字段 event_seq 与快照 seq 同值）；runtime_events.event_seq 是账本因果坐标，不承担续传；视觉与交互形态不动。
+- Rationale: 没上生产无外部调用方，兼容层是长期负担；投影序号与快照同值、会话内单调，断线带 last_event_seq（投影序号）即可不重不漏；账本 event_seq 跨会话跳号、投影折叠后帧序号与之不等，不适合做续传坐标。（原决策误写续传改 event_seq，复审修订。）
 - Alternatives considered: 保持旧接口后端映射（兼容转换长期维护）。
 
 ## 决策 14：保留期分层

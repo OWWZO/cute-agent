@@ -26,7 +26,7 @@ cute-agent 全部 92 张旧表按 Muse 的数据拆分语义重构：Agent 一�
 
 **Project Type**: Web 应用（Java 后端多模块 + React 前端 + Python 边车）
 
-**Performance Goals**: 上下文装配按 (agent_id, seq) 范围读加批量 join，禁止逐条查询；搜索只索引瘦文档集，memory_search 候选集先全文与结构化过滤；SSE 续传以 event_seq 为水位线，断线重连不重不漏
+**Performance Goals**: 上下文装配按 (agent_id, seq) 范围读加批量 join，禁止逐条查询；搜索只索引瘦文档集，memory_search 候选集先全文与结构化过滤；SSE 续传以会话投影序号为水位（SessionEventClock 发号、与快照 seq 同值；runtime_events.event_seq 为账本因果坐标，不承担续传），断线重连不重不漏
 
 **Constraints**: 多用户 owner 强制隔离（服务端注入，不依赖调用方）；热点为全局数据 owner 为空表示系统；敏感字段（provider state、系统提示、推理原文、凭据）不进通用读面；主密钥只来自环境变量；预留域不建表；向量后置先全文
 
@@ -128,7 +128,7 @@ specs/034-full-db-muse-alignment/  # 本规格与计划
 - 薄 session 落地：ai_agent_dialogue_session 拆为 sessions 薄表加 agent_agents 身份，旧表删除。
 - 执行链路改写新骨架：mailbox 接受提交、建 request、写 message 与 event、追加 context item；run 逻辑标识随 request 生成。
 - 验收清单：新建会话发消息、触发工具调用、刷新页面内容一致；断线重连续传不重不漏；第二账号看不到第一账号会话。
-- 退出条件：普通多轮对话与工具链真实流程全过；event_seq 水位线续传验证通过。
+- 退出条件：普通多轮对话与工具链真实流程全过；会话投影序号水位续传验证通过（event_seq 为账本因果坐标）。
 
 ### 第 2 批：上下文装配与压缩切读
 
@@ -163,7 +163,7 @@ specs/034-full-db-muse-alignment/  # 本规格与计划
 
 ### 第 5 批：timeline、附件、widget 与浏览器任务读模型
 
-- timeline 改 events 派生读模型，投影器独占写入；SSE 用 event_seq 续传；ai_agent_timeline_item 删除或降为派生缓存表（二选一在 tasks 阶段按投影实现定，默认删除）。
+- timeline 改 events 派生读模型，投影器独占写入；SSE 用会话投影序号续传（runtime_events.event_seq 为账本因果坐标）；ai_agent_timeline_item 删除或降为派生缓存表（二选一在 tasks 阶段按投影实现定，默认删除）。
 - 建 runtime_resources、runtime_message_attachments、runtime_widgets、runtime_browser_tasks；ai_agent_artifact、file_record 合并后删除；ai_agent_kernel_browser_session 迁 browser tasks。
 - chat_bindings、chat_event_transports 承接渠道表；agent_definitions、agent_capabilities、agent_volatile_context_pins 承接定义与能力表。
 - 验收清单：刷新、断线重连、历史回放、子 Agent 轨迹、附件预览、widget 状态、渠道消息、浏览器任务真实流程全过。

@@ -5,13 +5,11 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.wwz.ai.domain.agent.ledger.ISubagentLedgerRepository;
-import org.wwz.ai.domain.agent.ledger.RecoveryDecision;
 import org.wwz.ai.domain.agent.ledger.entity.DialogueRun;
 import org.wwz.ai.domain.agent.ledger.entity.LlmInvocation;
 import org.wwz.ai.domain.agent.ledger.entity.ToolInvocation;
 import org.wwz.ai.infrastructure.dao.cute.IRuntimeLedgerDao;
 
-import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -245,7 +243,20 @@ public class Batch3LedgerService implements ISubagentLedgerRepository {
         if (runtimeDao == null || sessionId == null) {
             return null;
         }
-        List<Map<String, Object>> rows = runtimeDao.queryQueuedGuidance(sessionId, agentId);
+        return mergeAndMarkGuidance(runtimeDao.queryQueuedGuidance(sessionId, agentId));
+    }
+
+    /** 运行中子 Agent loop 边界主动 drain（审计修复）：不依赖 send_message。 */
+    @Override
+    @Transactional
+    public String drainMergedGuidanceForAgent(String agentId) {
+        if (runtimeDao == null || agentId == null || agentId.isBlank()) {
+            return null;
+        }
+        return mergeAndMarkGuidance(runtimeDao.queryQueuedGuidanceByAgent(agentId));
+    }
+
+    private String mergeAndMarkGuidance(List<Map<String, Object>> rows) {
         if (rows == null || rows.isEmpty()) {
             return null;
         }
@@ -297,14 +308,9 @@ public class Batch3LedgerService implements ISubagentLedgerRepository {
         }
     }
 
-    /** 恢复判定与看门狗共用领域实现，保留静态入口兼容既有测试。 */
-    public static RecoveryDecision recoveryDecision(String state, LocalDateTime leaseUntil,
-                                                    LocalDateTime heartbeatAt, LocalDateTime now,
-                                                    int ownerGeneration, int currentGeneration) {
-        return RecoveryDecision.decide(state, leaseUntil, heartbeatAt, now,
-                ownerGeneration, currentGeneration);
-    }
-
+    // 恢复判定只保留领域 RecoveryDecision.decide 一处实现，
+    // 生产调用方为 RunSettlementWatchdog（心跳租约门控）；
+    // 启动对账走 BackgroundRunReconciler。此处不再留静态转发包装。
     /** 合并多条指导为一轮：按序编号，单条原样返回。 */
     public static String mergeGuidanceTexts(List<String> texts) {
         if (texts == null || texts.isEmpty()) {

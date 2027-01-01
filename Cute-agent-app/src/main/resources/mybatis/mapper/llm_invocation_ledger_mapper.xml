@@ -87,14 +87,15 @@
 
     <insert id="insertLlmInvocation" parameterType="org.wwz.ai.domain.agent.ledger.entity.LlmInvocation" useGeneratedKeys="true" keyProperty="id" keyColumn="legacy_id">
         INSERT INTO runtime_llm_calls (
-            llm_call_uuid, run_id, invocation_seq, retry_attempt, retry_of_llm_call_id, agent_name, step_no,
+            llm_call_uuid, owner_user_id, run_id, invocation_seq, retry_attempt, retry_of_llm_call_id, agent_name, step_no,
             call_kind, streaming, model_name, response_text, tool_call_count,
             message_count, tool_count, cache_status, cache_risk_flags,
             finish_reason, failure_code, failure_stage, status, status_code, error_text,
             started_at, first_token_at, last_chunk_at, chunk_count, stream_completed, tool_call_started,
             partial_arguments_length, finished_at, duration_ms, create_time, update_time, deleted
         ) VALUES (
-            UUID(), #{runId}, #{invocationSeq}, COALESCE(#{retryAttempt}, 1), #{retryOfInvocationId}, #{agentName}, #{stepNo},
+            UUID(), (SELECT w.owner_user_id FROM runtime_work_items w WHERE w.legacy_id = #{runId} LIMIT 1),
+            #{runId}, #{invocationSeq}, COALESCE(#{retryAttempt}, 1), #{retryOfInvocationId}, #{agentName}, #{stepNo},
             #{callKind}, #{streaming}, #{modelName}, #{responseText}, #{toolCallCount},
             #{messageCount}, #{toolCount}, #{cacheStatus}, #{cacheRiskFlags},
             #{finishReason}, #{failureCode}, #{failureStage},

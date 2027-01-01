@@ -15,7 +15,7 @@ import org.wwz.ai.application.hotspot.admin.HotspotAdminModelService;
 import java.util.Map;
 
 @RestController
-@RequestMapping({"/api/hotspot/admin/models", "/api/feed/admin/models"})
+@RequestMapping("/api/feed/admin/models")
 public class HotspotAdminModelController {
 
     private final HotspotAdminModelService service;

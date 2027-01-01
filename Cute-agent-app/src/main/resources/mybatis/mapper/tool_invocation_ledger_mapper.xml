@@ -91,12 +91,13 @@
 
     <insert id="insertToolInvocation" parameterType="org.wwz.ai.domain.agent.ledger.entity.ToolInvocation" useGeneratedKeys="true" keyProperty="id" keyColumn="legacy_id">
         INSERT INTO runtime_tool_calls (
-            tool_call_uuid, run_id, llm_call_id, provider_call_id, parent_tool_call_id, sub_agent_id, sub_agent_type,
+            tool_call_uuid, owner_user_id, run_id, llm_call_id, provider_call_id, parent_tool_call_id, sub_agent_id, sub_agent_type,
             sub_agent_description, child_session_id, child_request_id, dispatch_index, agent_name, step_no,
             tool_name, tool_provider, arguments_json, status, status_code, error_msg,
             started_at, finished_at, duration_ms, create_time, update_time, deleted
         ) VALUES (
-            UUID(), #{runId}, #{llmInvocationId}, #{toolCallId}, #{parentToolCallId}, #{subAgentId}, #{subAgentType},
+            UUID(), (SELECT w.owner_user_id FROM runtime_work_items w WHERE w.legacy_id = #{runId} LIMIT 1),
+            #{runId}, #{llmInvocationId}, #{toolCallId}, #{parentToolCallId}, #{subAgentId}, #{subAgentType},
             #{subAgentDescription}, #{childSessionId}, #{childRequestId}, COALESCE(#{dispatchIndex},0), #{agentName}, #{stepNo},
             #{toolName}, #{toolProvider}, CAST(#{inputJson} AS JSON),
             CASE COALESCE(#{status},0) WHEN 0 THEN 'running' WHEN 1 THEN 'success' WHEN 3 THEN 'timeout' ELSE 'failed' END,
@@ -107,14 +108,15 @@
 
     <insert id="batchInsertToolInvocations" useGeneratedKeys="true" keyProperty="id" keyColumn="legacy_id">
         INSERT INTO runtime_tool_calls (
-            tool_call_uuid, run_id, llm_call_id, provider_call_id, parent_tool_call_id, sub_agent_id, sub_agent_type,
+            tool_call_uuid, owner_user_id, run_id, llm_call_id, provider_call_id, parent_tool_call_id, sub_agent_id, sub_agent_type,
             sub_agent_description, child_session_id, child_request_id, dispatch_index, agent_name, step_no,
             tool_name, tool_provider, arguments_json, status, status_code, error_msg,
             started_at, finished_at, duration_ms, create_time, update_time, deleted
         ) VALUES
         <foreach collection="list" item="invocation" separator=",">
             (
-                UUID(), #{invocation.runId}, #{invocation.llmInvocationId}, #{invocation.toolCallId},
+                UUID(), (SELECT w.owner_user_id FROM runtime_work_items w WHERE w.legacy_id = #{invocation.runId} LIMIT 1),
+                #{invocation.runId}, #{invocation.llmInvocationId}, #{invocation.toolCallId},
                 #{invocation.parentToolCallId}, #{invocation.subAgentId}, #{invocation.subAgentType},
                 #{invocation.subAgentDescription}, #{invocation.childSessionId}, #{invocation.childRequestId},
                 COALESCE(#{invocation.dispatchIndex},0), #{invocation.agentName}, #{invocation.stepNo},

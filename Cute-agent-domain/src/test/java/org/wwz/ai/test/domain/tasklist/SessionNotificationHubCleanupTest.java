@@ -2,6 +2,7 @@ package org.wwz.ai.test.domain.tasklist;
 
 import org.junit.After;
 import org.junit.Assert;
+import org.junit.Before;
 import org.junit.Test;
 import org.wwz.ai.domain.agent.runtime.tasklist.SessionNotificationHub;
 import org.wwz.ai.domain.agent.runtime.tasklist.TaskNotification;
@@ -13,6 +14,13 @@ import java.util.concurrent.TimeUnit;
 
 /** 通知队列清理不得改变 FIFO、破坏跨 run 存活或丢失并发写入。 */
 public class SessionNotificationHubCleanupTest {
+
+    @Before
+    public void setUp() {
+        // Hub 是进程级静态状态且本类断言全局计数：入口先清，
+        // 防同 JVM 其他测试类（或其异步后台完成通知）残留污染计数。
+        SessionNotificationHub.clearAll();
+    }
 
     @After
     public void tearDown() {

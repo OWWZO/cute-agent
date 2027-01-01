@@ -43,6 +43,21 @@ public class LlmModelConfigRepository implements ILlmModelConfigRepository {
                 if (api != null && StringUtils.hasText(api.getApiId())) {
                     String decrypted = ProviderSecretCipher.decrypt(api.getSecretRef(), api.getSecretCiphertext());
                     if (decrypted != null) { api.setApiKey(decrypted); }
+                    if (decrypted != null && ProviderSecretCipher.needsReencrypt(
+                            api.getSecretRef(), api.getSecretCiphertext())) {
+                        // 聊天读路径同样触发 legacy-plain 自动重加密，落盘明文清零；
+                        // 回写失败只记日志，本轮仍用内存明文，不阻断模型可用性。
+                        try {
+                            ProviderSecretCipher.EncryptedSecret secret =
+                                    ProviderSecretCipher.encrypt(decrypted);
+                            api.setSecretRef(secret.secretRef());
+                            api.setSecretCiphertext(secret.secretCiphertext());
+                            aiClientApiDao.updateById(api);
+                        } catch (RuntimeException e) {
+                            log.warn("provider 密钥重加密回写失败 apiId={}: {}",
+                                    api.getApiId(), e.toString());
+                        }
+                    }
                     enabledApisById.putIfAbsent(api.getApiId(), api);
                 }
             }

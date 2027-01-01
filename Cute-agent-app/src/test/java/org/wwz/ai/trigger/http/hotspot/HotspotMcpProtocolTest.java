@@ -174,7 +174,7 @@ public class HotspotMcpProtocolTest {
     @Test
     public void protocolGuardsRejectInvalidTransportAndRequests() throws Exception {
         MockHttpServletResponse badHost = mockMvc.perform(
-                MockMvcRequestBuilders.post("/api/hotspot/mcp")
+                MockMvcRequestBuilders.post("/api/feed/mcp")
                         .header(HttpHeaders.HOST, "evil.test")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\"}"))
@@ -184,7 +184,7 @@ public class HotspotMcpProtocolTest {
                 json(badHost).path("error").asText());
 
         MockHttpServletResponse badOrigin = mockMvc.perform(
-                MockMvcRequestBuilders.post("/api/hotspot/mcp")
+                MockMvcRequestBuilders.post("/api/feed/mcp")
                         .header(HttpHeaders.HOST, "hotspot.test")
                         .header(HttpHeaders.ORIGIN, "https://evil.test")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -195,7 +195,7 @@ public class HotspotMcpProtocolTest {
                 json(badOrigin).path("error").asText());
 
         MockHttpServletResponse preflight = mockMvc.perform(
-                MockMvcRequestBuilders.options("/api/hotspot/mcp")
+                MockMvcRequestBuilders.options("/api/feed/mcp")
                         .header(HttpHeaders.HOST, "hotspot.test")
                         .header(HttpHeaders.ORIGIN, "http://localhost:5173"))
                 .andReturn().getResponse();
@@ -218,7 +218,7 @@ public class HotspotMcpProtocolTest {
         Assert.assertEquals(-32601, json(listen).path("error").path("code").asInt());
 
         MockHttpServletResponse get = mockMvc.perform(
-                MockMvcRequestBuilders.get("/api/hotspot/mcp")
+                MockMvcRequestBuilders.get("/api/feed/mcp")
                         .header(HttpHeaders.HOST, "hotspot.test"))
                 .andReturn().getResponse();
         Assert.assertEquals(405, get.getStatus());
@@ -238,7 +238,7 @@ public class HotspotMcpProtocolTest {
         Assert.assertEquals(-32602, unknownTool.path("error").path("code").asInt());
 
         MockHttpServletResponse headerName = mockMvc.perform(
-                MockMvcRequestBuilders.post("/api/hotspot/mcp")
+                MockMvcRequestBuilders.post("/api/feed/mcp")
                         .header(HttpHeaders.HOST, "hotspot.test")
                         .header("MCP-Method", "tools/call")
                         .header("MCP-Name", "hotspot_get_hot_topics")
@@ -251,7 +251,7 @@ public class HotspotMcpProtocolTest {
     }
 
     private MockHttpServletResponse post(String body) throws Exception {
-        MockHttpServletRequestBuilder request = MockMvcRequestBuilders.post("/api/hotspot/mcp")
+        MockHttpServletRequestBuilder request = MockMvcRequestBuilders.post("/api/feed/mcp")
                 .header(HttpHeaders.HOST, "hotspot.test")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(body);

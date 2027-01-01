@@ -13,7 +13,7 @@ import org.wwz.ai.application.hotspot.admin.HotspotGroupingCorrectionService;
 import java.util.Map;
 
 @RestController
-@RequestMapping({"/api/hotspot/admin", "/api/feed/admin"})
+@RequestMapping("/api/feed/admin")
 public class HotspotAdminGroupingController {
 
     private final HotspotGroupingCorrectionService service;

@@ -111,7 +111,7 @@ public class HotspotSelectedSyncService {
             if (token == null || !"page".equals(token.getString("k"))
                     || !epoch.equals(token.getString("e"))) {
                 throw new HotspotPublicException(HotspotPublicException.Code.SNAPSHOT_REQUIRED,
-                        "Missing or invalid v1 cursor; fetch /api/hotspot/v1/selected/snapshot first.");
+                        "Missing or invalid v1 cursor; fetch /api/feed/v1/selected/snapshot first.");
             }
             Long w = token.getLong("w");
             String tokenFields = token.getString("f");
@@ -121,11 +121,11 @@ public class HotspotSelectedSyncService {
             if (w == null || w < 0 || w > currentWatermark || articleId == null
                     || articleId.isBlank() || asOfToken == null) {
                 throw new HotspotPublicException(HotspotPublicException.Code.SNAPSHOT_REQUIRED,
-                        "Missing or invalid v1 cursor; fetch /api/hotspot/v1/selected/snapshot first.");
+                        "Missing or invalid v1 cursor; fetch /api/feed/v1/selected/snapshot first.");
             }
             if (!"default".equals(tokenFields) && !"minimal".equals(tokenFields)) {
                 throw new HotspotPublicException(HotspotPublicException.Code.SNAPSHOT_REQUIRED,
-                        "Missing or invalid v1 cursor; fetch /api/hotspot/v1/selected/snapshot first.");
+                        "Missing or invalid v1 cursor; fetch /api/feed/v1/selected/snapshot first.");
             }
             if (fields != null && !fields.equals(tokenFields)) {
                 throw new HotspotPublicException(HotspotPublicException.Code.INVALID_CURSOR,
@@ -180,13 +180,13 @@ public class HotspotSelectedSyncService {
         }
         if (cursor == null || cursor.isBlank()) {
             throw new HotspotPublicException(HotspotPublicException.Code.SNAPSHOT_REQUIRED,
-                    "Missing or invalid v1 cursor; fetch /api/hotspot/v1/selected/snapshot first.");
+                    "Missing or invalid v1 cursor; fetch /api/feed/v1/selected/snapshot first.");
         }
         JSONObject token = HotspotCursorCodec.decode(cursor);
         if (token == null || !"sync".equals(token.getString("k"))
                 || !repository.selectedLedgerEpoch().equals(token.getString("e"))) {
             throw new HotspotPublicException(HotspotPublicException.Code.SNAPSHOT_REQUIRED,
-                    "Missing or invalid v1 cursor; fetch /api/hotspot/v1/selected/snapshot first.");
+                    "Missing or invalid v1 cursor; fetch /api/feed/v1/selected/snapshot first.");
         }
         Long watermark = token.getLong("w");
         String fields = token.getString("f");
@@ -194,7 +194,7 @@ public class HotspotSelectedSyncService {
         if (watermark == null || watermark < 0 || watermark > currentWatermark
                 || (!"default".equals(fields) && !"minimal".equals(fields))) {
             throw new HotspotPublicException(HotspotPublicException.Code.SNAPSHOT_REQUIRED,
-                    "Missing or invalid v1 cursor; fetch /api/hotspot/v1/selected/snapshot first.");
+                    "Missing or invalid v1 cursor; fetch /api/feed/v1/selected/snapshot first.");
         }
         boolean minimal = "minimal".equals(fields);
         List<SelectedLedgerRow> rows = repository.listSelectedLedgerAfter(watermark, limit + 1);

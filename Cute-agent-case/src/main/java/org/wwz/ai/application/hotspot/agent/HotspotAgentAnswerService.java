@@ -46,7 +46,7 @@ public class HotspotAgentAnswerService {
     public String guide() {
         String site = properties.getSiteName();
         String base = properties.getSiteUrl();
-        String agent = base + "/api/hotspot/v1/agent";
+        String agent = base + "/api/feed/v1/agent";
         List<String> categories = new ArrayList<>(HotspotPublicTaxonomy.keys(industry));
         String sample = categories.size() >= 2 ? categories.get(categories.size() - 2)
                 : categories.get(0);
@@ -83,13 +83,13 @@ public class HotspotAgentAnswerService {
         lines.add("");
         lines.add("## 给程序同步用的 JSON 与其它出口");
         lines.add("");
-        lines.add("- 公开 API：`" + base + "/api/hotspot/v1/items`、`/hot-topics`、`/stories/{publicId}`、"
+        lines.add("- 公开 API：`" + base + "/api/feed/v1/items`、`/hot-topics`、`/stories/{publicId}`、"
                 + "`/dailies`、`/weeklies`、`/monthlies`、`/selected/snapshot`、`/selected/changes`。");
-        lines.add("- OpenAPI 规范：" + base + "/api/hotspot/openapi-v1.json");
-        lines.add("- MCP 服务：" + base + "/api/hotspot/mcp（无状态 Streamable HTTP，7 个只读工具）。");
-        lines.add("- RSS：" + base + "/api/hotspot/feed.xml、/api/hotspot/feed/full.xml、"
-                + "/api/hotspot/feed/all.xml、/api/hotspot/feed/daily.xml、"
-                + "/api/hotspot/feed/weekly.xml、/api/hotspot/feed/monthly.xml。");
+        lines.add("- OpenAPI 规范：" + base + "/api/feed/openapi-v1.json");
+        lines.add("- MCP 服务：" + base + "/api/feed/mcp（无状态 Streamable HTTP，7 个只读工具）。");
+        lines.add("- RSS：" + base + "/api/feed/feed.xml、/api/feed/feed/full.xml、"
+                + "/api/feed/feed/all.xml、/api/feed/feed/daily.xml、"
+                + "/api/feed/feed/weekly.xml、/api/feed/feed/monthly.xml。");
         lines.add("- 站点入口：" + base + "/hotspot、Agent 接入页：" + base + "/hotspot/agent。");
         lines.add("");
         lines.add("## 目前查不到的");
@@ -111,7 +111,7 @@ public class HotspotAgentAnswerService {
                 + "没有命令行时，用你的联网读取工具打开同一地址。");
         lines.add("- 5xx 或超时等几秒再试一次，仍失败就告诉用户 " + site + " 暂时不可用，并附 " + base + "。");
         lines.add("- 要写程序做定时同步、推送或维护本地副本，改用 JSON 接口："
-                + base + "/api/hotspot/openapi-v1.json。");
+                + base + "/api/feed/openapi-v1.json。");
         lines.add("");
         lines.add("## 使用规则");
         lines.add("");
@@ -196,7 +196,7 @@ public class HotspotAgentAnswerService {
             String storyId = item.storyPublicId();
             if (via == Via.HTTP) {
                 data.add("   来龙去脉：" + properties.getSiteUrl()
-                        + "/api/hotspot/v1/agent/stories/" + storyId);
+                        + "/api/feed/v1/agent/stories/" + storyId);
             } else {
                 data.add("   来龙去脉：hotspot_get_story，public_id=" + storyId);
             }
@@ -241,7 +241,7 @@ public class HotspotAgentAnswerService {
                 if (via == Via.HTTP) {
                     data.add("- " + link.title() + "："
                             + properties.getSiteUrl()
-                            + "/api/hotspot/v1/agent/stories/" + link.publicId());
+                            + "/api/feed/v1/agent/stories/" + link.publicId());
                 } else {
                     data.add("- " + link.title() + "：public_id=" + link.publicId());
                 }
@@ -332,7 +332,7 @@ public class HotspotAgentAnswerService {
         allHints.add("日报是每日 08:00 发布的固定期次，不等于“过去 24 小时”的滚动列表。");
         allHints.add(via == Via.HTTP
                 ? "要其它日期的日报，请求 " + properties.getSiteUrl()
-                + "/api/hotspot/v1/agent/daily/YYYY-MM-DD（有效日期）；没有就如实说，不要换一天冒充。"
+                + "/api/feed/v1/agent/daily/YYYY-MM-DD（有效日期）；没有就如实说，不要换一天冒充。"
                 : "要其它日期的日报，传 date=YYYY-MM-DD（有效日期）；没有就如实说，不要换一天冒充。");
         allHints.add(NO_INTERNALS);
         return answer(header, data.isEmpty() ? null : data, allHints, via);
@@ -379,7 +379,7 @@ public class HotspotAgentAnswerService {
                 : " " + key + " ";
         String title = properties.getSiteName() + " " + name + " · " + key;
         String other = via == Via.HTTP
-                ? "请求 " + properties.getSiteUrl() + "/api/hotspot/v1/agent/"
+                ? "请求 " + properties.getSiteUrl() + "/api/feed/v1/agent/"
                 + (kind == ReportKind.WEEKLY ? "weekly/YYYY-Www" : "monthly/YYYY-MM")
                 + "（有效的" + (kind == ReportKind.WEEKLY ? "周，例如 2026-W39" : "月份，例如 2026-09") + "）"
                 : "传 " + (kind == ReportKind.WEEKLY ? "week=YYYY-Www" : "month=YYYY-MM")

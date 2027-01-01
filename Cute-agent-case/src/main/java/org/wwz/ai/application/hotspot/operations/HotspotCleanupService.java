@@ -5,6 +5,7 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.wwz.ai.domain.hotspot.admin.port.HotspotAdminPort;
 import org.wwz.ai.domain.hotspot.operations.HotspotRetentionRepository;
+import org.wwz.ai.domain.hotspot.operations.port.SchedulerJobRunPort;
 import org.wwz.ai.types.hotspot.config.HotspotProperties;
 
 import java.nio.file.Path;
@@ -36,6 +37,13 @@ public class HotspotCleanupService {
     public static final int DERIVED_CACHE_DAYS = 7;
     public static final long DERIVED_CACHE_MAX_BYTES = 4L * 1024 * 1024 * 1024;
 
+    private SchedulerJobRunPort jobRunPort;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setJobRunPort(SchedulerJobRunPort jobRunPort) {
+        this.jobRunPort = jobRunPort;
+    }
+
     private final HotspotRetentionRepository repository;
     private final HotspotAdminPort adminPort;
     private final HotspotProperties properties;
@@ -50,11 +58,37 @@ public class HotspotCleanupService {
 
     @Scheduled(cron = "${hotspot.cleanup.cron:0 15 3 * * *}")
     public void scheduledCleanup() {
+        Instant startedAt = Instant.now();
         try {
             Map<String, Integer> result = cleanup();
             log.info("Hotspot daily cleanup finished: {}", result);
+            recordJobRun("completed", startedAt, result, null);
         } catch (RuntimeException e) {
             log.error("Hotspot daily cleanup failed: {}", e.getMessage(), e);
+            recordJobRun("failed", startedAt, null, e.getMessage());
+        }
+    }
+
+    private void recordJobRun(String status, Instant startedAt,
+                              Map<String, Integer> result, String error) {
+        if (jobRunPort == null) {
+            return;
+        }
+        try {
+            StringBuilder detail = new StringBuilder("{");
+            if (result != null) {
+                result.forEach((key, value) -> {
+                    if (detail.length() > 1) {
+                        detail.append(',');
+                    }
+                    detail.append('"').append(key).append("\":").append(value);
+                });
+            }
+            detail.append('}');
+            jobRunPort.record("hotspot_cleanup", status, startedAt, Instant.now(),
+                    detail.toString(), error);
+        } catch (RuntimeException e) {
+            log.warn("record hotspot_cleanup job run failed: {}", e.getMessage());
         }
     }
 

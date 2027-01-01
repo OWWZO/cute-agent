@@ -80,7 +80,7 @@ public class HotspotAdminContractTest {
                 "page", 2, "pageSize", 10, "total", 12L, "rows", List.of(),
                 "stats", Map.of("total", 12, "enabled", 8, "degraded", 1, "failing", 1),
                 "useLabels", List.of("editorial")));
-        var result = mockMvc.perform(MockMvcRequestBuilders.get("/api/hotspot/admin/sources")
+        var result = mockMvc.perform(MockMvcRequestBuilders.get("/api/feed/admin/sources")
                         .param("page", "2").param("pageSize", "10"))
                 .andReturn().getResponse();
         Assert.assertEquals(200, result.getStatus());
@@ -96,7 +96,7 @@ public class HotspotAdminContractTest {
         Mockito.when(contentService.override(Mockito.eq("a1"), Mockito.anyMap(),
                         Mockito.anyString(), Mockito.anyString()))
                 .thenThrow(new HotspotException(HotspotErrorCode.VERSION_CONFLICT, "版本冲突"));
-        var result = mockMvc.perform(MockMvcRequestBuilders.post("/api/hotspot/admin/content/a1/override")
+        var result = mockMvc.perform(MockMvcRequestBuilders.post("/api/feed/admin/content/a1/override")
                         .contentType(MediaType.APPLICATION_JSON)
                         .header("X-Request-Id", "req-1")
                         .content("{\"version\":0,\"fields\":{\"title\":\"x\"},\"reason\":\"更正\"}")
@@ -112,7 +112,7 @@ public class HotspotAdminContractTest {
     public void invalidRequestUsesResponseWrapper() throws Exception {
         Mockito.when(sourceService.create(Mockito.anyMap(), Mockito.anyString(), Mockito.anyString()))
                 .thenThrow(new HotspotException(HotspotErrorCode.INVALID_REQUEST, "配置不合法"));
-        var result = mockMvc.perform(MockMvcRequestBuilders.post("/api/hotspot/admin/sources")
+        var result = mockMvc.perform(MockMvcRequestBuilders.post("/api/feed/admin/sources")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"id\":\"x\"}")
                         .requestAttr(AuthenticationFilter.AUTHENTICATION_ATTRIBUTE, admin()))
@@ -130,7 +130,7 @@ public class HotspotAdminContractTest {
                 .thenReturn(org.wwz.ai.domain.hotspot.model.Job.builder()
                         .id(7L).queue("content.analyze").status(
                                 org.wwz.ai.types.hotspot.enums.JobStatus.PENDING).build());
-        var result = mockMvc.perform(MockMvcRequestBuilders.post("/api/hotspot/admin/jobs/7/retry")
+        var result = mockMvc.perform(MockMvcRequestBuilders.post("/api/feed/admin/jobs/7/retry")
                         .contentType(MediaType.APPLICATION_JSON)
                         .header("X-Request-Id", "req-retry")
                         .content("{\"reason\":\"模型恢复\"}")
@@ -148,7 +148,7 @@ public class HotspotAdminContractTest {
     public void jobsEndpointReturnsPagination() throws Exception {
         Mockito.when(runsService.listJobs(Mockito.anyMap())).thenReturn(Map.of(
                 "page", 1, "pageSize", 20, "total", 3L, "rows", List.of()));
-        var result = mockMvc.perform(MockMvcRequestBuilders.get("/api/hotspot/admin/jobs")
+        var result = mockMvc.perform(MockMvcRequestBuilders.get("/api/feed/admin/jobs")
                         .param("queue", "content.analyze").param("status", "failed"))
                 .andReturn().getResponse();
         Assert.assertEquals(200, result.getStatus());
@@ -165,7 +165,7 @@ public class HotspotAdminContractTest {
         Mockito.when(settingsService.patchBudget(Mockito.eq("llm"), Mockito.anyMap(),
                         Mockito.eq("admin-1"), Mockito.anyString()))
                 .thenReturn(Map.of("service", "llm", "perMinute", 5));
-        var result = mockMvc.perform(MockMvcRequestBuilders.patch("/api/hotspot/admin/budgets/llm")
+        var result = mockMvc.perform(MockMvcRequestBuilders.patch("/api/feed/admin/budgets/llm")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"perMinute\":5,\"perHour\":50,\"perDay\":500,\"reason\":\"降预算\"}")
                         .requestAttr(AuthenticationFilter.AUTHENTICATION_ATTRIBUTE, admin()))
@@ -183,7 +183,7 @@ public class HotspotAdminContractTest {
         Mockito.when(modelService.switchModel(Mockito.eq("analysis"), Mockito.anyMap(),
                         Mockito.anyString(), Mockito.anyString()))
                 .thenReturn(Map.of("capability", "analysis", "model", "gpt-4o", "previous", "default"));
-        var result = mockMvc.perform(MockMvcRequestBuilders.patch("/api/hotspot/admin/models/analysis")
+        var result = mockMvc.perform(MockMvcRequestBuilders.patch("/api/feed/admin/models/analysis")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"model\":\"gpt-4o\",\"reason\":\"切模型\"}")
                         .requestAttr(AuthenticationFilter.AUTHENTICATION_ATTRIBUTE, admin()))

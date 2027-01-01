@@ -29,7 +29,7 @@ superseded_by:
 
 ### 运行时账本/事件/搜索（27）
 
-`runtime_providers`、`runtime_provider_models`、`runtime_tool_servers`、`runtime_derived_versions`、`runtime_requests`、`runtime_messages`、`runtime_events`、`runtime_event_payload_fields`、`runtime_outbox`、`runtime_writer_epoch`、`runtime_maintenance_markers`、`runtime_tool_calls`、`runtime_tool_outputs`、`runtime_tool_output_payloads`、`runtime_llm_calls`、`runtime_llm_provider_state`、`runtime_llm_reasoning`、`runtime_work_items`、`runtime_agent_todo_snapshots`、`runtime_interactions`、`runtime_search_documents`、`runtime_summaries`、`runtime_resources`、`runtime_message_attachments`、`runtime_widgets`、`runtime_browser_tasks`、`runtime_cuteui_repair_intents`
+`runtime_providers`、`runtime_provider_models`、`runtime_tool_servers`、`runtime_derived_versions`、`runtime_requests`、`runtime_messages`、`runtime_events`、`runtime_outbox`、`runtime_writer_epoch`、`runtime_maintenance_markers`、`runtime_tool_calls`、`runtime_tool_outputs`、`runtime_tool_output_payloads`、`runtime_llm_calls`、`runtime_llm_provider_state`、`runtime_llm_reasoning`、`runtime_work_items`、`runtime_agent_todo_snapshots`、`runtime_interactions`、`runtime_search_documents`、`runtime_summaries`、`runtime_resources`、`runtime_message_attachments`、`runtime_widgets`、`runtime_browser_tasks`、`runtime_cuteui_repair_intents`
 
 ### 问数（4）
 

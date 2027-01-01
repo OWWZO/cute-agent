@@ -14,7 +14,7 @@ describe("Hotspot ItemDetailContent", () => {
     expect(html).toContain("OpenAI 发布 GPT-5.2");
     expect(html).toContain("这是完整的中文正文");
     expect(html).toContain("导出 Markdown");
-    expect(html).toContain("/api/hotspot/site/items/item-1/markdown");
+    expect(html).toContain("/api/feed/site/items/item-1/markdown");
     expect(html).toContain("/hotspot/story/story-1");
     expect(html).toContain("/hotspot/daily/2026-12-22");
     expect(html).toContain("OpenAI / ChatGPT");

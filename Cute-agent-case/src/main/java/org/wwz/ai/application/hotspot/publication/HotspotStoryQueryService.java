@@ -71,7 +71,7 @@ public class HotspotStoryQueryService {
         if (page > pageCount) {
             throw new HotspotPublicException(HotspotPublicException.Code.REDIRECT,
                     "stories page not found", null,
-                    "/api/hotspot/site/stories?page=" + pageCount);
+                    "/api/feed/site/stories?page=" + pageCount);
         }
         Instant now = Instant.now();
         List<StoryArchiveRow> rows = repository.listPublicStories(
@@ -143,7 +143,7 @@ public class HotspotStoryQueryService {
         if (lookup.getKind() == StoryLookup.Kind.MERGED) {
             throw new HotspotPublicException(HotspotPublicException.Code.MERGED,
                     "story was merged", null,
-                    "/api/hotspot/site/stories/" + lookup.getTargetPublicId());
+                    "/api/feed/site/stories/" + lookup.getTargetPublicId());
         }
         Story story = repository.findStory(lookup.getStoryId()).orElseThrow(
                 () -> new HotspotPublicException(HotspotPublicException.Code.NOT_FOUND,

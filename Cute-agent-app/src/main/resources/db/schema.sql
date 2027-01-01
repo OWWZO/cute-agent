@@ -1248,7 +1248,7 @@ CREATE TABLE IF NOT EXISTS agent_context_items (
     run_id VARCHAR(128) NULL,
     work_id VARCHAR(128) NULL,
     event_seq BIGINT NULL COMMENT '对应事件',
-    message_id VARCHAR(128) NULL,
+    message_id CHAR(36) NULL,
     tool_call_id VARCHAR(128) NULL,
     tool_output_id VARCHAR(128) NULL,
     llm_call_id VARCHAR(128) NULL,
@@ -1274,7 +1274,7 @@ CREATE TABLE IF NOT EXISTS agent_runtime_state (
     current_context_seq BIGINT NOT NULL DEFAULT 0 COMMENT '当前清单位置',
     last_event_seq BIGINT NOT NULL DEFAULT 0 COMMENT '最后事件',
     active_compaction_id CHAR(36) NULL COMMENT '生效压缩检查点',
-    latest_user_message_id VARCHAR(128) NULL COMMENT '最近用户消息',
+    latest_user_message_id CHAR(36) NULL COMMENT '最近用户消息',
     timeline_seq BIGINT NOT NULL DEFAULT 0 COMMENT 'committed timeline 分配器',
     updated_at DATETIME(3) NOT NULL,
     PRIMARY KEY (agent_id),
@@ -1282,7 +1282,7 @@ CREATE TABLE IF NOT EXISTS agent_runtime_state (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Agent 当前位置';
 
 CREATE TABLE IF NOT EXISTS agent_compactions (
-    compaction_id VARCHAR(128) NOT NULL COMMENT 'UUID',
+    compaction_id CHAR(36) NOT NULL COMMENT 'UUID',
     owner_user_id VARCHAR(64) NOT NULL COMMENT '归属',
     session_id VARCHAR(128) NOT NULL COMMENT '会话',
     agent_id CHAR(36) NOT NULL COMMENT 'Agent',
@@ -1293,7 +1293,7 @@ CREATE TABLE IF NOT EXISTS agent_compactions (
     replaced_last_seq BIGINT NOT NULL COMMENT '被替代范围止（空范围时小于起）',
     first_kept_seq BIGINT NOT NULL COMMENT '保留起点',
     checkpoint_context_item_id CHAR(36) NULL COMMENT '摘要条目（本批不建副本条目，留空）',
-    previous_compaction_id VARCHAR(128) NULL COMMENT '上一检查点',
+    previous_compaction_id CHAR(36) NULL COMMENT '上一检查点',
     tokens_before INT NOT NULL DEFAULT 0,
     tokens_after INT NOT NULL DEFAULT 0,
     threshold_tokens INT NOT NULL DEFAULT 0,
@@ -1326,13 +1326,13 @@ CREATE TABLE IF NOT EXISTS sessions (
     parent_session_id VARCHAR(128) NULL,
     root_session_id VARCHAR(128) NULL,
     binding_id BIGINT NULL COMMENT '渠道绑定，chat_bindings 落地后迁出',
-    channel_chat_type VARCHAR(32) NULL,
-    channel_target_id VARCHAR(128) NULL,
+    channel_chat_type VARCHAR(32) NULL COMMENT '渠道回复路由真相，chat_bindings 无此列、target 语义不同，暂不迁出',
+    channel_target_id VARCHAR(128) NULL COMMENT '渠道回复目标，与 chat_bindings.external_chat_id 语义不同，暂不迁出',
     channel_last_msg_id VARCHAR(128) NULL,
     channel_last_received_at DATETIME(3) NULL,
     latest_request_id VARCHAR(128) NULL,
-    latest_query_text MEDIUMTEXT NULL,
-    latest_summary_text MEDIUMTEXT NULL,
+    latest_query_text MEDIUMTEXT NULL COMMENT '列表/搜索缓存，带结算语义，不改 join 派生',
+    latest_summary_text MEDIUMTEXT NULL COMMENT '列表缓存，摘要失败不覆盖，不改 join 派生',
     run_count INT NOT NULL DEFAULT 0,
     finished_run_count INT NOT NULL DEFAULT 0,
     failed_run_count INT NOT NULL DEFAULT 0,
@@ -1370,7 +1370,7 @@ CREATE TABLE IF NOT EXISTS runtime_requests (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='请求因果链';
 
 CREATE TABLE IF NOT EXISTS runtime_messages (
-    message_id VARCHAR(128) NOT NULL,
+    message_id CHAR(36) NOT NULL COMMENT 'UUID（nameUUID 派生）',
     owner_user_id VARCHAR(64) NOT NULL COMMENT '归属',
     session_id VARCHAR(128) NOT NULL,
     agent_id CHAR(36) NOT NULL,
@@ -1393,7 +1393,7 @@ CREATE TABLE IF NOT EXISTS runtime_messages (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='消息正文 canonical';
 
 CREATE TABLE IF NOT EXISTS runtime_events (
-    event_seq BIGINT NOT NULL AUTO_INCREMENT COMMENT '全库水位线',
+    event_seq BIGINT NOT NULL AUTO_INCREMENT COMMENT '账本因果坐标（非 SSE 续传水位，续传为会话投影序号）',
     event_id CHAR(36) NOT NULL DEFAULT (UUID()) COMMENT 'UUID',
     owner_user_id VARCHAR(64) NULL COMMENT '归属，空为系统',
     event_kind VARCHAR(32) NOT NULL DEFAULT 'system' COMMENT 'message/tool/llm/work/memory/system/audit',
@@ -1405,7 +1405,7 @@ CREATE TABLE IF NOT EXISTS runtime_events (
     request_id VARCHAR(128) NULL,
     root_request_id VARCHAR(128) NULL,
     parent_request_id VARCHAR(128) NULL,
-    message_id VARCHAR(128) NULL,
+    message_id CHAR(36) NULL,
     parent_message_id VARCHAR(128) NULL,
     reply_to_message_id VARCHAR(128) NULL,
     source VARCHAR(32) NOT NULL DEFAULT 'system' COMMENT 'web/channel/background/scheduler/system',
@@ -1430,15 +1430,6 @@ CREATE TABLE IF NOT EXISTS runtime_events (
     KEY idx_events_audit_subject (subject, event_seq DESC),
     KEY idx_events_kind_created (event_kind, created_at DESC, action)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='统一事件账本';
-
-CREATE TABLE IF NOT EXISTS runtime_event_payload_fields (
-    event_seq BIGINT NOT NULL,
-    owner_user_id VARCHAR(64) NULL,
-    field_key VARCHAR(128) NOT NULL,
-    field_value VARCHAR(512) NOT NULL,
-    PRIMARY KEY (event_seq, field_key),
-    KEY idx_event_fields_owner_key_value (owner_user_id, field_key, field_value)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='事件载荷字段派生投影';
 
 CREATE TABLE IF NOT EXISTS runtime_outbox (
     outbox_id CHAR(36) NOT NULL DEFAULT (UUID()) COMMENT 'UUID',
@@ -1501,7 +1492,7 @@ CREATE TABLE IF NOT EXISTS runtime_maintenance_markers (
 CREATE TABLE IF NOT EXISTS runtime_tool_calls (
     legacy_id BIGINT NOT NULL AUTO_INCREMENT COMMENT '数值主键，既有 tool_invocation_id 引用',
     tool_call_uuid CHAR(36) NOT NULL COMMENT 'canonical UUID',
-    owner_user_id VARCHAR(64) NULL COMMENT '归属，run 结算时回填',
+    owner_user_id VARCHAR(64) NOT NULL COMMENT '归属，插入时由 run 派生',
     session_id VARCHAR(128) NULL,
     agent_id VARCHAR(128) NULL,
     request_id VARCHAR(128) NULL,
@@ -1542,7 +1533,7 @@ CREATE TABLE IF NOT EXISTS runtime_tool_calls (
 
 CREATE TABLE IF NOT EXISTS runtime_tool_outputs (
     tool_output_id CHAR(36) NOT NULL COMMENT 'UUID',
-    owner_user_id VARCHAR(64) NULL,
+    owner_user_id VARCHAR(64) NOT NULL,
     tool_call_id VARCHAR(128) NOT NULL COMMENT 'provider toolCallId',
     tool_call_legacy_id BIGINT NOT NULL COMMENT 'runtime_tool_calls.legacy_id',
     status VARCHAR(32) NOT NULL DEFAULT 'running',
@@ -1560,7 +1551,7 @@ CREATE TABLE IF NOT EXISTS runtime_tool_outputs (
 
 CREATE TABLE IF NOT EXISTS runtime_tool_output_payloads (
     payload_id CHAR(36) NOT NULL COMMENT 'UUID',
-    owner_user_id VARCHAR(64) NULL,
+    owner_user_id VARCHAR(64) NOT NULL,
     tool_output_id VARCHAR(128) NULL,
     tool_invocation_id BIGINT NULL COMMENT 'runtime_tool_calls.legacy_id',
     run_id BIGINT NULL,
@@ -1585,7 +1576,7 @@ CREATE TABLE IF NOT EXISTS runtime_tool_output_payloads (
 
 CREATE TABLE IF NOT EXISTS agent_subagent_spawns (
     spawn_id CHAR(36) NOT NULL COMMENT 'UUID',
-    owner_user_id VARCHAR(64) NULL,
+    owner_user_id VARCHAR(64) NOT NULL,
     parent_agent_id VARCHAR(128) NOT NULL,
     child_agent_id VARCHAR(128) NOT NULL,
     parent_session_id VARCHAR(128) NOT NULL,
@@ -1615,7 +1606,7 @@ CREATE TABLE IF NOT EXISTS agent_subagent_spawns (
 CREATE TABLE IF NOT EXISTS runtime_llm_calls (
     legacy_id BIGINT NOT NULL AUTO_INCREMENT COMMENT '数值主键，既有 llm_invocation_id 引用',
     llm_call_uuid CHAR(36) NOT NULL DEFAULT (UUID()),
-    owner_user_id VARCHAR(64) NULL,
+    owner_user_id VARCHAR(64) NULL COMMENT '归属，Agent 调用插入时由 run 派生；热点付费回执行为空为系统',
     session_id VARCHAR(128) NULL,
     agent_id VARCHAR(128) NULL,
     request_id VARCHAR(128) NULL,
@@ -1697,7 +1688,7 @@ CREATE TABLE IF NOT EXISTS runtime_llm_provider_state (
 
 CREATE TABLE IF NOT EXISTS runtime_llm_reasoning (
     llm_call_id BIGINT NOT NULL COMMENT 'runtime_llm_calls.legacy_id，隔离长期存',
-    owner_user_id VARCHAR(64) NULL,
+    owner_user_id VARCHAR(64) NOT NULL,
     reasoning_text MEDIUMTEXT NULL,
     created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
     updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
@@ -1706,7 +1697,7 @@ CREATE TABLE IF NOT EXISTS runtime_llm_reasoning (
 
 CREATE TABLE IF NOT EXISTS agent_token_usage (
     usage_id CHAR(36) NOT NULL COMMENT 'UUID',
-    owner_user_id VARCHAR(64) NULL,
+    owner_user_id VARCHAR(64) NOT NULL,
     agent_id VARCHAR(128) NULL,
     session_id VARCHAR(128) NULL,
     request_id VARCHAR(128) NULL,
@@ -1890,7 +1881,7 @@ CREATE TABLE IF NOT EXISTS runtime_work_items (
 CREATE TABLE IF NOT EXISTS agent_message_mailbox (
     legacy_id BIGINT NOT NULL AUTO_INCREMENT,
     submission_id CHAR(36) NOT NULL,
-    owner_user_id VARCHAR(64) NULL,
+    owner_user_id VARCHAR(64) NULL COMMENT '归属，插入时由 session 派生；未绑定渠道的系统/外部唤醒行可空',
     session_id VARCHAR(128) NOT NULL,
     agent_id VARCHAR(128) NULL,
     accepted_ordinal BIGINT NOT NULL DEFAULT 0,
@@ -1929,7 +1920,7 @@ CREATE TABLE IF NOT EXISTS agent_message_mailbox (
 CREATE TABLE IF NOT EXISTS agent_ancestors (
     agent_id VARCHAR(128) NOT NULL COMMENT '后代',
     ancestor_agent_id VARCHAR(128) NOT NULL COMMENT '祖先',
-    owner_user_id VARCHAR(64) NULL,
+    owner_user_id VARCHAR(64) NOT NULL,
     distance INT NOT NULL COMMENT '父为 1',
     PRIMARY KEY (agent_id, ancestor_agent_id),
     KEY idx_ancestors_ancestor_distance (ancestor_agent_id, distance),
@@ -1938,7 +1929,7 @@ CREATE TABLE IF NOT EXISTS agent_ancestors (
 
 CREATE TABLE IF NOT EXISTS agent_subagent_progress (
     child_agent_id VARCHAR(128) NOT NULL,
-    owner_user_id VARCHAR(64) NULL,
+    owner_user_id VARCHAR(64) NOT NULL,
     parent_agent_id VARCHAR(128) NULL,
     parent_session_id VARCHAR(128) NULL,
     child_session_id VARCHAR(128) NULL,
@@ -1982,7 +1973,7 @@ CREATE TABLE IF NOT EXISTS agent_subagent_progress_tool_events (
 
 CREATE TABLE IF NOT EXISTS runtime_agent_todo_snapshots (
     snapshot_id CHAR(36) NOT NULL,
-    owner_user_id VARCHAR(64) NULL,
+    owner_user_id VARCHAR(64) NOT NULL,
     agent_id VARCHAR(128) NOT NULL COMMENT '会话 Agent 标识，沿 session_id',
     session_id VARCHAR(128) NOT NULL,
     snapshot_no INT NOT NULL,
@@ -1995,7 +1986,7 @@ CREATE TABLE IF NOT EXISTS runtime_agent_todo_snapshots (
 
 CREATE TABLE IF NOT EXISTS agent_recovery_owners (
     recovery_owner_id CHAR(36) NOT NULL,
-    owner_user_id VARCHAR(64) NULL,
+    owner_user_id VARCHAR(64) NOT NULL,
     recovery_class VARCHAR(32) NOT NULL DEFAULT 'run',
     agent_id VARCHAR(128) NOT NULL,
     session_id VARCHAR(128) NULL,
@@ -2012,7 +2003,7 @@ CREATE TABLE IF NOT EXISTS agent_recovery_owners (
 
 CREATE TABLE IF NOT EXISTS agent_restart_checkpoints (
     checkpoint_id CHAR(36) NOT NULL,
-    owner_user_id VARCHAR(64) NULL,
+    owner_user_id VARCHAR(64) NOT NULL,
     agent_id VARCHAR(128) NOT NULL,
     session_id VARCHAR(128) NULL,
     mode VARCHAR(64) NOT NULL COMMENT '检查点种类 / session_state kind',
@@ -2029,7 +2020,7 @@ CREATE TABLE IF NOT EXISTS agent_restart_checkpoints (
 CREATE TABLE IF NOT EXISTS runtime_interactions (
     legacy_id BIGINT NOT NULL AUTO_INCREMENT,
     interaction_id VARCHAR(128) NOT NULL COMMENT 'approval/question/control 对外 ID',
-    owner_user_id VARCHAR(64) NULL,
+    owner_user_id VARCHAR(64) NOT NULL,
     session_id VARCHAR(128) NOT NULL,
     agent_id VARCHAR(128) NULL,
     request_id VARCHAR(128) NULL COMMENT 'source_request_id',
@@ -2070,7 +2061,7 @@ CREATE TABLE IF NOT EXISTS runtime_interactions (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='HITL 三合一 interactions（spec 034 第3批）';
 
 CREATE TABLE IF NOT EXISTS memory_claims (
-    claim_id VARCHAR(128) NOT NULL COMMENT 'UUID 或导入确定性 ID',
+    claim_id CHAR(36) NOT NULL COMMENT 'UUID 或导入确定性 ID（nameUUID）',
     owner_user_id VARCHAR(64) NOT NULL COMMENT '归属，必填',
     tier VARCHAR(32) NOT NULL COMMENT 'core/detail',
     kind VARCHAR(32) NOT NULL DEFAULT 'fact' COMMENT 'preference/decision/fact/commitment/correction',
@@ -2087,7 +2078,7 @@ CREATE TABLE IF NOT EXISTS memory_claims (
     source_path VARCHAR(512) NULL COMMENT '记忆文件 Home 相对路径',
     source_line INT NULL COMMENT '文件行号',
     evidence_json JSON NULL,
-    supersedes_claim_id VARCHAR(128) NULL COMMENT '取代链',
+    supersedes_claim_id CHAR(36) NULL COMMENT '取代链',
     first_seen_at DATETIME(3) NOT NULL,
     last_reinforced_at DATETIME(3) NOT NULL,
     valid_until DATETIME(3) NULL COMMENT '有效期，过期退场',
@@ -2104,7 +2095,7 @@ CREATE TABLE IF NOT EXISTS memory_claims (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='结构化记忆结论索引（spec 034 第4批，文件层为真相源）';
 
 CREATE TABLE IF NOT EXISTS memory_entries (
-    entry_id VARCHAR(128) NOT NULL COMMENT 'UUID',
+    entry_id CHAR(36) NOT NULL COMMENT 'UUID',
     owner_user_id VARCHAR(64) NOT NULL,
     memory_uri VARCHAR(512) NOT NULL COMMENT 'memory://<path>#<chunk>',
     chunk_id VARCHAR(128) NOT NULL COMMENT '切块标识（标题路径派生）',
@@ -2147,9 +2138,9 @@ CREATE TABLE IF NOT EXISTS memory_embedding_models (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='向量模型登记，只建结构（spec 034 第4批）';
 
 CREATE TABLE IF NOT EXISTS memory_embeddings (
-    embedding_id VARCHAR(128) NOT NULL DEFAULT (UUID()),
+    embedding_id CHAR(36) NOT NULL DEFAULT (UUID()),
     owner_user_id VARCHAR(64) NULL COMMENT '空为系统/热点全局',
-    entry_id VARCHAR(128) NULL,
+    entry_id CHAR(36) NULL,
     claim_id VARCHAR(128) NULL,
     model_id VARCHAR(128) NOT NULL DEFAULT '',
     dimension INT NOT NULL DEFAULT 0,
@@ -2171,14 +2162,14 @@ CREATE TABLE IF NOT EXISTS memory_embeddings (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='记忆向量，只建结构不接查询（spec 034 第4批）';
 
 CREATE TABLE IF NOT EXISTS runtime_search_documents (
-    search_document_id VARCHAR(128) NOT NULL DEFAULT (UUID()) COMMENT 'UUID',
+    search_document_id CHAR(36) NOT NULL DEFAULT (UUID()) COMMENT 'UUID',
     owner_user_id VARCHAR(64) NULL COMMENT '归属，空为系统/热点全局',
     owner_type VARCHAR(32) NOT NULL COMMENT 'message/memory_claim/memory_entry/markdown_chunk/feed_article',
     owner_key VARCHAR(128) NOT NULL DEFAULT '' COMMENT '源标识',
     session_id VARCHAR(128) NULL,
     agent_id VARCHAR(128) NULL,
     message_id VARCHAR(128) NULL,
-    claim_id VARCHAR(128) NULL,
+    claim_id CHAR(36) NULL,
     kind VARCHAR(32) NULL COMMENT 'user_input/final_reply/claim/chunk 等',
     role VARCHAR(32) NULL,
     title_text VARCHAR(512) NULL,
@@ -2206,7 +2197,7 @@ CREATE TABLE IF NOT EXISTS runtime_search_documents (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='瘦搜索索引（spec 034 第4批，工具结果不进）';
 
 CREATE TABLE IF NOT EXISTS agent_session_memory_capture_deadlines (
-    deadline_id VARCHAR(128) NOT NULL COMMENT 'UUID',
+    deadline_id CHAR(36) NOT NULL COMMENT 'UUID',
     owner_user_id VARCHAR(64) NOT NULL,
     session_id VARCHAR(128) NOT NULL,
     agent_id VARCHAR(128) NOT NULL,
@@ -2222,7 +2213,7 @@ CREATE TABLE IF NOT EXISTS agent_session_memory_capture_deadlines (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='记忆捕获水位线，防漏防重（spec 034 第4批）';
 
 CREATE TABLE IF NOT EXISTS runtime_summaries (
-    summary_id VARCHAR(128) NOT NULL COMMENT 'UUID',
+    summary_id CHAR(36) NOT NULL COMMENT 'UUID',
     owner_user_id VARCHAR(64) NOT NULL,
     summary_kind VARCHAR(32) NOT NULL COMMENT 'session/report/memory',
     source_key VARCHAR(128) NOT NULL,
@@ -2312,7 +2303,7 @@ WHERE owner_user_id IS NOT NULL AND work_class = 'run' AND deleted = 0;
 CREATE TABLE IF NOT EXISTS runtime_resources (
     legacy_id          BIGINT       NOT NULL AUTO_INCREMENT,
     resource_id        CHAR(36)     NOT NULL COMMENT 'UUID',
-    owner_user_id      VARCHAR(64)  NULL COMMENT '归属，产物行由 run 回填',
+    owner_user_id      VARCHAR(64)  NOT NULL COMMENT '归属，文件行由 Home owner、产物行由 run 派生',
     purpose            VARCHAR(32)  NOT NULL COMMENT 'artifact/attachment/skill/avatar/...',
     session_id         VARCHAR(128) NULL,
     home_path          VARCHAR(1024) NULL COMMENT 'Home 相对逻辑路径，产物行取 storage_key',
@@ -2349,7 +2340,7 @@ CREATE TABLE IF NOT EXISTS runtime_resources (
 
 CREATE TABLE IF NOT EXISTS runtime_message_attachments (
     attachment_id      CHAR(36)     NOT NULL COMMENT 'UUID',
-    owner_user_id      VARCHAR(64)  NULL,
+    owner_user_id      VARCHAR(64)  NOT NULL,
     message_id         VARCHAR(128) NOT NULL COMMENT '消息锚，产物附件取 request_id',
     resource_id        CHAR(36)     NOT NULL,
     resource_legacy_id BIGINT       NULL COMMENT '资源 legacy_id 冗余',
@@ -2443,7 +2434,7 @@ CREATE TABLE IF NOT EXISTS chat_bindings (
 
 CREATE TABLE IF NOT EXISTS chat_event_transports (
     transport_id        CHAR(36)     NOT NULL COMMENT 'UUID',
-    owner_user_id       VARCHAR(64)  NULL,
+    owner_user_id       VARCHAR(64)  NOT NULL,
     binding_id          CHAR(36)     NULL,
     binding_legacy_id   BIGINT       NULL,
     direction           VARCHAR(16)  NOT NULL COMMENT 'inbound/outbound',
@@ -2487,7 +2478,7 @@ CREATE TABLE IF NOT EXISTS agent_definitions (
 
 CREATE TABLE IF NOT EXISTS agent_capabilities (
     capability_id        CHAR(36)     NOT NULL COMMENT 'UUID',
-    owner_user_id        VARCHAR(64)  NULL,
+    owner_user_id        VARCHAR(64)  NOT NULL,
     agent_id             CHAR(36)     NULL,
     session_id           VARCHAR(128) NOT NULL COMMENT '扩展列：能力覆盖锚会话',
     capability_key       VARCHAR(192) NOT NULL COMMENT 'kind:refId',
@@ -2505,7 +2496,7 @@ CREATE TABLE IF NOT EXISTS agent_capabilities (
 
 CREATE TABLE IF NOT EXISTS agent_volatile_context_pins (
     pin_id         CHAR(36)     NOT NULL COMMENT 'UUID',
-    owner_user_id  VARCHAR(64)  NULL,
+    owner_user_id  VARCHAR(64)  NOT NULL,
     agent_id       CHAR(36)     NULL,
     session_id     VARCHAR(128) NOT NULL COMMENT '扩展列：pin 锚会话',
     pin_key        VARCHAR(128) NOT NULL,

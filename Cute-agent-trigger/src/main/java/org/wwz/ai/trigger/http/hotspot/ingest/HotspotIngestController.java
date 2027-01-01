@@ -23,7 +23,7 @@ import java.util.Map;
  * 外部推送入口，独立 Bearer 鉴权与限流，不依赖用户登录态。
  */
 @RestController
-@RequestMapping({"/api/hotspot/ingest", "/api/feed/ingest"})
+@RequestMapping("/api/feed/ingest")
 public class HotspotIngestController {
 
     private final HotspotIngestService ingestService;

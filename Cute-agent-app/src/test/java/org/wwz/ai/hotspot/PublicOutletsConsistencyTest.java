@@ -174,24 +174,24 @@ public class PublicOutletsConsistencyTest extends HotspotMySqlTestSupport {
 
     @Test
     public void withdrawalAndSummaryOnlyStayConsistentAcrossAllOutlets() throws Exception {
-        JsonNode api = json(get("/api/hotspot/v1/items?limit=10"));
+        JsonNode api = json(get("/api/feed/v1/items?limit=10"));
         List<String> apiIds = ids(api.path("items"));
         Assert.assertTrue(apiIds.contains("item-1"));
         Assert.assertTrue(apiIds.contains("item-2"));
         Assert.assertFalse(apiIds.contains("item-3"));
         Assert.assertFalse(apiIds.contains("item-4"));
 
-        String rss = get("/api/hotspot/feed.xml").getContentAsString(StandardCharsets.UTF_8);
+        String rss = get("/api/feed/feed.xml").getContentAsString(StandardCharsets.UTF_8);
         Assert.assertTrue(rss.contains("item-1"));
         Assert.assertTrue(rss.contains("item-2"));
         Assert.assertFalse(rss.contains("item-3"));
         Assert.assertFalse(rss.contains("item-4"));
-        String fullRss = get("/api/hotspot/feed/full.xml")
+        String fullRss = get("/api/feed/feed/full.xml")
                 .getContentAsString(StandardCharsets.UTF_8);
         Assert.assertTrue(fullRss.contains("<content:encoded>"));
         Assert.assertFalse(fullRss.contains("item-3"));
 
-        String agent = get("/api/hotspot/v1/agent/latest")
+        String agent = get("/api/feed/v1/agent/latest")
                 .getContentAsString(StandardCharsets.UTF_8);
         Assert.assertTrue(agent.contains("item-1"));
         Assert.assertTrue(agent.contains("item-2"));
@@ -209,33 +209,33 @@ public class PublicOutletsConsistencyTest extends HotspotMySqlTestSupport {
         Assert.assertFalse(mcpList.contains("item-3"));
         Assert.assertFalse(mcpList.contains("item-4"));
 
-        String news = get("/api/hotspot/sitemaps/news.xml")
+        String news = get("/api/feed/sitemaps/news.xml")
                 .getContentAsString(StandardCharsets.UTF_8);
         Assert.assertTrue(news.contains("/hotspot/items/item-1"));
         Assert.assertFalse(news.contains("/hotspot/items/item-3"));
         Assert.assertFalse(news.contains("/hotspot/items/item-4"));
 
-        String hot = get("/api/hotspot/v1/agent/hot").getContentAsString(StandardCharsets.UTF_8);
+        String hot = get("/api/feed/v1/agent/hot").getContentAsString(StandardCharsets.UTF_8);
         Assert.assertTrue(hot.contains("第 1 名"));
         Assert.assertTrue(hot.contains("story-t102"));
 
-        String feedDaily = get("/api/hotspot/feed/daily.xml")
+        String feedDaily = get("/api/feed/feed/daily.xml")
                 .getContentAsString(StandardCharsets.UTF_8);
         Assert.assertTrue(feedDaily.contains("item-1"));
         Assert.assertFalse(feedDaily.contains("item-4"));
-        String agentDaily = get("/api/hotspot/v1/agent/daily")
+        String agentDaily = get("/api/feed/v1/agent/daily")
                 .getContentAsString(StandardCharsets.UTF_8);
         Assert.assertTrue(agentDaily.contains("item-1"));
         Assert.assertFalse(agentDaily.contains("item-4"));
 
-        Assert.assertEquals(200, get("/api/hotspot/og/items/item-1.png").getStatus());
-        Assert.assertEquals(404, get("/api/hotspot/og/items/item-4.png").getStatus());
+        Assert.assertEquals(200, get("/api/feed/og/items/item-1.png").getStatus());
+        Assert.assertEquals(404, get("/api/feed/og/items/item-4.png").getStatus());
 
         db.updateVisibility("item-1", "withdrawn", false);
 
-        List<String> afterApi = ids(json(get("/api/hotspot/v1/items?limit=10")).path("items"));
+        List<String> afterApi = ids(json(get("/api/feed/v1/items?limit=10")).path("items"));
         Assert.assertFalse(afterApi.contains("item-1"));
-        String afterAgent = get("/api/hotspot/v1/agent/latest")
+        String afterAgent = get("/api/feed/v1/agent/latest")
                 .getContentAsString(StandardCharsets.UTF_8);
         Assert.assertFalse(afterAgent.contains("item-1"));
         JsonNode afterMcp = mapper.readTree(mcpCall("8",
@@ -244,15 +244,15 @@ public class PublicOutletsConsistencyTest extends HotspotMySqlTestSupport {
                         + "\"arguments\":{\"limit\":10}}}"))
                 .path("result").path("structuredContent").path("items");
         Assert.assertFalse(ids(afterMcp).contains("item-1"));
-        Assert.assertFalse(get("/api/hotspot/feed.xml")
+        Assert.assertFalse(get("/api/feed/feed.xml")
                 .getContentAsString(StandardCharsets.UTF_8).contains("item-1"));
-        Assert.assertFalse(get("/api/hotspot/sitemaps/news.xml")
+        Assert.assertFalse(get("/api/feed/sitemaps/news.xml")
                 .getContentAsString(StandardCharsets.UTF_8).contains("/hotspot/items/item-1"));
-        Assert.assertEquals(404, get("/api/hotspot/og/items/item-1.png").getStatus());
-        String afterDaily = get("/api/hotspot/v1/agent/daily")
+        Assert.assertEquals(404, get("/api/feed/og/items/item-1.png").getStatus());
+        String afterDaily = get("/api/feed/v1/agent/daily")
                 .getContentAsString(StandardCharsets.UTF_8);
         Assert.assertFalse(afterDaily.contains("item-1"));
-        String afterDailyFeed = get("/api/hotspot/feed/daily.xml")
+        String afterDailyFeed = get("/api/feed/feed/daily.xml")
                 .getContentAsString(StandardCharsets.UTF_8);
         Assert.assertFalse(afterDailyFeed.contains("item-1"));
     }
@@ -263,7 +263,7 @@ public class PublicOutletsConsistencyTest extends HotspotMySqlTestSupport {
 
     private String mcpCall(String id, String body) throws Exception {
         MockHttpServletResponse response = mockMvc.perform(
-                MockMvcRequestBuilders.post("/api/hotspot/mcp")
+                MockMvcRequestBuilders.post("/api/feed/mcp")
                         .header(HttpHeaders.HOST, "hotspot.test")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(body)).andReturn().getResponse();

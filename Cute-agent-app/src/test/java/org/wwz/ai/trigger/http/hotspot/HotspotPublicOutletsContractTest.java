@@ -79,7 +79,7 @@ public class HotspotPublicOutletsContractTest {
 
     @Test
     public void rssFeedsRespectVisibilityAndFulltextRules() throws Exception {
-        MockHttpServletResponse summary = get("/api/hotspot/feed.xml");
+        MockHttpServletResponse summary = get("/api/feed/feed.xml");
         Assert.assertEquals(200, summary.getStatus());
         Assert.assertTrue(summary.getContentType().startsWith("application/rss+xml"));
         Assert.assertTrue(summary.getHeader(HttpHeaders.CACHE_CONTROL).contains("max-age=300"));
@@ -91,26 +91,26 @@ public class HotspotPublicOutletsContractTest {
         Assert.assertFalse(summaryXml.contains("item-3"));
         Assert.assertFalse(summaryXml.contains("content:encoded"));
 
-        String fullXml = get("/api/hotspot/feed/full.xml")
+        String fullXml = get("/api/feed/feed/full.xml")
                 .getContentAsString(StandardCharsets.UTF_8);
         Assert.assertTrue(fullXml.contains("<content:encoded>"));
         Assert.assertTrue(fullXml.contains("正文 OpenAI 发布 GPT-5.2"));
         Assert.assertFalse(fullXml.contains("item-2"));
 
-        MockHttpServletResponse daily = get("/api/hotspot/feed/daily.xml");
+        MockHttpServletResponse daily = get("/api/feed/feed/daily.xml");
         Assert.assertEquals(200, daily.getStatus());
         String dailyXml = daily.getContentAsString(StandardCharsets.UTF_8);
         Assert.assertTrue(dailyXml.contains("daily-2026-12-22"));
         Assert.assertTrue(dailyXml.contains("item-1"));
 
-        Assert.assertEquals(404, get("/api/hotspot/feed/category/nope.xml").getStatus());
-        Assert.assertEquals(404, get("/api/hotspot/feed/category/ai-models").getStatus());
-        Assert.assertEquals(200, get("/api/hotspot/feed/category/ai-models.xml").getStatus());
+        Assert.assertEquals(404, get("/api/feed/feed/category/nope.xml").getStatus());
+        Assert.assertEquals(404, get("/api/feed/feed/category/ai-models").getStatus());
+        Assert.assertEquals(200, get("/api/feed/feed/category/ai-models.xml").getStatus());
     }
 
     @Test
     public void agentMarkdownUsesFenceAndSharedVisibility() throws Exception {
-        MockHttpServletResponse latest = get("/api/hotspot/v1/agent/latest");
+        MockHttpServletResponse latest = get("/api/feed/v1/agent/latest");
         Assert.assertEquals(200, latest.getStatus());
         Assert.assertTrue(latest.getContentType().startsWith("text/markdown"));
         Assert.assertTrue(latest.getHeader(HttpHeaders.CACHE_CONTROL).contains("max-age=60"));
@@ -125,78 +125,78 @@ public class HotspotPublicOutletsContractTest {
 
         String etag = latest.getHeader(HttpHeaders.ETAG);
         org.springframework.test.web.servlet.MvcResult cached = mockMvc.perform(
-                MockMvcRequestBuilders.get("/api/hotspot/v1/agent/latest")
+                MockMvcRequestBuilders.get("/api/feed/v1/agent/latest")
                         .header(HttpHeaders.IF_NONE_MATCH, etag)).andReturn();
         Assert.assertEquals(304, cached.getResponse().getStatus());
 
-        Assert.assertEquals(400, get("/api/hotspot/v1/agent/latest?unknown=1").getStatus());
-        MockHttpServletResponse missingDaily = get("/api/hotspot/v1/agent/daily/2026-12-21");
+        Assert.assertEquals(400, get("/api/feed/v1/agent/latest?unknown=1").getStatus());
+        MockHttpServletResponse missingDaily = get("/api/feed/v1/agent/daily/2026-12-21");
         Assert.assertEquals(404, missingDaily.getStatus());
         Assert.assertEquals("public, max-age=60",
                 missingDaily.getHeader(HttpHeaders.CACHE_CONTROL));
 
-        String hot = get("/api/hotspot/v1/agent/hot").getContentAsString(StandardCharsets.UTF_8);
+        String hot = get("/api/feed/v1/agent/hot").getContentAsString(StandardCharsets.UTF_8);
         Assert.assertTrue(hot.contains("第 1 名"));
         Assert.assertTrue(hot.contains("hotspot_get_story") == false);
 
-        String guide = get("/api/hotspot/v1/agent").getContentAsString(StandardCharsets.UTF_8);
-        Assert.assertTrue(guide.contains("/api/hotspot/v1/agent/latest"));
-        Assert.assertTrue(guide.contains("/api/hotspot/mcp"));
-        Assert.assertTrue(guide.contains("/api/hotspot/openapi-v1.json"));
+        String guide = get("/api/feed/v1/agent").getContentAsString(StandardCharsets.UTF_8);
+        Assert.assertTrue(guide.contains("/api/feed/v1/agent/latest"));
+        Assert.assertTrue(guide.contains("/api/feed/mcp"));
+        Assert.assertTrue(guide.contains("/api/feed/openapi-v1.json"));
 
         // 撤回后 RSS、Agent、sitemap 和报告引用全部不可见。
         fixture.addItem(fixture.item("item-1", "OpenAI 发布 GPT-5.2", true, "withdrawn",
                 Instant.now().minus(Duration.ofHours(1))));
         fixture.items.removeIf(item -> item.getArticleId().equals("item-1")
                 && "public".equals(item.getVisibility()));
-        String afterWithdraw = get("/api/hotspot/v1/agent/latest")
+        String afterWithdraw = get("/api/feed/v1/agent/latest")
                 .getContentAsString(StandardCharsets.UTF_8);
         Assert.assertFalse(afterWithdraw.contains("item-1"));
-        String dailyAfter = get("/api/hotspot/feed/daily.xml")
+        String dailyAfter = get("/api/feed/feed/daily.xml")
                 .getContentAsString(StandardCharsets.UTF_8);
         Assert.assertFalse(dailyAfter.contains("item-1"));
     }
 
     @Test
     public void discoveryFilesExposePublicPrefixes() throws Exception {
-        String llms = get("/api/hotspot/llms.txt").getContentAsString(StandardCharsets.UTF_8);
-        Assert.assertTrue(llms.contains("/api/hotspot/v1/items"));
-        Assert.assertTrue(llms.contains("/api/hotspot/mcp"));
+        String llms = get("/api/feed/llms.txt").getContentAsString(StandardCharsets.UTF_8);
+        Assert.assertTrue(llms.contains("/api/feed/v1/items"));
+        Assert.assertTrue(llms.contains("/api/feed/mcp"));
         Assert.assertTrue(llms.contains("hotspot_get_latest"));
         Assert.assertTrue(llms.contains("/hotspot/terms"));
 
-        String robots = get("/api/hotspot/robots.txt")
+        String robots = get("/api/feed/robots.txt")
                 .getContentAsString(StandardCharsets.UTF_8);
-        Assert.assertTrue(robots.contains("Disallow: /api/hotspot/admin/"));
-        Assert.assertTrue(robots.contains("Sitemap: https://hotspot.test/api/hotspot/sitemap.xml"));
+        Assert.assertTrue(robots.contains("Disallow: /api/feed/admin/"));
+        Assert.assertTrue(robots.contains("Sitemap: https://hotspot.test/api/feed/sitemap.xml"));
 
-        MockHttpServletResponse index = get("/api/hotspot/sitemap.xml");
+        MockHttpServletResponse index = get("/api/feed/sitemap.xml");
         Assert.assertEquals(200, index.getStatus());
         String indexXml = index.getContentAsString(StandardCharsets.UTF_8);
         Assert.assertTrue(indexXml.contains("<sitemapindex"));
-        Assert.assertTrue(indexXml.contains("/api/hotspot/sitemaps/news.xml"));
+        Assert.assertTrue(indexXml.contains("/api/feed/sitemaps/news.xml"));
 
-        String news = get("/api/hotspot/sitemaps/news.xml")
+        String news = get("/api/feed/sitemaps/news.xml")
                 .getContentAsString(StandardCharsets.UTF_8);
         Assert.assertTrue(news.contains("https://hotspot.test/hotspot/items/item-1"));
 
-        JsonNode openapi = json(get("/api/hotspot/openapi-v1.json"));
+        JsonNode openapi = json(get("/api/feed/openapi-v1.json"));
         Assert.assertEquals("3.1.0", openapi.path("openapi").asText());
-        Assert.assertTrue(openapi.path("paths").has("/api/hotspot/v1/items"));
-        Assert.assertTrue(openapi.path("paths").has("/api/hotspot/v1/selected/changes"));
+        Assert.assertTrue(openapi.path("paths").has("/api/feed/v1/items"));
+        Assert.assertTrue(openapi.path("paths").has("/api/feed/v1/selected/changes"));
 
-        MockHttpServletResponse manifest = get("/api/hotspot/manifest.webmanifest");
+        MockHttpServletResponse manifest = get("/api/feed/manifest.webmanifest");
         Assert.assertEquals(200, manifest.getStatus());
         Assert.assertTrue(manifest.getHeader(HttpHeaders.CACHE_CONTROL).contains("max-age=2592000"));
         Assert.assertEquals("/hotspot", json(manifest).path("start_url").asText());
 
-        Assert.assertEquals(404, get("/api/hotspot/sitemaps/nope.xml").getStatus());
+        Assert.assertEquals(404, get("/api/feed/sitemaps/nope.xml").getStatus());
 
         fixture.addItem(fixture.item("item-1", "OpenAI 发布 GPT-5.2", true, "withdrawn",
                 Instant.now().minus(Duration.ofHours(1))));
         fixture.items.removeIf(item -> item.getArticleId().equals("item-1")
                 && "public".equals(item.getVisibility()));
-        String newsAfter = get("/api/hotspot/sitemaps/news.xml")
+        String newsAfter = get("/api/feed/sitemaps/news.xml")
                 .getContentAsString(StandardCharsets.UTF_8);
         Assert.assertFalse(newsAfter.contains("/hotspot/items/item-1"));
     }

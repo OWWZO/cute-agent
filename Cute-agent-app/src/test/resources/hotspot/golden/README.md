@@ -24,6 +24,6 @@
 ## 对拍约定
 
 - 参照站：`D:\aihot\AIHOT-main` 通过 Docker 运行，路径前缀 `/api/v1`、`/api`、`/feed`。
-- Java 站：热点路由前缀 `/api/hotspot/v1`、`/api/hotspot/site`、`/api/hotspot`。
+- Java 站：热点路由前缀 `/api/feed/v1`、`/api/feed/site`、`/api/feed`。
 - 两边使用同一个本地假模型服务（`scripts/hotspot/fake-openai`），不调用付费模型。
 - 对拍输出写入带时间戳的报告，不直接修改本目录样本。

@@ -22,11 +22,11 @@ description: "Task list for 全库数据骨架对齐 Muse 式分域重构（spec
 
 ## Phase 1: 第 1 批：身份、事件、消息、上下文清单骨架
 
-实施记录（2026-12-31）：基准 master bf5d9660c。身份模型取 1:1（每会话一行 sessions + 一行 agent_agents，session_id 不变）；data-model 未覆盖的现行功能字段（置顶、标题治理、渠道绑定、会话偏好、prompt 快照、latest/counts 缓存）暂留 sessions/agent_agents 扩展列，后续批次迁出；owner 与 kind 保留 unknown/未绑定 fail-closed 语义。SSE 续传沿用既有 lastEventSeq 机制（会话内序号），runtime_events.event_seq 为 canonical 事件全库水位。T012 真实浏览器验收待 Muse 浏览器扩展接管后执行，T013/T014 待验收后核对提交。
+实施记录（2026-12-31）：基准 master bf5d9660c。身份模型取 1:1（每会话一行 sessions + 一行 agent_agents，session_id 不变）；data-model 未覆盖的现行功能字段（置顶、标题治理、渠道绑定、会话偏好、prompt 快照、latest/counts 缓存）暂留 sessions/agent_agents 扩展列，后续批次迁出；owner 与 kind 保留 unknown/未绑定 fail-closed 语义。SSE 续传沿用既有 lastEventSeq 机制（会话内序号），runtime_events.event_seq 为 canonical 事件全库因果坐标（非续传水位）。T012 真实浏览器验收待 Muse 浏览器扩展接管后执行，T013/T014 待验收后核对提交。
 
 **Goal**: 身份、事件、消息、上下文清单骨架。
 
-**Independent Test**: 新建会话发消息、触发工具调用、刷新一致；断线续传不重不漏；第二账号看不到第一账号会话。退出：普通多轮对话与工具链真实流程全过，event_seq 续传验证通过。
+**Independent Test**: 新建会话发消息、触发工具调用、刷新一致；断线续传不重不漏；第二账号看不到第一账号会话。退出：普通多轮对话与工具链真实流程全过，会话投影序号续传验证通过（event_seq 为账本因果坐标）。
 
 - [x] T001 [US1] 核对王电脑 master 现状与未提交改动，确认实施基准，在 specs/034-full-db-muse-alignment/quickstart.md 记录基准提交号。验证：git status 输出与记录一致。
 - [x] T002 [P] [US1] 在 Cute-agent-app/src/main/resources/db/migrations/ 新增迁移建 agent_agents、agent_context_items、agent_runtime_state，字段与约束按 data-model.md 的 agent_agents.agent_id、agent_agents.owner_user_id、agent_agents.kind、agent_context_items.seq、agent_context_items.item_kind、agent_runtime_state.current_context_seq。验证：迁移在开发库执行成功，唯一键 (agent_id, seq) 生效。
@@ -36,10 +36,10 @@ description: "Task list for 全库数据骨架对齐 Muse 式分域重构（spec
 - [x] T006 [US1] 在 Cute-agent-infrastructure/src/main/java/ 新增上述新表 mapper 与仓储实现，owner 条件写死在 mapper SQL、复合索引以 owner 打头。验证：跨 owner 查询返回空，攻击用例单测通过。
 - [x] T007 [US1] 在 Cute-agent-domain/src/main/java/ 执行链路改写新骨架：mailbox 接受提交、建 request、写 message 与 event、追加 context item，canonical 与 event、context item、runtime state 同事务。验证：一轮对话落库后四处记录齐全且事务回滚无残留。
 - [x] T008 [US1] 删除 ai_agent_dialogue_session 旧表与旧读写链路，会话身份改走 sessions 加 agent_agents，涉及 Cute-agent-domain/、Cute-agent-infrastructure/ 对应旧类。验证：全库 grep 旧表名零命中。
-- [x] T009 [US1] HTTP 路由适配 contracts/http-sse.md：/api/agent/sessions、/api/agent/session、/api/agent/conversation、/api/agent/run 相关端点改新字段，SSE 帧含 event_seq 与 last_event_seq 续传，涉及 Cute-agent-trigger/ 与 ui/src/ 接口层。验证：断线重连带 last_event_seq 续传不重不漏。
+- [x] T009 [US1] HTTP 路由适配 contracts/http-sse.md：/api/agent/sessions、/api/agent/session、/api/agent/conversation、/api/agent/run 相关端点改新字段，SSE 帧含 event_seq（会话投影序号）与 last_event_seq 续传，涉及 Cute-agent-trigger/ 与 ui/src/ 接口层。验证：断线重连带 last_event_seq 续传不重不漏。
 - [x] T010 [US1] 前端会话列表与消息流适配新契约，涉及 ui/src/ 会话与聊天模块，视觉形态不动。验证：页面新建会话、发消息、刷新内容一致。
-- [x] T011 [US1] 补第 1 批单元与集成测试：事件水位线、owner 隔离、上下文清单顺序，涉及各模块 src/test/。验证：测试全绿。
-- [x] T012 [US1] 第 1 批真实浏览器验收：ego lite 开 localhost 标签页、Muse 浏览器扩展接管，代入用户走本批完整流程（新建会话发消息、触发工具调用、刷新一致；断线续传不重不漏；第二账号看不到第一账号会话。退出：普通多轮对话与工具链真实流程全过，event_seq 续传验证通过。），问题逐条记录修复后复验。验证：验收清单逐项通过并留记录。
+- [x] T011 [US1] 补第 1 批单元与集成测试：会话投影序号续传水位、owner 隔离、上下文清单顺序，涉及各模块 src/test/。验证：测试全绿。
+- [x] T012 [US1] 第 1 批真实浏览器验收：ego lite 开 localhost 标签页、Muse 浏览器扩展接管，代入用户走本批完整流程（新建会话发消息、触发工具调用、刷新一致；断线续传不重不漏；第二账号看不到第一账号会话。退出：普通多轮对话与工具链真实流程全过，会话投影序号续传验证通过（event_seq 为账本因果坐标）。），问题逐条记录修复后复验。验证：验收清单逐项通过并留记录。
 - [x] T013 [US1] 第 1 批退出条件核对：对照 plan.md 第 1 批退出条件与 spec FR/SC 逐项核对，未过项清零才进下一批。验证：核对清单全勾。
 - [x] T014 [US1] 第 1 批提交：Conventional Commits、中文说明、王身份 OWWZO 加 Co-authored-by Muse、提交叠放分支 feat/034-batch3、不合 master、不 push（王定节奏），无关未提交改动不卷入。验证：git log 与 git status 核对，远端未同步。
 
@@ -133,7 +133,7 @@ description: "Task list for 全库数据骨架对齐 Muse 式分域重构（spec
 > 签名票逻辑不动；chat_bindings 一表两类行（bot/identity），入站投递落
 > chat_event_transports（出站未记录）；能力覆盖落 agent_capabilities 并刷新
 > volatile pin 快照；widget 新建全栈读模型（表/仓储/服务/HTTP/前端 client，
-> 无现成 UI 表面）；rows 快照补 event_seq 水位、stream 接 last_event_seq，
+> 无现成 UI 表面）；rows 快照补会话投影序号水位（帧字段 event_seq）、stream 接 last_event_seq（投影序号），
 > 增量续传仍以 logEpoch+baseSeq 为准（双水位并存）；sessions 渠道缓存列未迁出；
 > T060/T061 待集中验收。
 
@@ -337,7 +337,7 @@ description: "Task list for 全库数据骨架对齐 Muse 式分域重构（spec
 > 全量回归已跑（failure.ignore 汇总）：domain 1821/6F、case 437/2F、infra 261/2F1E、app 1408/12F5E13S，
 > 失败均为既有问题（工具 schema 基线、PlanDbTruth、观察预算、DDD 守卫等，
 > 本批未触及）；本批相关 23 个后端测试 + 前端 cuteUiRepair 9 个全绿。
-> T104 按已跑全量勾选，全绿待集中验收前清既有失败；T105/T106 待集中验收不勾。
+> T104 按已跑全量勾选（非全绿，失败清单见上）；2027-01-02 审计修复已清其中 3 项（见 T104 注），其余既有失败待另批。
 > 第 10 批集中验收记录（2027-01-01，master 合并 7ac836e20）：合并前全量备份
 > ai-agent-station（116.33MB，仓库外 backups/034-batch10-20270101），执行
 > batch10 迁移：cuteui 修复意图 143 行搬入 runtime_cuteui_repair_intents，
@@ -359,9 +359,24 @@ description: "Task list for 全库数据骨架对齐 Muse 式分域重构（spec
 - [x] T101 [US7] 派生保留期与清理任务上线：outbox 已投递 7 天清、死信留待人工、progress 与 event payload fields 跟随 run、清理写 event，涉及 scheduler 清理任务。验证：清理任务凌晨执行并留痕，事实层不删。
 - [x] T102 [US7] 更新架构文档：数据模型、工作记忆装载、记忆系统、热点流水线、identity 与 provider 配置，涉及 docs/architecture/。验证：文档与实现一致。
 - [x] T103 [US7] 存储与索引体积报告：新旧表数量、正文副本数、全文索引体积，涉及 specs/034-full-db-muse-alignment/quickstart.md 记录。验证：报告数字可复核。
-- [x] T104 [US7] 全量回归：后端与前端测试套件全跑，涉及各模块 src/test/ 与 ui/。验证：测试全绿。
+- [x] T104 [US7] 全量回归：后端与前端测试套件全跑，涉及各模块 src/test/ 与 ui/。验证：全量已跑并记录失败清单（见上方第 10 批记录），非全绿；既有失败逐项清零中，不以全绿口径勾选。
+  - 2027-01-02 审计修复：既有 3 单测失败已清（ToolContractCoverage 基线哈希经确认
+    为历次有意修订工具描述、参数结构未变后更新；PlanDbTruth 断言对齐探索性读取
+    业务结果契约；SessionNotificationHubCleanup 入口隔离静态状态），三者定向复跑全绿。
+    其余全量失败（观察预算、DDD 守卫等）仍为既有问题，未在本批范围。
 - [x] T105[US7] 第 10 批真实浏览器验收：ego lite 开 localhost 标签页、Muse 浏览器扩展接管，代入用户走本批完整流程（全量巡游聊天、热点、配置、记忆、子 Agent 主要页面与核心任务；存储与索引体积出报告。退出：92 张旧表清零核对通过，全量真实浏览器 E2E 通过，王点头后 push。），问题逐条记录修复后复验。验证：验收清单逐项通过并留记录。
 - [x] T106[US7] 第 10 批退出条件核对：对照 plan.md 第 10 批退出条件与 spec FR/SC 逐项核对，未过项清零才进下一批。验证：核对清单全勾。
+> 2027-01-02 独立审计修复批（feat/034-full-db-refactor）：is_final 终态置位+存量回填
+> （迁移 20270102_034_is_final_backfill）、forget 脱敏事件/工具/LLM 副本、SSE 续传
+> 水位明示为投影序号（event_seq 为因果坐标）、guidance 运行中 loop drain、
+> RecoveryDecision 去死包装（看门狗心跳门控为生产调用方）、events/background
+> owner 派生链+存量回填（迁移 20270102_034_events_owner_backfill）、
+> payload_fields 死表删除（迁移 20270102_034_drop_payload_fields）、
+> 既有 3 单测修复。主密钥只存部署机 env（不入仓库）。
+> 2027-01-02 复审修复：forget 扩展 request/response JSON、tool_output_payloads.payload_json、
+> tool_outputs 匹配补 model_content_json/error_text（plan/report 同步、owner 条件、集成测试覆盖四面）；
+> runtime_llm_reasoning 后置未纳入。SSE 文档旧口径清干净：续传水位=会话投影序号
+> （SessionEventClock），runtime_events.event_seq=账本因果坐标。
 - [x] T107 [US7] 第 10 批提交：Conventional Commits、中文说明、王身份 OWWZO 加 Co-authored-by Muse、提交叠放分支 feat/034-batch10、不合 master、不 push（王定节奏），无关未提交改动不卷入。验证：git log 与 git status 核对，远端未同步。
 
 ---
@@ -394,3 +409,17 @@ Task: "建派生投影迁移"
 - [P] 任务不同文件、无依赖；[Story] 标签映射 spec 用户故事。
 - 每任务文件范围与验证方式已写明；字段约束以 data-model.md 为准，任务内引用 Entity.field。
 - constitution 未填，王拍板先不管，不作为门禁。
+
+---
+
+## 收尾批 2027-01-02（impl/034-finish，基于 feat/034-full-db-refactor 94eaafe82）
+
+- [x] T108 路由别名全删：20 Controller 双映射收敛 /api/feed，后端生成 URL、鉴权、前端文档页、vite 代理、测试与脚本同步，grep /api/hotspot 代码面清零（specs/033 与历史计划文档保留）。
+- [x] T109 owner NOT NULL 可收紧子集：17 表收紧，写入方插入时由 run/session/llm_call 派生补齐；llm_calls 回执行与 mailbox 系统唤醒行保留可空并注释；迁移 20270102_034_owner_not_null.sql 先回填后逐表 ALTER、仍有空值跳过告警可重跑。
+- [x] T110 ID CHAR(36) 子集：15 列收缩（导入确定性 ID 为 nameUUID 已核实），未核实引用列不动；迁移 20270102_034_id_char36.sql 逐列长度守卫。
+- [x] T111 sessions 瘦身评估：channel_*/latest_* 保留并书面说明（路由真相/结算缓存），注释同步 schema 与迁移 20270102_034_sessions_retained_columns.sql。
+- [x] T112 Qdrant/health：prod 默认改环境变量占位、无配置 enable=false，health show-details=when-authorized，外部 prod-local 覆盖仍生效。
+- [x] T113 cron 可观测：日报 compose、热点清理、派生清理落 scheduler_job_runs（job/状态/时间/详情）；派生清理写 runtime_events；FR-025 改 run 终态后 30 天宽限口径并注释。
+- [x] T114 spec 修订记录：FR-003 前缀 ID 定性、FR-020 别名已删、FR-025 实现口径，见 spec.md 修订记录 2027-01-02。
+- [ ] T115 包名 hotspot 全量改名：同步机制不支持删除文件，阻塞待同步机制支持后另行处理（本批不做）。
+- [ ] T116 向量搜索：按原拍板后置，未拍板前不做。

@@ -6,7 +6,7 @@
       "name": "v1 items selected",
       "method": "GET",
       "pathAIHOT": "/api/v1/items?mode=selected&limit=20",
-      "pathJava": "/api/hotspot/v1/items?mode=selected&limit=20",
+      "pathJava": "/api/feed/v1/items?mode=selected&limit=20",
       "expect": {
         "status": 200,
         "contentType": "application/json",
@@ -25,7 +25,7 @@
       "name": "v1 items all",
       "method": "GET",
       "pathAIHOT": "/api/v1/items?mode=all&window=24h&by=published&limit=30",
-      "pathJava": "/api/hotspot/v1/items?mode=all&window=24h&by=published&limit=30",
+      "pathJava": "/api/feed/v1/items?mode=all&window=24h&by=published&limit=30",
       "expect": {
         "status": 200,
         "contentType": "application/json",
@@ -43,7 +43,7 @@
       "name": "v1 hot topics",
       "method": "GET",
       "pathAIHOT": "/api/v1/hot-topics",
-      "pathJava": "/api/hotspot/v1/hot-topics",
+      "pathJava": "/api/feed/v1/hot-topics",
       "expect": {
         "status": 200,
         "contentType": "application/json",
@@ -60,7 +60,7 @@
       "name": "v1 story detail",
       "method": "GET",
       "pathAIHOT": "/api/v1/stories/story-001",
-      "pathJava": "/api/hotspot/v1/stories/story-001",
+      "pathJava": "/api/feed/v1/stories/story-001",
       "expect": {
         "status": 200,
         "contentType": "application/json",
@@ -77,7 +77,7 @@
       "name": "v1 story alias redirect",
       "method": "GET",
       "pathAIHOT": "/api/v1/stories/story-alias-001",
-      "pathJava": "/api/hotspot/v1/stories/story-alias-001",
+      "pathJava": "/api/feed/v1/stories/story-alias-001",
       "expect": {
         "status": 308,
         "locationHeader": true
@@ -88,7 +88,7 @@
       "name": "v1 daily latest",
       "method": "GET",
       "pathAIHOT": "/api/v1/dailies/latest",
-      "pathJava": "/api/hotspot/v1/dailies/latest",
+      "pathJava": "/api/feed/v1/dailies/latest",
       "expect": {
         "status": 200,
         "contentType": "application/json",
@@ -105,7 +105,7 @@
       "name": "v1 daily by date",
       "method": "GET",
       "pathAIHOT": "/api/v1/dailies/2026-12-18",
-      "pathJava": "/api/hotspot/v1/dailies/2026-12-18",
+      "pathJava": "/api/feed/v1/dailies/2026-12-18",
       "expect": {
         "status": 200,
         "contentType": "application/json",
@@ -122,7 +122,7 @@
       "name": "v1 weekly latest",
       "method": "GET",
       "pathAIHOT": "/api/v1/weeklies/latest",
-      "pathJava": "/api/hotspot/v1/weeklies/latest",
+      "pathJava": "/api/feed/v1/weeklies/latest",
       "expect": {
         "status": 200,
         "contentType": "application/json",
@@ -139,7 +139,7 @@
       "name": "v1 monthly latest",
       "method": "GET",
       "pathAIHOT": "/api/v1/monthlies/latest",
-      "pathJava": "/api/hotspot/v1/monthlies/latest",
+      "pathJava": "/api/feed/v1/monthlies/latest",
       "expect": {
         "status": 200,
         "contentType": "application/json",
@@ -156,7 +156,7 @@
       "name": "site meta",
       "method": "GET",
       "pathAIHOT": "/api/site/meta",
-      "pathJava": "/api/hotspot/site/meta",
+      "pathJava": "/api/feed/site/meta",
       "expect": {
         "status": 200,
         "contentType": "application/json",
@@ -171,7 +171,7 @@
       "name": "site item detail",
       "method": "GET",
       "pathAIHOT": "/api/site/items/item-001",
-      "pathJava": "/api/hotspot/site/items/item-001",
+      "pathJava": "/api/feed/site/items/item-001",
       "expect": {
         "status": 200,
         "contentType": "application/json",
@@ -189,7 +189,7 @@
       "name": "site availability",
       "method": "GET",
       "pathAIHOT": "/api/site/items/availability?ids=item-001,item-withdrawn",
-      "pathJava": "/api/hotspot/site/items/availability?ids=item-001,item-withdrawn",
+      "pathJava": "/api/feed/site/items/availability?ids=item-001,item-withdrawn",
       "expect": {
         "status": 200,
         "contentType": "application/json",
@@ -205,7 +205,7 @@
       "name": "site withdrawn item",
       "method": "GET",
       "pathAIHOT": "/api/site/items/item-withdrawn",
-      "pathJava": "/api/hotspot/site/items/item-withdrawn",
+      "pathJava": "/api/feed/site/items/item-withdrawn",
       "expect": {
         "status": 404,
         "withdrawnConsistent": true
@@ -216,7 +216,7 @@
       "name": "rss selected feed",
       "method": "GET",
       "pathAIHOT": "/feed.xml",
-      "pathJava": "/api/hotspot/feed.xml",
+      "pathJava": "/api/feed/feed.xml",
       "expect": {
         "status": 200,
         "contentType": "application/rss+xml",
@@ -235,7 +235,7 @@
       "name": "rss full feed",
       "method": "GET",
       "pathAIHOT": "/feed/full.xml",
-      "pathJava": "/api/hotspot/feed/full.xml",
+      "pathJava": "/api/feed/feed/full.xml",
       "expect": {
         "status": 200,
         "contentType": "application/rss+xml",
@@ -253,7 +253,7 @@
       "name": "rss daily feed",
       "method": "GET",
       "pathAIHOT": "/feed/daily.xml",
-      "pathJava": "/api/hotspot/feed/daily.xml",
+      "pathJava": "/api/feed/feed/daily.xml",
       "expect": {
         "status": 200,
         "contentType": "application/rss+xml",
@@ -271,7 +271,7 @@
       "name": "agent guide markdown",
       "method": "GET",
       "pathAIHOT": "/api/v1/agent",
-      "pathJava": "/api/hotspot/v1/agent",
+      "pathJava": "/api/feed/v1/agent",
       "expect": {
         "status": 200,
         "contentType": "text/markdown",
@@ -286,7 +286,7 @@
       "name": "agent hot markdown",
       "method": "GET",
       "pathAIHOT": "/api/v1/agent/hot?limit=10",
-      "pathJava": "/api/hotspot/v1/agent/hot?limit=10",
+      "pathJava": "/api/feed/v1/agent/hot?limit=10",
       "expect": {
         "status": 200,
         "contentType": "text/markdown",
@@ -302,7 +302,7 @@
       "name": "agent search markdown",
       "method": "GET",
       "pathAIHOT": "/api/v1/agent/search?q=GPT-5.4",
-      "pathJava": "/api/hotspot/v1/agent/search?q=GPT-5.4",
+      "pathJava": "/api/feed/v1/agent/search?q=GPT-5.4",
       "expect": {
         "status": 200,
         "contentType": "text/markdown",
@@ -317,7 +317,7 @@
       "name": "mcp initialize and tools/list",
       "method": "POST",
       "pathAIHOT": "/api/mcp",
-      "pathJava": "/api/hotspot/mcp",
+      "pathJava": "/api/feed/mcp",
       "requestBody": {
         "jsonrpc": "2.0",
         "id": 1,
@@ -339,7 +339,7 @@
       "name": "sitemap",
       "method": "GET",
       "pathAIHOT": "/sitemap.xml",
-      "pathJava": "/api/hotspot/sitemap.xml",
+      "pathJava": "/api/feed/sitemap.xml",
       "expect": {
         "status": 200,
         "contentType": "application/xml",
@@ -354,7 +354,7 @@
       "name": "llms.txt",
       "method": "GET",
       "pathAIHOT": "/llms.txt",
-      "pathJava": "/api/hotspot/llms.txt",
+      "pathJava": "/api/feed/llms.txt",
       "expect": {
         "status": 200,
         "contentType": "text/plain",
@@ -368,7 +368,7 @@
       "name": "openapi-v1.json",
       "method": "GET",
       "pathAIHOT": "/openapi-v1.json",
-      "pathJava": "/api/hotspot/openapi-v1.json",
+      "pathJava": "/api/feed/openapi-v1.json",
       "expect": {
         "status": 200,
         "contentType": "application/json",
@@ -383,7 +383,7 @@
       "name": "public read model isolation",
       "method": "GET",
       "pathAIHOT": "/api/v1/items?mode=selected&limit=5",
-      "pathJava": "/api/hotspot/v1/items?mode=selected&limit=5",
+      "pathJava": "/api/feed/v1/items?mode=selected&limit=5",
       "expect": {
         "status": 200,
         "zeroModelCalls": true,

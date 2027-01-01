@@ -411,6 +411,7 @@ public abstract class BaseAgent {
             }
             context.control().addConsumedInboxItemIds(consumedIds);
         }
+        drainQueuedGuidanceIntoMemory();
         // Inbox 只承载主会话用户输入；子 Agent 的 SendMessage 邮箱仍在内存队列，必须继续 drain。
         List<PendingInjectMessage> injects = context.drainPendingInjects();
         if (injects == null || injects.isEmpty()) {
@@ -432,6 +433,39 @@ public abstract class BaseAgent {
             updateMemory(RoleType.USER, wrapped, null);
             log.info("{} {} drained inject source={} chars={}",
                     context.getRequestId(), getName(), source, inject.getText().length());
+        }
+    }
+
+    /**
+     * 步进边界：运行中子 Agent 主动 drain mailbox 排队指导并合并注入，
+     * 不依赖 send_message 唤醒（指导经 HTTP 入队后下一 step 即可见）。
+     * drain 失败只记日志，下一步重试，不阻断 loop。
+     */
+    protected void drainQueuedGuidanceIntoMemory() {
+        if (context == null || !context.isSubAgent()
+                || context.getRuntimeDependencies() == null) {
+            return;
+        }
+        org.wwz.ai.domain.agent.ledger.ISubagentLedgerRepository ledger =
+                context.getRuntimeDependencies().getOptionalSubagentLedgerRepository();
+        if (ledger == null) {
+            return;
+        }
+        try {
+            String merged = ledger.drainMergedGuidanceForAgent(context.getSubAgentId());
+            if (StringUtils.isBlank(merged)) {
+                return;
+            }
+            String wrapped = "<system-reminder>\n"
+                    + "The main/coordinator agent sent queued guidance while you were running. "
+                    + "Follow it carefully for the rest of this run.\n"
+                    + "</system-reminder>\n\n" + merged.trim();
+            updateMemory(RoleType.USER, wrapped, null);
+            log.info("{} {} drained queued guidance chars={}",
+                    context.getRequestId(), getName(), merged.length());
+        } catch (RuntimeException e) {
+            log.warn("{} {} drain queued guidance failed: {}",
+                    context.getRequestId(), getName(), e.toString());
         }
     }
 

@@ -101,7 +101,7 @@ public class HotspotAdminSecurityTest extends HotspotMySqlTestSupport {
         IAuthApplicationService auth = Mockito.mock(IAuthApplicationService.class);
         AuthenticationFilter filter = new AuthenticationFilter(auth, objectMapper);
 
-        MockHttpServletRequest anonymous = new MockHttpServletRequest("GET", "/api/hotspot/admin/sources");
+        MockHttpServletRequest anonymous = new MockHttpServletRequest("GET", "/api/feed/admin/sources");
         MockHttpServletResponse anonymousResponse = new MockHttpServletResponse();
         filter.doFilter(anonymous, anonymousResponse, new MockFilterChain());
         Assert.assertEquals(401, anonymousResponse.getStatus());
@@ -111,7 +111,7 @@ public class HotspotAdminSecurityTest extends HotspotMySqlTestSupport {
         JwtTokenService.AuthenticatedAccount user = new JwtTokenService.AuthenticatedAccount(
                 "user-1", "s-1", "USER", now, now.plusSeconds(60));
         Mockito.when(auth.verifyAccessToken("token-user")).thenReturn(user);
-        MockHttpServletRequest nonAdmin = new MockHttpServletRequest("GET", "/api/hotspot/admin/sources");
+        MockHttpServletRequest nonAdmin = new MockHttpServletRequest("GET", "/api/feed/admin/sources");
         nonAdmin.addHeader("Authorization", "Bearer token-user");
         MockHttpServletResponse forbiddenResponse = new MockHttpServletResponse();
         filter.doFilter(nonAdmin, forbiddenResponse, new MockFilterChain());
@@ -121,7 +121,7 @@ public class HotspotAdminSecurityTest extends HotspotMySqlTestSupport {
         JwtTokenService.AuthenticatedAccount admin = new JwtTokenService.AuthenticatedAccount(
                 "admin-1", "s-2", "ADMIN", now, now.plusSeconds(60));
         Mockito.when(auth.verifyAccessToken("token-admin")).thenReturn(admin);
-        MockHttpServletRequest adminRequest = new MockHttpServletRequest("GET", "/api/hotspot/admin/sources");
+        MockHttpServletRequest adminRequest = new MockHttpServletRequest("GET", "/api/feed/admin/sources");
         adminRequest.addHeader("Authorization", "Bearer token-admin");
         MockHttpServletResponse okResponse = new MockHttpServletResponse();
         MockFilterChain chain = new MockFilterChain();

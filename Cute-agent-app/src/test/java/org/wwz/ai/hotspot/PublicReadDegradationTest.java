@@ -130,7 +130,7 @@ public class PublicReadDegradationTest extends HotspotMySqlTestSupport {
 
     @Test
     public void databaseOutageServesLastSnapshotThenRecovers() throws Exception {
-        MockHttpServletResponse first = get("/api/hotspot/site/stories");
+        MockHttpServletResponse first = get("/api/feed/site/stories");
         Assert.assertEquals(200, first.getStatus());
         Assert.assertNull(first.getHeader(HotspotPublicResponder.DEGRADED_HEADER));
         String body = first.getContentAsString(StandardCharsets.UTF_8);
@@ -138,7 +138,7 @@ public class PublicReadDegradationTest extends HotspotMySqlTestSupport {
         cache.expireAll();
         toggling.healthy = false;
 
-        MockHttpServletResponse degraded = get("/api/hotspot/site/stories");
+        MockHttpServletResponse degraded = get("/api/feed/site/stories");
         Assert.assertEquals(200, degraded.getStatus());
         Assert.assertEquals("stale", degraded.getHeader(HotspotPublicResponder.DEGRADED_HEADER));
         Assert.assertEquals("public, max-age=0, must-revalidate",
@@ -147,7 +147,7 @@ public class PublicReadDegradationTest extends HotspotMySqlTestSupport {
 
         toggling.healthy = true;
 
-        MockHttpServletResponse recovered = get("/api/hotspot/site/stories");
+        MockHttpServletResponse recovered = get("/api/feed/site/stories");
         Assert.assertEquals(200, recovered.getStatus());
         Assert.assertNull(recovered.getHeader(HotspotPublicResponder.DEGRADED_HEADER));
     }
@@ -156,13 +156,13 @@ public class PublicReadDegradationTest extends HotspotMySqlTestSupport {
     public void outageWithoutSnapshotReturnsProblem503() throws Exception {
         toggling.healthy = false;
 
-        MockHttpServletResponse response = get("/api/hotspot/site/timeline?limit=5");
+        MockHttpServletResponse response = get("/api/feed/site/timeline?limit=5");
         Assert.assertEquals(503, response.getStatus());
         Assert.assertTrue(response.getContentType().startsWith("application/problem+json"));
         Assert.assertEquals("no-store", response.getHeader(HttpHeaders.CACHE_CONTROL));
 
         toggling.healthy = true;
-        Assert.assertEquals(200, get("/api/hotspot/site/timeline?limit=5").getStatus());
+        Assert.assertEquals(200, get("/api/feed/site/timeline?limit=5").getStatus());
     }
 
     @Test

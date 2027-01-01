@@ -16,7 +16,7 @@ import java.util.List;
 import java.util.Map;
 
 @RestController
-@RequestMapping({"/api/hotspot/admin/evaluations", "/api/feed/admin/evaluations"})
+@RequestMapping("/api/feed/admin/evaluations")
 public class HotspotAdminEvaluationController {
 
     private final HotspotEvaluationService service;

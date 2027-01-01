@@ -249,7 +249,7 @@ GET /api/agent/conversation/sessions/{sessionId}/subagents
 
 ### 热点公开出口（AIHOT 移植 B3）
 
-热点公开出口统一使用 `/api/hotspot/**` 前缀，匿名只读、不触发模型调用；所有列表、事件、报告和媒体都经过同一公开投影与撤回/仅摘要规则，支持弱 ETag/304 与 `Cache-Control` 绝对剩余 TTL，MCP 响应固定 `no-store`。
+热点公开出口统一使用 `/api/feed/**` 前缀，匿名只读、不触发模型调用；所有列表、事件、报告和媒体都经过同一公开投影与撤回/仅摘要规则，支持弱 ETag/304 与 `Cache-Control` 绝对剩余 TTL，MCP 响应固定 `no-store`。
 
 MySQL 短暂不可用时，公开读若命中 stale/L0 快照仍返回 `200`，同时带
 `X-Hotspot-Degraded: stale` 与 `Cache-Control: public, max-age=0, must-revalidate`；
@@ -257,24 +257,24 @@ MySQL 短暂不可用时，公开读若命中 stale/L0 快照仍返回 `200`，�
 
 | Controller | 路由 | 主要职责 |
 |---|---|---|
-| `HotspotV1Controller` | `/api/hotspot/v1/**` | 公开 API v1：items、hot-topics、stories、dailies、weeklies、monthlies、selected snapshot/changes |
-| `HotspotFeedController` | `/api/hotspot/feed*.xml` | 精选摘要/全文、全部动态、日报/周报/月报、分类及全文 RSS |
-| `HotspotAgentController` | `/api/hotspot/v1/agent/**` | 给 Agent 的 Markdown 说明及 latest/search/hot/story/daily/weekly/monthly |
-| `HotspotMcpController` | `/api/hotspot/mcp` | 无状态 Streamable HTTP MCP JSON-RPC 与 7 个只读工具 |
-| `HotspotDiscoveryController` | `/api/hotspot/sitemap.xml`、`/sitemaps/{file}`、`/llms.txt`、`/robots.txt`、`/openapi-v1.json`、`/manifest.webmanifest` | 发现文件与站点索引 |
-| `HotspotImageProxyController` | `/api/hotspot/img-proxy` | 签名图片代理、Range、撤回与磁盘缓存 |
-| `HotspotOgController` | `/api/hotspot/og/**` | 分享图与海报渲染 |
+| `HotspotV1Controller` | `/api/feed/v1/**` | 公开 API v1：items、hot-topics、stories、dailies、weeklies、monthlies、selected snapshot/changes |
+| `HotspotFeedController` | `/api/feed/feed*.xml` | 精选摘要/全文、全部动态、日报/周报/月报、分类及全文 RSS |
+| `HotspotAgentController` | `/api/feed/v1/agent/**` | 给 Agent 的 Markdown 说明及 latest/search/hot/story/daily/weekly/monthly |
+| `HotspotMcpController` | `/api/feed/mcp` | 无状态 Streamable HTTP MCP JSON-RPC 与 7 个只读工具 |
+| `HotspotDiscoveryController` | `/api/feed/sitemap.xml`、`/sitemaps/{file}`、`/llms.txt`、`/robots.txt`、`/openapi-v1.json`、`/manifest.webmanifest` | 发现文件与站点索引 |
+| `HotspotImageProxyController` | `/api/feed/img-proxy` | 签名图片代理、Range、撤回与磁盘缓存 |
+| `HotspotOgController` | `/api/feed/og/**` | 分享图与海报渲染 |
 
 保护测试见 `docs/reference/test-suite-map.md` 的 B3 公开出口补充。
 
 ### 热点公开阅读站（AIHOT 移植 B4）
 
-站点 API 前缀 `/api/hotspot/site`，匿名只读、不触发模型调用；所有读取都经过 `HotspotPublicQueryRepository` 的公开投影与撤回/仅摘要规则。查询参数宽松解析、未知参数忽略、含 NUL 返回 400；支持弱 ETag/304 与 `Cache-Control` 绝对剩余 TTL；错误统一 Problem JSON；撤回条目 410、合并事件 308、超末页 307。
+站点 API 前缀 `/api/feed/site`，匿名只读、不触发模型调用；所有读取都经过 `HotspotPublicQueryRepository` 的公开投影与撤回/仅摘要规则。查询参数宽松解析、未知参数忽略、含 NUL 返回 400；支持弱 ETag/304 与 `Cache-Control` 绝对剩余 TTL；错误统一 Problem JSON；撤回条目 410、合并事件 308、超末页 307。
 
 | Controller | 路由 | 主要职责 |
 |---|---|---|
-| `HotspotSiteController` | `/api/hotspot/site/**` | meta、contact、changelog、stats、timeline、pool、items、original、markdown、availability、hot、stories、followups、groups、topics、search suggestions、reports |
-| `HotspotFeedbackController` | `POST /api/hotspot/site/feedback` | 匿名反馈提交（multipart）：内容/邮箱/页面链接/截图校验，HMAC 来源限流与封禁，同内容重试幂等，返回 `201 {"id":...}` |
+| `HotspotSiteController` | `/api/feed/site/**` | meta、contact、changelog、stats、timeline、pool、items、original、markdown、availability、hot、stories、followups、groups、topics、search suggestions、reports |
+| `HotspotFeedbackController` | `POST /api/feed/site/feedback` | 匿名反馈提交（multipart）：内容/邮箱/页面链接/截图校验，HMAC 来源限流与封禁，同内容重试幂等，返回 `201 {"id":...}` |
 
 搜索使用 `hotspot_search_document` 的 MySQL FULLTEXT ngram 索引：标题 ×3、摘要 ×2、正文 ×1 加权，站点池 `tab=time` 只搜标题/摘要并按时间排序，`tab=relevance` 与 API v1 搜标题/摘要/正文并按加权相关度排序；`HotspotSearchService` 限制 4 并发 + 8 排队，超限返回 `503` + `Retry-After`。
 
@@ -288,22 +288,22 @@ Phase 9 汇总回归见 `SecurityHardeningTest`（SSRF 内网拦截、XSS 清洗
 
 ### 热点后台管理（AIHOT 移植 B5）
 
-后台接口统一使用 `/api/hotspot/admin/**`，复用现有 JWT 登录态与 `ADMIN` 角色校验：
+后台接口统一使用 `/api/feed/admin/**`，复用现有 JWT 登录态与 `ADMIN` 角色校验：
 匿名请求返回 401，非管理员返回 403；成功响应统一包在 Cute-agent `Response<T>` 中。
 所有列表查询都有分页上限；写操作要求 `reason`，版本化资源要求 `version`，并在同一
 `hotspotTransactionManager` 事务内提交业务写入与 `hotspot_audit_log`。
 
 | Controller | 路由 | 主要职责 |
 |---|---|---|
-| `HotspotAdminSourceController` | `/api/hotspot/admin/sources/**` | 信源列表/详情、草稿与已存信源试抓、新建、编辑、立即抓取、删除未使用信源 |
-| `HotspotAdminRunsController` | `/api/hotspot/admin/runs/overview`、`/jobs/**`、`/workers` | 运行总览、任务分页、失败/死信重试、批量重排队和单进程角色心跳 |
-| `HotspotAdminContentController` | `/api/hotspot/admin/content/**` | 内容搜索、全链路、人工字段覆盖、可见性、SEO 与重跑 |
-| `HotspotAdminGroupingController` | `/api/hotspot/admin/content/{id}/grouping/**`、`/stories/**` | detach、move、regroup、事件合并和综述重写 |
-| `HotspotAdminSettingsController` | `/api/hotspot/admin/settings`、`/budgets/**`、`/notifications/targets/**` | 设置总览、预算、通知目标启停和联系二维码上传 |
-| `HotspotAdminModelController` | `/api/hotspot/admin/models/**` | 模型能力/用量总览与按能力切换，只影响新任务 |
-| `HotspotAdminEvaluationController` | `/api/hotspot/admin/evaluations/**` | SelectBench 导入、运行列表与逐案例结果查询；启动时可用 `hotspot.evaluation.import-report` 自动导入评测报告 |
-| `HotspotAdminFeedbackController` | `/api/hotspot/admin/feedback/**` | 反馈列表、状态/类型/备注更新、封禁/解封、截图读取与无痕删除 |
-| `HotspotAdminOperationsController` | `/api/hotspot/admin/operations/status`、`/backup`、`/cleanup`、`/push`、`/push/indexnow`、`/push/baidu` | 运维总览、手动备份/清理、搜索引擎推送开关与触发；写操作要求 `reason` 并写审计 |
+| `HotspotAdminSourceController` | `/api/feed/admin/sources/**` | 信源列表/详情、草稿与已存信源试抓、新建、编辑、立即抓取、删除未使用信源 |
+| `HotspotAdminRunsController` | `/api/feed/admin/runs/overview`、`/jobs/**`、`/workers` | 运行总览、任务分页、失败/死信重试、批量重排队和单进程角色心跳 |
+| `HotspotAdminContentController` | `/api/feed/admin/content/**` | 内容搜索、全链路、人工字段覆盖、可见性、SEO 与重跑 |
+| `HotspotAdminGroupingController` | `/api/feed/admin/content/{id}/grouping/**`、`/stories/**` | detach、move、regroup、事件合并和综述重写 |
+| `HotspotAdminSettingsController` | `/api/feed/admin/settings`、`/budgets/**`、`/notifications/targets/**` | 设置总览、预算、通知目标启停和联系二维码上传 |
+| `HotspotAdminModelController` | `/api/feed/admin/models/**` | 模型能力/用量总览与按能力切换，只影响新任务 |
+| `HotspotAdminEvaluationController` | `/api/feed/admin/evaluations/**` | SelectBench 导入、运行列表与逐案例结果查询；启动时可用 `hotspot.evaluation.import-report` 自动导入评测报告 |
+| `HotspotAdminFeedbackController` | `/api/feed/admin/feedback/**` | 反馈列表、状态/类型/备注更新、封禁/解封、截图读取与无痕删除 |
+| `HotspotAdminOperationsController` | `/api/feed/admin/operations/status`、`/backup`、`/cleanup`、`/push`、`/push/indexnow`、`/push/baidu` | 运维总览、手动备份/清理、搜索引擎推送开关与触发；写操作要求 `reason` 并写审计 |
 
 人工字段覆盖写入 `hotspot_editorial_override.fields`，再统一重建公开投影、搜索文档和
 精选账本；禁止直接改公开投影绕过覆盖表。重跑与重分组以 `(queue, dedupe_key)` 保证同一

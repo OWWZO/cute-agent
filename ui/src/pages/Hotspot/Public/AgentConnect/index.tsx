@@ -1,6 +1,6 @@
 // Agent integration page: MCP / RSS / REST API / Agent Markdown.
 // Adapted from AIHOT routes/agent.tsx + features/agent/* (MIT); endpoints are
-// cute's real /api/hotspot/* addresses, brand stays AI热点.
+// cute's real /api/feed/* addresses, brand stays AI热点.
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, useLocation, useSearchParams } from "react-router-dom";
 import { hotspotPublicApi } from "@/services/hotspot/publicApi";
@@ -291,12 +291,12 @@ const MCP_TOOLS: Array<[string, string, string, string]> = [
 ];
 
 const FEEDS: Array<[string, string, string, string, boolean?]> = [
-  ["/api/hotspot/feed.xml", "精选摘要", "最新精选，包含标题、摘要和原文链接", "Top Picks · Summaries", true],
-  ["/api/hotspot/feed/full.xml", "精选全文", "允许转载的来源附带正文", "Top Picks · Full Text"],
-  ["/api/hotspot/feed/all.xml", "全部动态", "最近 7 天全部公开动态", "All News"],
-  ["/api/hotspot/feed/daily.xml", "日报", "最新日报头条与目录", "Daily"],
-  ["/api/hotspot/feed/weekly.xml", "周报", "最新周报总述与重点", "Weekly"],
-  ["/api/hotspot/feed/monthly.xml", "月报", "最新月报总述与重点", "Monthly"],
+  ["/api/feed/feed.xml", "精选摘要", "最新精选，包含标题、摘要和原文链接", "Top Picks · Summaries", true],
+  ["/api/feed/feed/full.xml", "精选全文", "允许转载的来源附带正文", "Top Picks · Full Text"],
+  ["/api/feed/feed/all.xml", "全部动态", "最近 7 天全部公开动态", "All News"],
+  ["/api/feed/feed/daily.xml", "日报", "最新日报头条与目录", "Daily"],
+  ["/api/feed/feed/weekly.xml", "周报", "最新周报总述与重点", "Weekly"],
+  ["/api/feed/feed/monthly.xml", "月报", "最新月报总述与重点", "Monthly"],
 ];
 
 const CATEGORIES: Array<[string, string, string]> = [
@@ -309,25 +309,25 @@ const CATEGORIES: Array<[string, string, string]> = [
 ];
 
 const API_ENDPOINTS: Array<[string, string, string]> = [
-  ["/api/hotspot/v1/items", "精选或最近 7 天全部动态，支持分类、时间窗、搜索、游标分页", "Top picks or all news from the last 7 days; filter by category, time window or keyword"],
-  ["/api/hotspot/v1/hot-topics", "当前热点榜 Top 10", "The top 10 trending stories right now"],
-  ["/api/hotspot/v1/stories/{publicId}", "事件时间线、综述、关联事件", "A story's coverage timeline, summary and related stories"],
-  ["/api/hotspot/v1/dailies/latest", "最新日报", "The latest Daily"],
-  ["/api/hotspot/v1/weeklies/latest", "最新周报", "The latest Weekly"],
-  ["/api/hotspot/v1/monthlies/latest", "最新月报", "The latest Monthly"],
-  ["/api/hotspot/v1/selected/snapshot", "完整精选快照", "All current top picks, paginated"],
-  ["/api/hotspot/v1/selected/changes", "精选增量变化", "What's been added, changed or dropped from top picks"],
-  ["/api/hotspot/v1/agent", "给 Agent 的 Markdown 使用说明", "Instructions for agents, in Markdown"],
+  ["/api/feed/v1/items", "精选或最近 7 天全部动态，支持分类、时间窗、搜索、游标分页", "Top picks or all news from the last 7 days; filter by category, time window or keyword"],
+  ["/api/feed/v1/hot-topics", "当前热点榜 Top 10", "The top 10 trending stories right now"],
+  ["/api/feed/v1/stories/{publicId}", "事件时间线、综述、关联事件", "A story's coverage timeline, summary and related stories"],
+  ["/api/feed/v1/dailies/latest", "最新日报", "The latest Daily"],
+  ["/api/feed/v1/weeklies/latest", "最新周报", "The latest Weekly"],
+  ["/api/feed/v1/monthlies/latest", "最新月报", "The latest Monthly"],
+  ["/api/feed/v1/selected/snapshot", "完整精选快照", "All current top picks, paginated"],
+  ["/api/feed/v1/selected/changes", "精选增量变化", "What's been added, changed or dropped from top picks"],
+  ["/api/feed/v1/agent", "给 Agent 的 Markdown 使用说明", "Instructions for agents, in Markdown"],
 ];
 
 const AGENT_ENDPOINTS: Array<[string, string, string]> = [
-  ["/api/hotspot/v1/agent", "使用说明；先让 Agent 读这一页", "The guide; have your agent read this first"],
-  ["/api/hotspot/v1/agent/latest?window=24h&mode=selected&limit=10", "最新精选", "Latest top picks"],
-  ["/api/hotspot/v1/agent/search?q=OpenAI&window=7d&limit=10", "最近 7 天搜索", "Search the last 7 days"],
-  ["/api/hotspot/v1/agent/hot", "当前热点榜", "Trending now"],
-  ["/api/hotspot/v1/agent/daily", "最新日报", "Latest Daily"],
-  ["/api/hotspot/v1/agent/weekly", "最新周报", "Latest Weekly"],
-  ["/api/hotspot/v1/agent/monthly", "最新月报", "Latest Monthly"],
+  ["/api/feed/v1/agent", "使用说明；先让 Agent 读这一页", "The guide; have your agent read this first"],
+  ["/api/feed/v1/agent/latest?window=24h&mode=selected&limit=10", "最新精选", "Latest top picks"],
+  ["/api/feed/v1/agent/search?q=OpenAI&window=7d&limit=10", "最近 7 天搜索", "Search the last 7 days"],
+  ["/api/feed/v1/agent/hot", "当前热点榜", "Trending now"],
+  ["/api/feed/v1/agent/daily", "最新日报", "Latest Daily"],
+  ["/api/feed/v1/agent/weekly", "最新周报", "Latest Weekly"],
+  ["/api/feed/v1/agent/monthly", "最新月报", "Latest Monthly"],
 ];
 
 const link = "text-action hover:underline";
@@ -336,7 +336,7 @@ const link = "text-action hover:underline";
 
 function McpPanel({ base }: { base: string }) {
   const { english, l, to } = useShellSafe();
-  const url = `${base}/api/hotspot/mcp`;
+  const url = `${base}/api/feed/mcp`;
   const [client, setClient] = useState<string>("claude");
   return (
     <>
@@ -514,7 +514,7 @@ function RssPanel({ base }: { base: string }) {
             <span key={slug} className="font-normal text-foreground">
               {english ? en : zh}
             </span>,
-            ...[`/api/hotspot/feed/category/${slug}.xml`, `/api/hotspot/feed/full/category/${slug}.xml`].map((path) => (
+            ...[`/api/feed/feed/category/${slug}.xml`, `/api/feed/feed/full/category/${slug}.xml`].map((path) => (
               <span key={path} className="inline-flex items-center gap-2">
                 <Mono>{path}</Mono>
                 <CopyButton text={`${base}${path}`} className="!h-6 !px-1.5" />
@@ -546,14 +546,14 @@ function RssPanel({ base }: { base: string }) {
 function ApiPanel({ base }: { base: string }) {
   const { english, l, to } = useShellSafe();
   const [recipe, setRecipe] = useState<string>("latest");
-  const items = `${base}/api/hotspot/v1/items?mode=selected&window=24h&limit=10`;
+  const items = `${base}/api/feed/v1/items?mode=selected&window=24h&limit=10`;
   return (
     <>
       <PanelHead label="REST API · v1" title={l("匿名 GET，拿来就能用", "Anonymous GET, ready to use")}>
         {l(
           <>
             不用 token；浏览器跨域、curl 和各语言的 HTTP 客户端都能直接调。字段和错误码以{" "}
-            <a href={`${base}/api/hotspot/openapi-v1.json`} target="_blank" rel="noreferrer" className={link}>
+            <a href={`${base}/api/feed/openapi-v1.json`} target="_blank" rel="noreferrer" className={link}>
               OpenAPI
             </a>{" "}
             为准。
@@ -561,7 +561,7 @@ function ApiPanel({ base }: { base: string }) {
           <>
             No token needed: call it straight from a browser (cross-origin works), curl or any language's HTTP
             client. The{" "}
-            <a href={`${base}/api/hotspot/openapi-v1.json`} target="_blank" rel="noreferrer" className={link}>
+            <a href={`${base}/api/feed/openapi-v1.json`} target="_blank" rel="noreferrer" className={link}>
               OpenAPI
             </a>{" "}
             definition is the reference for fields and error codes.
@@ -677,8 +677,8 @@ function ApiPanel({ base }: { base: string }) {
                 className="mb-3 mt-3"
                 lang="bash"
                 code={l(
-                  `# 第一次：分页拿全。保存第一页响应里的 cursor（每页都一样）\ncurl --compressed '${base}/api/hotspot/v1/selected/snapshot?fields=minimal&limit=500'\n# hasMore 为 true 就带上 nextPage 继续翻，直到翻完\ncurl --compressed '${base}/api/hotspot/v1/selected/snapshot?fields=minimal&limit=500&page=<上一页的 nextPage>'\n# 之后：原样传回 cursor，只拿新增、修改和撤选\ncurl --compressed '${base}/api/hotspot/v1/selected/changes?cursor=<第一页的 cursor>&limit=100'`,
-                  `# First time: page through everything. Save the cursor from the first page\ncurl --compressed '${base}/api/hotspot/v1/selected/snapshot?fields=minimal&limit=500'\n# While hasMore is true, keep paging with nextPage\ncurl --compressed '${base}/api/hotspot/v1/selected/snapshot?fields=minimal&limit=500&page=<nextPage>'\n# After that: send the cursor back to get only changes\ncurl --compressed '${base}/api/hotspot/v1/selected/changes?cursor=<cursor>&limit=100'`
+                  `# 第一次：分页拿全。保存第一页响应里的 cursor（每页都一样）\ncurl --compressed '${base}/api/feed/v1/selected/snapshot?fields=minimal&limit=500'\n# hasMore 为 true 就带上 nextPage 继续翻，直到翻完\ncurl --compressed '${base}/api/feed/v1/selected/snapshot?fields=minimal&limit=500&page=<上一页的 nextPage>'\n# 之后：原样传回 cursor，只拿新增、修改和撤选\ncurl --compressed '${base}/api/feed/v1/selected/changes?cursor=<第一页的 cursor>&limit=100'`,
+                  `# First time: page through everything. Save the cursor from the first page\ncurl --compressed '${base}/api/feed/v1/selected/snapshot?fields=minimal&limit=500'\n# While hasMore is true, keep paging with nextPage\ncurl --compressed '${base}/api/feed/v1/selected/snapshot?fields=minimal&limit=500&page=<nextPage>'\n# After that: send the cursor back to get only changes\ncurl --compressed '${base}/api/feed/v1/selected/changes?cursor=<cursor>&limit=100'`
                 )}
               />
               <p>
@@ -733,7 +733,7 @@ function ApiPanel({ base }: { base: string }) {
 
 function AgentMarkdownPanel({ base }: { base: string }) {
   const { english, l } = useShellSafe();
-  const guideUrl = `${base}/api/hotspot/v1/agent`;
+  const guideUrl = `${base}/api/feed/v1/agent`;
   return (
     <>
       <PanelHead
@@ -835,11 +835,11 @@ type TrackKey = (typeof TRACKS)[number]["key"];
 const FIRST: TrackKey = "mcp";
 
 const RESOURCES: Array<[string, string, string, string]> = [
-  ["/api/hotspot/llms.txt", "llms.txt", "给大模型读的站点说明", "The site explained for LLMs"],
-  ["/api/hotspot/v1/agent", "Agent 使用说明", "Agent 读了就能查", "Agents read it and can start querying"],
-  ["/api/hotspot/openapi-v1.json", "OpenAPI 3.1", "REST API 的完整定义 · v1", "The full REST API definition · v1"],
-  ["/api/hotspot/sitemap.xml", "sitemap.xml", "公开页面、资讯与事件索引", "Public pages, news and stories index"],
-  ["/api/hotspot/robots.txt", "robots.txt", "抓取规则与索引入口", "Crawling rules and index entry"],
+  ["/api/feed/llms.txt", "llms.txt", "给大模型读的站点说明", "The site explained for LLMs"],
+  ["/api/feed/v1/agent", "Agent 使用说明", "Agent 读了就能查", "Agents read it and can start querying"],
+  ["/api/feed/openapi-v1.json", "OpenAPI 3.1", "REST API 的完整定义 · v1", "The full REST API definition · v1"],
+  ["/api/feed/sitemap.xml", "sitemap.xml", "公开页面、资讯与事件索引", "Public pages, news and stories index"],
+  ["/api/feed/robots.txt", "robots.txt", "抓取规则与索引入口", "Crawling rules and index entry"],
 ];
 
 function AgentPage() {
@@ -923,7 +923,7 @@ function AgentPage() {
             >
               <span className="min-w-0 flex-1">
                 <span className="block text-ui-caption text-foreground group-hover:text-foreground">
-                  {path === "/api/hotspot/v1/agent" ? l(name, "Agent guide") : name}
+                  {path === "/api/feed/v1/agent" ? l(name, "Agent guide") : name}
                 </span>
                 <span className="mt-0.5 block text-ui-caption text-foreground-subtle">{english ? enNote : zhNote}</span>
               </span>

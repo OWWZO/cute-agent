@@ -104,7 +104,7 @@ public class HotspotTopicService {
         if (page > pageCount) {
             throw new HotspotPublicException(HotspotPublicException.Code.REDIRECT,
                     "topic page not found", null,
-                    "/api/hotspot/site/topics/" + slug + "?page=" + pageCount);
+                    "/api/feed/site/topics/" + slug + "?page=" + pageCount);
         }
         int from = (page - 1) * TOPIC_PAGE_SIZE;
         int to = Math.min(listed.size(), from + TOPIC_PAGE_SIZE);

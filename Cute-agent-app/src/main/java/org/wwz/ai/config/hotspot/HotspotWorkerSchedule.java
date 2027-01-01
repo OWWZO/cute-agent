@@ -24,6 +24,7 @@ import org.wwz.ai.application.hotspot.reports.HotspotReportScheduler;
 import org.wwz.ai.domain.hotspot.content.HotspotContentRepository;
 import org.wwz.ai.domain.hotspot.job.port.HotspotJobQueuePort;
 import org.wwz.ai.domain.hotspot.model.Article;
+import org.wwz.ai.domain.hotspot.operations.port.SchedulerJobRunPort;
 
 import java.time.Duration;
 import java.time.Instant;
@@ -56,6 +57,12 @@ public class HotspotWorkerSchedule {
     private final HotspotSourceHealthReportService sourceHealthReportService;
     private final HotspotXAccountRenameService xAccountRenameService;
     private final HotspotEnglishCopyService englishCopyService;
+    private SchedulerJobRunPort jobRunPort;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setJobRunPort(SchedulerJobRunPort jobRunPort) {
+        this.jobRunPort = jobRunPort;
+    }
 
     public HotspotWorkerSchedule(HotspotSourceCollectService sourceCollectService,
                                  HotspotHeatService heatService,
@@ -136,15 +143,42 @@ public class HotspotWorkerSchedule {
 
     @Scheduled(cron = "0 */30 * * * *", zone = "Asia/Shanghai")
     public void composeDueReports() {
+        Instant startedAt = Instant.now();
         try {
             HotspotReportScheduler.DueResult result = reportScheduler.runScheduled(Instant.now());
             if (!result.getGenerated().isEmpty() || !result.getFailed().isEmpty()) {
                 log.info("Hotspot reports generated={}, failed={}",
                         result.getGenerated(), result.getFailed());
             }
+            recordJobRun(result.getFailed().isEmpty() ? "completed" : "failed", startedAt,
+                    "{\"generated\":" + jsonArray(result.getGenerated())
+                            + ",\"failed\":" + jsonArray(result.getFailed()) + "}", null);
         } catch (RuntimeException e) {
             log.warn("Hotspot report schedule failed: {}", e.getMessage(), e);
+            recordJobRun("failed", startedAt, "{}", e.getMessage());
         }
+    }
+
+    private void recordJobRun(String status, Instant startedAt, String detail, String error) {
+        if (jobRunPort == null) {
+            return;
+        }
+        try {
+            jobRunPort.record("report_compose", status, startedAt, Instant.now(), detail, error);
+        } catch (RuntimeException e) {
+            log.warn("record report_compose job run failed: {}", e.getMessage());
+        }
+    }
+
+    private static String jsonArray(List<String> values) {
+        StringBuilder out = new StringBuilder("[");
+        for (String value : values) {
+            if (out.length() > 1) {
+                out.append(',');
+            }
+            out.append('"').append(value.replace("\\", "\\\\").replace("\"", "\\\"")).append('"');
+        }
+        return out.append(']').toString();
     }
 
     @Scheduled(cron = "0 */5 * * * *", zone = "Asia/Shanghai")

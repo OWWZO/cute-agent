@@ -15,10 +15,10 @@ import java.util.function.IntSupplier;
  * <ul>
  *   <li>runtime_outbox 已投递（state=delivered）保留 7 天；pending 不动，
  *       dead 死信留待人工处理，不自动删。</li>
- *   <li>子 Agent 进度投影（agent_subagent_progress 三表）跟随 run：
- *       终态且 30 天未更新才删，运行中永不删。</li>
- *   <li>runtime_event_payload_fields 跟随事件：事件 30 天前的字段投影删除，
- *       事件本体保留。</li>
+ *   <li>子 Agent 进度投影（agent_subagent_progress 三表）跟随 run（FR-025）：
+ *       run 终态后保留 30 天宽限（排障/回放窗口），宽限过后才删，运行中永不删。</li>
+ *   <li>event payload fields 投影表已删（无生产写入方，审计修复）：
+ *       事件字段查询走 runtime_events.payload_json，不再维护派生字段表。</li>
  * </ul>
  * <p>每日凌晨 03:45 执行（避开热点清理 03:15 与备份/蒸馏 03:30），
  * 执行前核对写入纪元，旧进程跳过；结果写 runtime_events 系统事件与
@@ -42,17 +42,36 @@ public class DerivedRetentionCleanupJob {
     }
 
     public record CleanupResult(boolean skippedStaleEpoch, int outboxDeleted,
-                                int progressDeleted, int progressEventsDeleted,
-                                int payloadFieldsDeleted) {
+                                int progressDeleted, int progressEventsDeleted) {
     }
 
     @Scheduled(cron = "0 45 3 * * *", zone = "Asia/Shanghai")
     public void nightlyCleanup() {
+        LocalDateTime startedAt = LocalDateTime.now();
         try {
-            CleanupResult result = runCleanup(LocalDateTime.now());
+            CleanupResult result = runCleanup(startedAt);
             log.info("derived retention cleanup done {}", result);
+            recordJobRun(result.skippedStaleEpoch() ? "skipped" : "completed", startedAt,
+                    "{\"outboxDeleted\":" + result.outboxDeleted()
+                            + ",\"progressDeleted\":" + result.progressDeleted()
+                            + ",\"progressEventsDeleted\":" + result.progressEventsDeleted()
+                            + ",\"skippedStaleEpoch\":" + result.skippedStaleEpoch() + "}", null);
         } catch (RuntimeException e) {
             log.warn("derived retention cleanup failed: {}", e.getMessage());
+            recordJobRun("failed", startedAt, "{}", e.getMessage());
+        }
+    }
+
+    /** cron 执行落 scheduler_job_runs（job 名/结果/时间），记录失败不影响清理本身。 */
+    private void recordJobRun(String status, LocalDateTime startedAt, String detail, String error) {
+        try {
+            jdbc.update("""
+                    INSERT INTO scheduler_job_runs
+                        (job_run_id, job, status, scheduled_at, started_at, finished_at, detail, error)
+                    VALUES (?, 'derived_retention_cleanup', ?, ?, ?, NOW(3), CAST(? AS JSON), ?)
+                    """, UUID.randomUUID().toString(), status, startedAt, startedAt, detail, error);
+        } catch (RuntimeException e) {
+            log.warn("record derived_retention_cleanup job run failed: {}", e.getMessage());
         }
     }
 
@@ -62,7 +81,7 @@ public class DerivedRetentionCleanupJob {
                     "{\"reason\":\"stale_epoch\",\"claimedEpoch\":" + epochGuard.claimedEpoch() + "}");
             log.warn("derived retention cleanup skipped: stale writer epoch claimed={}",
                     epochGuard.claimedEpoch());
-            return new CleanupResult(true, 0, 0, 0, 0);
+            return new CleanupResult(true, 0, 0, 0);
         }
         LocalDateTime outboxCutoff = now.minusDays(OUTBOX_DELIVERED_RETENTION_DAYS);
         LocalDateTime derivedCutoff = now.minusDays(DERIVED_RETENTION_DAYS);
@@ -95,19 +114,11 @@ public class DerivedRetentionCleanupJob {
                 LIMIT ?
                 """, derivedCutoff, BATCH_SIZE));
 
-        int payloadFieldsDeleted = deleteInBatches(() -> jdbc.update("""
-                DELETE FROM runtime_event_payload_fields
-                WHERE event_seq IN (
-                    SELECT event_seq FROM runtime_events WHERE created_at < ?)
-                LIMIT ?
-                """, derivedCutoff, BATCH_SIZE));
-
         CleanupResult result = new CleanupResult(false, outboxDeleted, progressDeleted,
-                progressEventsDeleted, payloadFieldsDeleted);
+                progressEventsDeleted);
         String detail = "{\"outboxDeleted\":" + outboxDeleted
                 + ",\"progressDeleted\":" + progressDeleted
                 + ",\"progressEventsDeleted\":" + progressEventsDeleted
-                + ",\"payloadFieldsDeleted\":" + payloadFieldsDeleted
                 + ",\"epoch\":" + epochGuard.claimedEpoch() + "}";
         jdbc.update("""
                 INSERT INTO runtime_events

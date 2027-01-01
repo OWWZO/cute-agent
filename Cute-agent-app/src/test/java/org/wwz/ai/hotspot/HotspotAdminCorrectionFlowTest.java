@@ -255,19 +255,19 @@ public class HotspotAdminCorrectionFlowTest extends HotspotMySqlTestSupport {
                 SELECT title FROM runtime_search_documents WHERE article_id = 'item-1'
                 """));
 
-        JsonNode detail = json(get("/api/hotspot/site/items/item-1"));
+        JsonNode detail = json(get("/api/feed/site/items/item-1"));
         Assert.assertEquals("人工标题", detail.path("title").asText());
         Assert.assertEquals("人工摘要", detail.path("summary").asText());
         Assert.assertEquals("full", detail.path("readingMode").asText());
 
         JsonNode pool = json(mockMvc.perform(MockMvcRequestBuilders
-                        .get("/api/hotspot/site/pool")
+                        .get("/api/feed/site/pool")
                         .param("q", "人工标题")
                         .param("tab", "relevance"))
                 .andReturn().getResponse());
         Assert.assertEquals("item-1", pool.path("items").get(0).path("id").asText());
 
-        String rss = get("/api/hotspot/feed.xml")
+        String rss = get("/api/feed/feed.xml")
                 .getContentAsString(StandardCharsets.UTF_8);
         Assert.assertTrue(rss.contains("人工标题"));
 
@@ -278,7 +278,7 @@ public class HotspotAdminCorrectionFlowTest extends HotspotMySqlTestSupport {
         Assert.assertTrue(latest.path("result").path("structuredContent")
                 .path("items").toString().contains("人工标题"));
 
-        JsonNode report = json(get("/api/hotspot/site/reports/daily/2026-12-22"));
+        JsonNode report = json(get("/api/feed/site/reports/daily/2026-12-22"));
         Assert.assertEquals("模型原标题",
                 report.path("highlights").get(0).path("title").asText());
         Assert.assertEquals("人工摘要",
@@ -423,10 +423,10 @@ public class HotspotAdminCorrectionFlowTest extends HotspotMySqlTestSupport {
         contentService.visibility("item-1", java.util.Map.of(
                         "visibility", "summary-only", "reason", "仅摘要", "version", 0),
                 "admin-1", "req-summary-only");
-        JsonNode summaryOnly = json(get("/api/hotspot/site/items/item-1"));
+        JsonNode summaryOnly = json(get("/api/feed/site/items/item-1"));
         Assert.assertEquals("summary-only", summaryOnly.path("readingMode").asText());
         Assert.assertFalse(summaryOnly.path("body").path("hasBody").asBoolean());
-        Assert.assertFalse(get("/api/hotspot/feed.xml")
+        Assert.assertFalse(get("/api/feed/feed.xml")
                 .getContentAsString(StandardCharsets.UTF_8).contains("item-1"));
         Assert.assertFalse(sitePoolHasItem("模型原标题"));
         String summaryMcp = mcpLatest();
@@ -436,13 +436,13 @@ public class HotspotAdminCorrectionFlowTest extends HotspotMySqlTestSupport {
         contentService.visibility("item-1", java.util.Map.of(
                         "visibility", "withdrawn", "reason", "撤回", "version", 1),
                 "admin-1", "req-withdraw");
-        Assert.assertEquals(410, get("/api/hotspot/site/items/item-1").getStatus());
+        Assert.assertEquals(410, get("/api/feed/site/items/item-1").getStatus());
         Assert.assertFalse(apiHasItem("item-1"));
-        Assert.assertFalse(get("/api/hotspot/feed.xml")
+        Assert.assertFalse(get("/api/feed/feed.xml")
                 .getContentAsString(StandardCharsets.UTF_8).contains("item-1"));
         Assert.assertFalse(sitePoolHasItem("模型原标题"));
         Assert.assertFalse(mcpHasItem("item-1"));
-        JsonNode report = json(get("/api/hotspot/site/reports/daily/2026-12-22"));
+        JsonNode report = json(get("/api/feed/site/reports/daily/2026-12-22"));
         Assert.assertFalse(report.path("highlights").get(0).path("available").asBoolean());
 
         Assert.assertEquals(2L, count("""
@@ -462,7 +462,7 @@ public class HotspotAdminCorrectionFlowTest extends HotspotMySqlTestSupport {
 
     private boolean sitePoolHasItem(String query) throws Exception {
         JsonNode pool = json(mockMvc.perform(MockMvcRequestBuilders
-                        .get("/api/hotspot/site/pool")
+                        .get("/api/feed/site/pool")
                         .param("q", query)
                         .param("tab", "relevance"))
                 .andReturn().getResponse());
@@ -475,7 +475,7 @@ public class HotspotAdminCorrectionFlowTest extends HotspotMySqlTestSupport {
     }
 
     private boolean apiHasItem(String itemId) throws Exception {
-        JsonNode response = json(get("/api/hotspot/v1/items?mode=all&limit=10"));
+        JsonNode response = json(get("/api/feed/v1/items?mode=all&limit=10"));
         for (JsonNode item : response.path("items")) {
             if (itemId.equals(item.path("id").asText())) {
                 return true;
@@ -507,7 +507,7 @@ public class HotspotAdminCorrectionFlowTest extends HotspotMySqlTestSupport {
 
     private String mcpCall(String body) throws Exception {
         MockHttpServletResponse response = mockMvc.perform(
-                MockMvcRequestBuilders.post("/api/hotspot/mcp")
+                MockMvcRequestBuilders.post("/api/feed/mcp")
                         .header(HttpHeaders.HOST, "hotspot.test")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(body)).andReturn().getResponse();

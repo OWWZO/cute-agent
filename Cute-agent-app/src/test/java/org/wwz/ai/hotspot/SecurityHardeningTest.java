@@ -187,17 +187,17 @@ public class SecurityHardeningTest {
             Assert.assertEquals(HotspotErrorCode.UNAUTHORIZED, expected.getErrorCode());
         }
 
-        MockHttpServletRequest request = new MockHttpServletRequest("POST", "/api/hotspot/ingest/items");
+        MockHttpServletRequest request = new MockHttpServletRequest("POST", "/api/feed/ingest/items");
         request.setRemoteAddr("127.0.0.2");
         var unauthorized = controller.ingest("Bearer wrong-token-but-long-enough", body, request);
         Assert.assertEquals(401, unauthorized.getStatusCode().value());
 
-        request = new MockHttpServletRequest("POST", "/api/hotspot/ingest/items");
+        request = new MockHttpServletRequest("POST", "/api/feed/ingest/items");
         request.setRemoteAddr("127.0.0.3");
         var tooLarge = controller.ingest("Bearer 0123456789abcdef0123456789abcdef", body, request);
         Assert.assertEquals(413, tooLarge.getStatusCode().value());
 
-        request = new MockHttpServletRequest("POST", "/api/hotspot/ingest/items");
+        request = new MockHttpServletRequest("POST", "/api/feed/ingest/items");
         request.setRemoteAddr("127.0.0.4");
         int lastStatus = 200;
         for (int i = 0; i < 11; i++) {
@@ -222,18 +222,18 @@ public class SecurityHardeningTest {
         MockMvc mockMvc = MockMvcBuilders.standaloneSetup(
                 new HotspotMcpController(protocol, properties)).build();
 
-        mockMvc.perform(post("/api/hotspot/mcp")
+        mockMvc.perform(post("/api/feed/mcp")
                         .header(HttpHeaders.HOST, "evil.test")
                         .contentType(MediaType.APPLICATION_JSON).content("{}"))
                 .andExpect(status().is(421));
 
-        mockMvc.perform(post("/api/hotspot/mcp")
+        mockMvc.perform(post("/api/feed/mcp")
                         .header(HttpHeaders.HOST, "hotspot.test")
                         .header(HttpHeaders.ORIGIN, "http://evil.test")
                         .contentType(MediaType.APPLICATION_JSON).content("{}"))
                 .andExpect(status().isForbidden());
 
-        mockMvc.perform(post("/api/hotspot/mcp")
+        mockMvc.perform(post("/api/feed/mcp")
                         .header(HttpHeaders.HOST, "hotspot.test")
                         .header(HttpHeaders.ORIGIN, "http://hotspot.test")
                         .header("MCP-Protocol-Version", "2025-06-18")
@@ -241,13 +241,13 @@ public class SecurityHardeningTest {
                 .andExpect(status().isOk())
                 .andExpect(header().string(HttpHeaders.CACHE_CONTROL, "no-store"));
 
-        mockMvc.perform(post("/api/hotspot/mcp")
+        mockMvc.perform(post("/api/feed/mcp")
                         .header(HttpHeaders.HOST, "hotspot.test")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(new byte[HotspotMcpController.MAX_BODY_BYTES + 1]))
                 .andExpect(status().is(413));
 
-        mockMvc.perform(get("/api/hotspot/mcp")
+        mockMvc.perform(get("/api/feed/mcp")
                         .header(HttpHeaders.HOST, "hotspot.test"))
                 .andExpect(status().isMethodNotAllowed());
     }
@@ -257,7 +257,7 @@ public class SecurityHardeningTest {
         IAuthApplicationService auth = Mockito.mock(IAuthApplicationService.class);
         AuthenticationFilter filter = new AuthenticationFilter(auth, new ObjectMapper());
 
-        MockHttpServletRequest anonymous = new MockHttpServletRequest("GET", "/api/hotspot/admin/sources");
+        MockHttpServletRequest anonymous = new MockHttpServletRequest("GET", "/api/feed/admin/sources");
         MockHttpServletResponse anonymousResponse = new MockHttpServletResponse();
         filter.doFilter(anonymous, anonymousResponse, new MockFilterChain());
         Assert.assertEquals(401, anonymousResponse.getStatus());
@@ -265,7 +265,7 @@ public class SecurityHardeningTest {
         Instant now = Instant.now();
         Mockito.when(auth.verifyAccessToken("user-token")).thenReturn(
                 new JwtTokenService.AuthenticatedAccount("u1", "s1", "USER", now, now.plusSeconds(60)));
-        MockHttpServletRequest user = new MockHttpServletRequest("GET", "/api/hotspot/admin/sources");
+        MockHttpServletRequest user = new MockHttpServletRequest("GET", "/api/feed/admin/sources");
         user.addHeader("Authorization", "Bearer user-token");
         MockHttpServletResponse userResponse = new MockHttpServletResponse();
         filter.doFilter(user, userResponse, new MockFilterChain());
@@ -273,7 +273,7 @@ public class SecurityHardeningTest {
 
         Mockito.when(auth.verifyAccessToken("admin-token")).thenReturn(
                 new JwtTokenService.AuthenticatedAccount("a1", "s1", "ADMIN", now, now.plusSeconds(60)));
-        MockHttpServletRequest admin = new MockHttpServletRequest("GET", "/api/hotspot/admin/sources");
+        MockHttpServletRequest admin = new MockHttpServletRequest("GET", "/api/feed/admin/sources");
         admin.addHeader("Authorization", "Bearer admin-token");
         MockHttpServletResponse adminResponse = new MockHttpServletResponse();
         MockFilterChain chain = new MockFilterChain();
@@ -281,7 +281,7 @@ public class SecurityHardeningTest {
         Assert.assertEquals(200, adminResponse.getStatus());
         Assert.assertNotNull(chain.getRequest());
 
-        MockHttpServletRequest publicRead = new MockHttpServletRequest("GET", "/api/hotspot/v1/items");
+        MockHttpServletRequest publicRead = new MockHttpServletRequest("GET", "/api/feed/v1/items");
         MockHttpServletResponse publicResponse = new MockHttpServletResponse();
         MockFilterChain publicChain = new MockFilterChain();
         filter.doFilter(publicRead, publicResponse, publicChain);
