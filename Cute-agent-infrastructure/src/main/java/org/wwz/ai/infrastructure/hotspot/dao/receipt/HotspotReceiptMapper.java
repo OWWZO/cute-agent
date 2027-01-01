@@ -31,7 +31,7 @@ public interface HotspotReceiptMapper extends BaseMapper<HotspotReceiptPO> {
             + "WHERE legacy_id = #{id} AND status = 'pending'")
     int markUnknownIfPending(@Param("id") Long id, @Param("error") String error);
 
-    @Update("UPDATE runtime_llm_calls SET status = 'failed', error = #{error}, "
+    @Update("UPDATE runtime_llm_calls SET status = 'failed', status_code = 2, finished_at = COALESCE(finished_at, NOW(3)), error = #{error}, "
             + "error_text = #{error}, updated_at = NOW(3) "
             + "WHERE legacy_id = #{id} AND status = 'unknown'")
     int failIfUnknown(@Param("id") Long id, @Param("error") String error);

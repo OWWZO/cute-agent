@@ -151,7 +151,7 @@
         WHERE legacy_id = #{id}
           AND deleted = 0
           AND status_code = 0
-          AND c.finished_at IS NULL
+          AND finished_at IS NULL
     </update>
 
     <select id="queryOrphanedRunningLlmInvocations" resultMap="LlmInvocationMap">
@@ -161,6 +161,7 @@
         LEFT JOIN runtime_llm_provider_state p ON p.llm_call_id = c.legacy_id
         LEFT JOIN runtime_llm_reasoning r ON r.llm_call_id = c.legacy_id
         WHERE c.status_code = 0
+          AND c.logical_key IS NULL
           AND c.finished_at IS NULL
           AND c.deleted = 0
           AND COALESCE(c.last_chunk_at, c.first_token_at, c.started_at) &lt; #{startedBefore}

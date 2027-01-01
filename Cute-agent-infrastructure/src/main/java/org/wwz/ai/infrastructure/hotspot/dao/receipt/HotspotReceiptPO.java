@@ -23,6 +23,9 @@ public class HotspotReceiptPO {
     private String purpose;
     private String subject;
     private String status;
+    private Integer statusCode;
+    private LocalDateTime startedAt;
+    private LocalDateTime finishedAt;
     @TableField(typeHandler = JsonValueTypeHandler.class)
     private Object request;
     @TableField(typeHandler = JsonValueTypeHandler.class)

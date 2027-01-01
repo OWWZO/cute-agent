@@ -830,10 +830,10 @@ FROM hotspot_delivery_lease;
 
 -- receipt 旧 id 不保留：legacy_id 是 llm_calls 全表主键，与既有调用数值主键会撞
 INSERT IGNORE INTO runtime_llm_calls
-    (llm_call_uuid, owner_user_id, run_id, call_kind, model_name, status, request_id,
+    (llm_call_uuid, owner_user_id, run_id, call_kind, model_name, status, status_code, request_id,
      error_text, started_at, finished_at, logical_key, service, purpose, subject, request, response,
      `usage`, cost, currency, cost_basis, error, attempts, received_at, completed_at, created_at, updated_at)
-SELECT UUID(), NULL, 0, purpose, model, status, request_id, error, created_at, completed_at,
+SELECT UUID(), NULL, 0, purpose, model, status, CASE status WHEN 'completed' THEN 1 WHEN 'failed' THEN 2 ELSE 0 END, request_id, error, created_at, completed_at,
        logical_key, service, purpose, subject, request, response, `usage`, cost, currency,
        cost_basis, error, attempts, received_at, completed_at, created_at, updated_at
 FROM hotspot_receipt;

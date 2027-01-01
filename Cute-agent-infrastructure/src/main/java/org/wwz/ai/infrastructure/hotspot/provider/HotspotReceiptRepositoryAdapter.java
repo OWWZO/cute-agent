@@ -138,6 +138,9 @@ public class HotspotReceiptRepositoryAdapter implements HotspotReceiptPort {
         po.setPurpose(r.getPurpose());
         po.setSubject(r.getSubject());
         po.setStatus(r.getStatus() == null ? null : r.getStatus().value());
+        po.setStatusCode(r.getStatus() == ReceiptStatus.COMPLETED ? 1 : r.getStatus() == ReceiptStatus.FAILED ? 2 : 0);
+        po.setStartedAt(utc(r.getCreatedAt()));
+        po.setFinishedAt(utc(r.getCompletedAt()));
         po.setRequest(r.getRequest());
         po.setResponse(r.getResponse());
         po.setRequestId(r.getRequestId());
