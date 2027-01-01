@@ -31,8 +31,7 @@ public class HotspotStartupValidator {
             "feed_interactions", "feed_interaction_restrictions",
             "scheduler_delivery_targets", "scheduler_terminal_signals",
             "ingest_events", "eval_runs", "eval_results",
-            "feed_media_state", "media_items", "feed_units",
-            "feed_prompts", "feed_runs", "feed_run_steps");
+            "feed_media_state", "media_items", "feed_units");
 
     private final HotspotStartupCheckPort checkPort;
     private final HotspotProperties properties;

@@ -352,46 +352,8 @@ CREATE TABLE IF NOT EXISTS feed_surface_state (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Feed 展示面状态（精品排序与状态）';
 
 
-CREATE TABLE IF NOT EXISTS feed_prompts (
-    prompt_id CHAR(36) NOT NULL DEFAULT (UUID()) COMMENT 'UUID',
-    owner_user_id VARCHAR(64) NULL COMMENT '空为系统全局数据',
-    prompt_key VARCHAR(128) NOT NULL COMMENT '提示词键',
-    prompt_text MEDIUMTEXT NOT NULL COMMENT '提示词正文',
-    version INT NOT NULL DEFAULT 1 COMMENT '版本',
-    status VARCHAR(32) NOT NULL DEFAULT 'active' COMMENT '状态',
-    created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
-    updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
-    PRIMARY KEY (prompt_id),
-    UNIQUE KEY uk_feed_prompts_key_version (prompt_key, version)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Feed 提示词（spec 034 第8批）';
 
-CREATE TABLE IF NOT EXISTS feed_runs (
-    feed_run_id CHAR(36) NOT NULL DEFAULT (UUID()) COMMENT 'UUID',
-    owner_user_id VARCHAR(64) NULL COMMENT '空为系统全局数据',
-    run_kind VARCHAR(32) NOT NULL COMMENT '运行类型 fetch/analysis/selection/report',
-    work_id VARCHAR(128) NULL COMMENT 'runtime_work_items.work_id',
-    status VARCHAR(32) NOT NULL DEFAULT 'running' COMMENT '状态',
-    started_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
-    finished_at DATETIME(3) NULL COMMENT '结束时间',
-    error_text TEXT NULL COMMENT '错误',
-    PRIMARY KEY (feed_run_id),
-    KEY idx_feed_runs_kind_started (run_kind, started_at DESC),
-    KEY idx_feed_runs_status_started (status, started_at DESC)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Feed 管线运行（spec 034 第8批）';
 
-CREATE TABLE IF NOT EXISTS feed_run_steps (
-    step_id CHAR(36) NOT NULL DEFAULT (UUID()) COMMENT 'UUID',
-    feed_run_id CHAR(36) NOT NULL COMMENT 'feed_runs.feed_run_id',
-    step_no INT NOT NULL COMMENT '步骤序号',
-    step_kind VARCHAR(32) NOT NULL COMMENT '步骤类型',
-    input_json JSON NULL COMMENT '输入',
-    output_json JSON NULL COMMENT '输出',
-    status VARCHAR(32) NOT NULL DEFAULT 'running' COMMENT '状态',
-    duration_ms INT NULL COMMENT '耗时毫秒',
-    created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
-    PRIMARY KEY (step_id),
-    UNIQUE KEY uk_feed_run_steps_run_step (feed_run_id, step_no)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Feed 管线运行步骤（spec 034 第8批）';
 
 -- spec 034 第 7 批：scheduler / preferences / feed 预算与反馈 / 派生版本
 -- 热点全局数据 owner 为空表示系统；现行功能字段用扩展列承接（沿前几批先例）。
@@ -2137,7 +2099,8 @@ CREATE TABLE IF NOT EXISTS memory_claims (
     UNIQUE KEY uk_memory_claims_owner_hash (owner_user_id, content_hash),
     KEY idx_memory_claims_owner_status_tier (owner_user_id, status, tier),
     KEY idx_memory_claims_owner_subject_status (owner_user_id, subject_key, status),
-    KEY idx_memory_claims_owner_path (owner_user_id, source_path, status)
+    KEY idx_memory_claims_owner_path (owner_user_id, source_path, status),
+    FULLTEXT KEY ft_memory_claims_text (claim_text) WITH PARSER ngram
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='结构化记忆结论索引（spec 034 第4批，文件层为真相源）';
 
 CREATE TABLE IF NOT EXISTS memory_entries (
@@ -2158,17 +2121,10 @@ CREATE TABLE IF NOT EXISTS memory_entries (
     PRIMARY KEY (entry_id),
     UNIQUE KEY uk_memory_entries_owner_uri_chunk (owner_user_id, memory_uri, chunk_id),
     KEY idx_memory_entries_owner_path (owner_user_id, source_path, status),
-    KEY idx_memory_entries_owner_hash (owner_user_id, content_hash)
+    KEY idx_memory_entries_owner_hash (owner_user_id, content_hash),
+    FULLTEXT KEY ft_memory_entries_body (body_text) WITH PARSER ngram
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Markdown 切块索引（spec 034 第4批）';
 
-CREATE TABLE IF NOT EXISTS memory_entry_attributes (
-    entry_id VARCHAR(128) NOT NULL,
-    owner_user_id VARCHAR(64) NOT NULL,
-    attr_key VARCHAR(128) NOT NULL,
-    attr_value VARCHAR(512) NOT NULL,
-    PRIMARY KEY (entry_id, attr_key),
-    KEY idx_memory_entry_attrs_owner_key_value (owner_user_id, attr_key, attr_value)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='记忆切块属性（spec 034 第4批）';
 
 CREATE TABLE IF NOT EXISTS memory_metadata (
     metadata_key VARCHAR(128) NOT NULL COMMENT '含 owner 前缀的系统元数据键',
