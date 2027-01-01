@@ -8,9 +8,6 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 public class LtmProperties {
 
     private boolean enabled = true;
-    private String provider = "none";
-    /** OpenViking 可选远程 endpoint；空则仅本地桶 */
-    private String openvikingEndpoint = "";
     private long prefetchTimeoutMs = 8000L;
     private int flushMinTurns = 6;
     private WriteApproval writeApproval = new WriteApproval();

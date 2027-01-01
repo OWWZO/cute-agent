@@ -11,8 +11,8 @@ public class LtmManagerProviderGuardTest {
     public void rejectsSecondExternalProvider() {
         LtmManager manager = new LtmManager(100);
         Assert.assertTrue(manager.addProvider(new StubProvider("builtin", false)));
-        Assert.assertTrue(manager.addProvider(new StubProvider("holographic", true)));
-        Assert.assertFalse(manager.addProvider(new StubProvider("openviking", true)));
+        Assert.assertTrue(manager.addProvider(new StubProvider("external-a", true)));
+        Assert.assertFalse(manager.addProvider(new StubProvider("external-b", true)));
         Assert.assertEquals(2, manager.getProviders().size());
         manager.shutdownAll();
     }

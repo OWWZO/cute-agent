@@ -18,8 +18,6 @@ import org.wwz.ai.domain.agent.memory.ltm.MemoryFlushService;
 import org.wwz.ai.infrastructure.memory.BackgroundReviewServiceImpl;
 import org.wwz.ai.infrastructure.memory.BuiltinMemoryProvider;
 import org.wwz.ai.infrastructure.memory.MemoryFlushServiceImpl;
-import org.wwz.ai.infrastructure.memory.holographic.HolographicMemoryProvider;
-import org.wwz.ai.infrastructure.memory.openviking.OpenVikingMemoryProvider;
 
 /**
  * LTM 装配：创建期解析 DAO（避免 {@code @ConditionalOnBean} 时序导致误用内存 Store）。
@@ -88,13 +86,9 @@ public class LtmAutoConfiguration {
                                  ObjectProvider<HomeFileClient> homeFileClientProvider) {
         log.info("LTM manager = file-layer MEMORY.md core (spec 034 batch4)");
         LtmManager manager = new LtmManager(properties.getPrefetchTimeoutMs());
+        // 034 审计第3阶段：holographic/openviking 旧 provider 已退役删除，
+        // 长期记忆只走文件层 BuiltinMemoryProvider，不留可配置旧链路。
         manager.addProvider(new BuiltinMemoryProvider(memoryIndexPortProvider, homeFileClientProvider));
-        String provider = properties.getProvider() == null ? "none" : properties.getProvider().trim().toLowerCase();
-        if ("holographic".equals(provider)) {
-            manager.addProvider(new HolographicMemoryProvider());
-        } else if ("openviking".equals(provider)) {
-            manager.addProvider(new OpenVikingMemoryProvider(properties.getOpenvikingEndpoint()));
-        }
         return manager;
     }
 }

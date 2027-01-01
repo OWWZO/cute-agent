@@ -138,12 +138,10 @@ cute:
         - 30
       reply-window-seconds: 300
 
-#长期记忆 文件层（MEMORY.md + memory/**）+ 索引投影、单外部 Provider
+#长期记忆 文件层（MEMORY.md + memory/**）+ 索引投影（旧外部 Provider 已退役）
 memory:
   ltm:
     enabled: true
-    provider: none   # none | holographic | openviking
-    openviking-endpoint: ""
     prefetch-timeout-ms: 8000
     #6
     flush-min-turns: 5
