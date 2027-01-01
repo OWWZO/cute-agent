@@ -48,6 +48,17 @@ public interface MemoryIndexPort {
     /** 按已确认计划全链路清理并写审计 event。 */
     Map<String, Object> forgetConfirm(String ownerUserId, String planId);
 
+    /**
+     * 同上，并抑制本轮 run 结束时的原文瘦索引：遗忘当轮的用户输入与
+     * 最终回复都含被遗忘内容，若照常索引会把刚删掉的内容重新写回
+     * search documents，memory_search 随即再次命中。sessionId 为空时
+     * 退化为无抑制的普通清理（HTTP 面）。
+     */
+    default Map<String, Object> forgetConfirm(String ownerUserId, String planId,
+                                              String sessionId) {
+        return forgetConfirm(ownerUserId, planId);
+    }
+
     /** ledger_sql：安全视图 + AST 改写 + owner 强制；主全查、子查子树。 */
     Map<String, Object> ledgerSql(String ownerUserId, String sessionId, boolean subAgent,
                                   String sql, int maxRows);

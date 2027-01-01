@@ -888,6 +888,13 @@ public class JdbcMemoryIndexService implements MemoryIndexPort {
     @Override
     @Transactional
     public Map<String, Object> forgetConfirm(String ownerUserId, String planId) {
+        return forgetConfirm(ownerUserId, planId, null);
+    }
+
+    @Override
+    @Transactional
+    public Map<String, Object> forgetConfirm(String ownerUserId, String planId,
+                                             String sessionId) {
         if (planId == null || planId.isBlank()) {
             throw new IllegalArgumentException("plan_id required");
         }
@@ -969,8 +976,52 @@ public class JdbcMemoryIndexService implements MemoryIndexPort {
                 JSON.toJSONString(Map.of(
                         "query_hash", MemoryMarkdown.sha256(String.join(" ", terms)),
                         "report", report)));
+        if (sessionId != null && !sessionId.isBlank()) {
+            // 抑制本轮 run 结算时的原文瘦索引与蒸馏捕获：当轮输入与
+            // 最终回复都含被遗忘内容，照常索引会把刚删掉的写回来。
+            // 标记只存过期时间与查询哈希，不保留被遗忘正文。
+            jdbc.update("INSERT INTO memory_metadata "
+                            + "(metadata_key, owner_user_id, metadata_value_json, updated_at) "
+                            + "VALUES (?, ?, ?, NOW(3)) "
+                            + "ON DUPLICATE KEY UPDATE metadata_value_json = VALUES(metadata_value_json), "
+                            + "updated_at = NOW(3)",
+                    forgetSuppressKey(ownerUserId, sessionId), ownerUserId,
+                    JSON.toJSONString(Map.of(
+                            "expires_at", LocalDateTime.now(ZONE).plusMinutes(30).toString(),
+                            "query_hash", MemoryMarkdown.sha256(String.join(" ", terms)))));
+            jdbc.update("DELETE FROM agent_session_memory_capture_deadlines "
+                    + "WHERE owner_user_id = ? AND session_id = ? AND state = 'pending'",
+                    ownerUserId, sessionId);
+            report.put("run_index_suppressed", true);
+        }
         report.put("plan_id", planId);
         return report;
+    }
+
+    private static String forgetSuppressKey(String owner, String sessionId) {
+        return "forget_suppress_index:" + owner + ":" + sessionId;
+    }
+
+    /** 消费遗忘抑制标记：存在且未过期返回 true（标记随即删除，只抑制一轮）。 */
+    private boolean consumeForgetSuppress(String owner, String sessionId) {
+        String key = forgetSuppressKey(owner, sessionId);
+        List<Map<String, Object>> rows = jdbc.queryForList(
+                "SELECT metadata_value_json FROM memory_metadata "
+                        + "WHERE metadata_key = ? AND owner_user_id = ?",
+                key, owner);
+        if (rows.isEmpty()) {
+            return false;
+        }
+        jdbc.update("DELETE FROM memory_metadata WHERE metadata_key = ?", key);
+        try {
+            @SuppressWarnings("unchecked")
+            Map<String, Object> marker = JSON.parseObject(
+                    String.valueOf(rows.get(0).get("metadata_value_json")), Map.class);
+            return LocalDateTime.parse(String.valueOf(marker.get("expires_at")))
+                    .isAfter(LocalDateTime.now(ZONE));
+        } catch (RuntimeException e) {
+            return false;
+        }
     }
 
     private int deleteByIds(String prefix, String owner, List<String> ids) {
@@ -1054,6 +1105,11 @@ public class JdbcMemoryIndexService implements MemoryIndexPort {
     public void indexRunMessages(String ownerUserId, String sessionId, String requestId,
                                  String userText, String finalText) {
         if (ownerUserId == null || ownerUserId.isBlank() || sessionId == null) {
+            return;
+        }
+        if (consumeForgetSuppress(ownerUserId, sessionId)) {
+            // 本轮执行过 forget_confirm：输入与最终回复含被遗忘内容，
+            // 不进瘦索引、不排蒸馏捕获，否则刚删掉的会被写回来。
             return;
         }
         String baseKey = requestId == null || requestId.isBlank()

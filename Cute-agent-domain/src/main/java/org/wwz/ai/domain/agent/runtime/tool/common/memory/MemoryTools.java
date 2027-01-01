@@ -345,7 +345,8 @@ public final class MemoryTools {
                         "message", LtmMemoryGuard.deniedMessage()));
             }
             String planId = ToolArgs.str(ToolArgs.map(input).get("plan_id"));
-            return run(context, (port, owner) -> port.forgetConfirm(owner, planId));
+            return run(context, (port, owner) -> port.forgetConfirm(owner, planId,
+                    context == null ? null : context.getSessionId()));
         }
     }
 
