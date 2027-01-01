@@ -360,21 +360,19 @@ const PlanComposerBarInner: FC<{
                   size="lg"
                   variant="outline"
                   disabled={submitting}
+                  loading={pendingAction === "Reject and Exit"}
                   onClick={() => void reject("Reject and Exit")}
                 >
-                  <SpinnerSlot pending={pendingAction === "Reject and Exit"} />
                   拒绝并退出
                 </Button>
                 <Button
                   type="button"
                   size="lg"
                   disabled={submitting || !customAnswer.trim()}
+                  loading={submitting && pendingAction !== "approvePlan"}
                   onClick={() => void submit()}
                   className="bg-brand text-foreground-inverse hover:bg-brand/80"
                 >
-                  <SpinnerSlot
-                    pending={submitting && pendingAction !== "approvePlan"}
-                  />
                   提交
                 </Button>
               </div>

@@ -51,6 +51,16 @@ describe("Button", () => {
     );
   });
 
+  it("loading 立即禁用并 aria-busy，快请求不闪 spinner、内容保宽", () => {
+    const html = renderToStaticMarkup(<Button loading>Save</Button>);
+    expect(html).toContain('data-loading="true"');
+    expect(html).toContain('aria-busy="true"');
+    expect(html).toContain("disabled");
+    // 内容仍在（保宽），300ms 防闪期内 MoonSpinner 不出现
+    expect(html).toContain("Save");
+    expect(html).not.toContain("加载中");
+  });
+
   it("asChild 锚点同样带单处按压反馈", () => {
     const html = renderToStaticMarkup(
       <Button asChild>

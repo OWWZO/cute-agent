@@ -19,6 +19,7 @@ import {
   ContextMenuTrigger,
 } from "@/components/ui/context-menu";
 import { SimpleTooltip } from "@/components/ui/tooltip";
+import { TruncatedText } from "@/components/ui/truncated-text";
 import { copyToClipboard } from "@/utils";
 import { toast } from "sonner";
 import {
@@ -235,7 +236,7 @@ function TreeNodeRow({
             <span className="flex size-4 shrink-0 items-center justify-center text-foreground-subtle">
               {leading}
             </span>
-            <span className="min-w-0 flex-1 truncate">{name}</span>
+            <TruncatedText text={name} tooltipLabel={false} className="flex-1" />
             {trailing}
           </button>
         </ContextMenuTrigger>

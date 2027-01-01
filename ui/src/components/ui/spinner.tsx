@@ -1,6 +1,7 @@
 import * as React from "react";
 
 import { DURATION, EASE_OUT_CSS, SPIN_LOOP_MS } from "@/lib/motion";
+import { useDelayedFlag } from "@/hooks/useDelayedFlag";
 import { usePrefersReducedMotion } from "@/hooks/usePrefersReducedMotion";
 import { cn } from "@/lib/utils";
 
@@ -56,6 +57,9 @@ function Spinner({
  * pending 按钮内的 spinner 预留槽：槽宽 0↔16px spring 过渡，按钮
  * 内容平滑让位而不是插入瞬间撑宽跳版；idle 时负 margin 抵掉
  * 按钮 gap，槽不占位。调用方按钮再给 min-w 定宽则外框纹丝不动。
+ * 显隐经 useDelayedFlag(300/500) 防闪（DESIGN §22.4/017）：
+ * 快请求槽根本不展开。能用 Button 的地方优先 Button loading，
+ * 本槽留给原生按钮/审批行等非 Button 表面。
  */
 function SpinnerSlot({
   pending,
@@ -64,17 +68,18 @@ function SpinnerSlot({
   pending: boolean;
   className?: string;
 }) {
+  const show = useDelayedFlag(pending, 300, 500);
   return (
     <span
       aria-hidden="true"
       data-pending={pending || undefined}
       className={cn(
         "inline-flex shrink-0 items-center justify-center overflow-hidden transition-[width,margin,opacity] duration-[var(--duration-dropdown)] ease-[var(--ease-spring)] motion-reduce:transition-none",
-        pending ? "mr-0 w-4 opacity-100" : "-mr-1.5 w-0 opacity-0",
+        show ? "mr-0 w-4 opacity-100" : "-mr-1.5 w-0 opacity-0",
         className
       )}
     >
-      {pending ? <Spinner className="size-4 shrink-0" /> : null}
+      {show ? <Spinner className="size-4 shrink-0" /> : null}
     </span>
   );
 }

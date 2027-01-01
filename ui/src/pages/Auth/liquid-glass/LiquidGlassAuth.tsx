@@ -13,7 +13,6 @@ import { normalizeReturnUrl, ROUTES } from "@/router/routes";
 import Loading from "@/components/ActionPanel/Loading";
 import { InlineError } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { SpinnerSlot } from "@/components/ui/spinner";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import "./liquid-glass.css";
@@ -298,10 +297,8 @@ export default function LiquidGlassAuth({ mode }: LiquidGlassAuthProps) {
               type="submit"
               size="lg"
               className="w-full font-semibold"
-              disabled={isLoading || isEntering}
-              aria-busy={isLoading || isEntering || undefined}
+              loading={isLoading || isEntering}
             >
-              <SpinnerSlot pending={isLoading || isEntering} />
               {isEntering
                 ? "正在进入..."
                 : isLoading

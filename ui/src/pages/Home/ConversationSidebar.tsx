@@ -55,6 +55,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { SimpleTooltip, TooltipProvider } from "@/components/ui/tooltip";
+import { TruncatedText } from "@/components/ui/truncated-text";
 import { Expandable } from "@/components/ui/expandable";
 import { SessionRowSkeleton } from "@/components/ui/skeleton";
 import {
@@ -886,14 +887,11 @@ const SessionRow = memo(function SessionRow(props: SessionRowProps) {
             >
               {statusDotNode}
               {channelBadge}
-              <SimpleTooltip
-                label={session.title || "未命名会话"}
-                side="right"
-              >
-                <span className="min-w-0 flex-1 truncate text-ui-base font-medium">
-                  {session.title || "未命名会话"}
-                </span>
-              </SimpleTooltip>
+              <TruncatedText
+                text={session.title || "未命名会话"}
+                tooltipSide="right"
+                className="flex-1 text-ui-base font-medium"
+              />
               {isWaitingSession(session) ? (
                 <span className="shrink-0 rounded-full bg-warning-soft px-1.5 py-0.5 text-ui-xs font-normal text-warning">
                   待处理
