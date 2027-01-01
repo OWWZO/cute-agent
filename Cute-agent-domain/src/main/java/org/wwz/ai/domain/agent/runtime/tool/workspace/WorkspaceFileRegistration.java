@@ -121,7 +121,7 @@ public final class WorkspaceFileRegistration {
 
     /**
      * 已落 Home 文件的登记（workspace_write/edit 第三批）：内容已由
-     * Home API 写入口落位记账，这里只补 file_record ready、带票
+     * Home API 写入口落位记账，这里只补 runtime_resources ready、带票
      * previewUrl 与工具产物关联，不重传字节（防编码/BOM 被改写）。
      */
     public static LocalFileRegistrationResult registerExistingHomeFile(
@@ -142,7 +142,7 @@ public final class WorkspaceFileRegistration {
      * 流式 Home 登记（第二批）：内容逐块直传 Python 落 Home 指定相对
      * 路径，Java 不写临时文件、不整包进内存；Python 边收边算哈希、
      * 原子落位记账，返回的 homePath/size/hash 与带票 previewUrl、
-     * file_record ready 口径与现有直传一致。超 {@code maxBytes}
+     * runtime_resources ready 口径与现有直传一致。超 {@code maxBytes}
      * 显式失败（{@link #REASON_TOO_LARGE}）不留半成品；{@code ifAbsent}
      * 撞名回 {@link #REASON_EXISTS} 由调用方换名重试；空内容不落盘。
      * {@code artifactSource} 非空才登记工具产物关联（生图自有登记链
@@ -209,7 +209,7 @@ public final class WorkspaceFileRegistration {
     }
 
     /**
-     * 落位确认后的统一尾巴：file_record 直接 ready（确定性 id 幂等
+     * 落位确认后的统一尾巴：runtime_resources 直接 ready（确定性 id 幂等
      * 重放不重复插入）、带票 previewUrl、工具产物关联。
      */
     private static LocalFileRegistrationResult finishRegistration(
@@ -219,9 +219,9 @@ public final class WorkspaceFileRegistration {
         String baseName = Path.of(logical).getFileName().toString();
         var port = agentContext.getRuntimeDependencies().getOptionalFileRecordPort();
         if (port == null) {
-            log.error("file_record port unavailable, homePath={}", logical);
+            log.error("runtime_resources port unavailable, homePath={}", logical);
             return LocalFileRegistrationResult.failure(REASON_UNAVAILABLE,
-                    "file_record port unavailable: " + logical);
+                    "runtime_resources port unavailable: " + logical);
         }
         String recordId = org.wwz.ai.domain.agent.adapter.port.FileRecordPort
                 .deterministicId(ownerId + "|" + captureId + "|" + hash);
@@ -239,9 +239,9 @@ public final class WorkspaceFileRegistration {
                     || !logical.equals(existing.getHomePath())
                     || !StringUtils.equals(hash, existing.getHash())
                     || !"ready".equals(existing.getStatus())) {
-                log.error("file_record replay mismatch, homePath={}", logical);
+                log.error("runtime_resources replay mismatch, homePath={}", logical);
                 return LocalFileRegistrationResult.failure(REASON_EMPTY_RESPONSE,
-                        "file_record replay mismatch: " + logical);
+                        "runtime_resources replay mismatch: " + logical);
             }
         }
         // content 入口无票一律 401（img 不带 Authorization），

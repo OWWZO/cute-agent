@@ -25,6 +25,7 @@ import org.wwz.ai.application.agent.conversation.ConversationTurnReplayApplicati
 import org.wwz.ai.application.agent.conversation.SessionProjectionService;
 import org.wwz.ai.application.agent.conversation.SubagentDirectoryApplicationService;
 import org.wwz.ai.domain.agent.ledger.model.SubagentDirectoryEntry;
+import org.wwz.ai.domain.agent.ledger.timeline.ITimelineItemRepository;
 import org.wwz.ai.domain.agent.ledger.model.SubagentDirectoryPage;
 import org.wwz.ai.trigger.http.agent.vo.SubagentDirectoryEntryRespVO;
 import org.wwz.ai.trigger.http.agent.vo.SubagentDirectoryRespVO;
@@ -70,6 +71,9 @@ public class AgentConversationProjectionController {
     private ApplicationEventPublisher eventPublisher;
 
     @Resource
+    private ITimelineItemRepository timelineItemRepository;
+
+    @Resource
     private AgentExecutorProperties agentExecutorProperties;
 
     @Resource
@@ -99,6 +103,7 @@ public class AgentConversationProjectionController {
             if (snapshot == null) {
                 throw new IllegalArgumentException("当前会话不存在");
             }
+            fillEventSeq(sessionId, snapshot);
             return Response.<ConversationSnapshot>builder()
                     .code(ResponseCode.SUCCESS.getCode())
                     .info(ResponseCode.SUCCESS.getInfo())
@@ -132,6 +137,7 @@ public class AgentConversationProjectionController {
             if (snapshot == null) {
                 throw new IllegalArgumentException("该轮执行轨迹不存在");
             }
+            fillEventSeq(sessionId, snapshot);
             return Response.<ConversationSnapshot>builder()
                     .code(ResponseCode.SUCCESS.getCode())
                     .info(ResponseCode.SUCCESS.getInfo())
@@ -202,6 +208,7 @@ public class AgentConversationProjectionController {
             if (snapshot == null) {
                 throw new IllegalArgumentException("当前会话不存在");
             }
+            fillEventSeq(sessionId, snapshot);
             return Response.<ConversationSnapshot>builder()
                     .code(ResponseCode.SUCCESS.getCode())
                     .info(ResponseCode.SUCCESS.getInfo())
@@ -327,6 +334,7 @@ public class AgentConversationProjectionController {
                              @RequestParam(name = "protocolVersion", required = false) String protocolVersion,
                              @RequestParam(name = "baseLogEpoch", required = false) String baseLogEpoch,
                              @RequestParam(name = "baseSeq", required = false) Long baseSeq,
+                             @RequestParam(name = "last_event_seq", required = false) Long lastEventSeq,
                              @RequestParam(name = "delivery", required = false) String delivery) {
         if (!ConversationProtocol.isCompatible(protocolVersion)) {
             publishProtocolMismatch("stream");
@@ -356,6 +364,20 @@ public class AgentConversationProjectionController {
             SseEmitter pending = SseLifecycleSupport.createLongLivedEmitter();
             pending.complete();
             return pending;
+        }
+
+        // spec 034：last_event_seq 是 runtime_events 事件水位声明，与增量日志
+        // baseLogEpoch+baseSeq 是不同序号空间。只带事件水位时走完整快照回放
+        // （水位过旧语义）；两者同带时以增量水位续传为准。
+        if (lastEventSeq != null && lastEventSeq < 0) {
+            SseEmitter rejected = SseLifecycleSupport.createLongLivedEmitter();
+            rejected.complete();
+            log.warn("会话行观察流 last_event_seq 非法: sessionId={} lastEventSeq={}",
+                    sessionId, lastEventSeq);
+            return rejected;
+        }
+        if (lastEventSeq != null && baseSeq == null) {
+            baseLogEpoch = null;
         }
 
         SseEmitter emitter = SseLifecycleSupport.createLongLivedEmitter();
@@ -395,6 +417,16 @@ public class AgentConversationProjectionController {
         });
         emitter.onError(throwable -> cleanup.run());
         return emitter;
+    }
+
+    /** 填充 timeline 事件水位；查询失败降级为 0，不阻断快照读取。 */
+    private void fillEventSeq(String sessionId, ConversationSnapshot snapshot) {
+        try {
+            snapshot.setEventSeq(timelineItemRepository.maxEventSeq(sessionId));
+        } catch (RuntimeException e) {
+            log.debug("读取 timeline 事件水位失败: sessionId={}", sessionId, e);
+            snapshot.setEventSeq(0L);
+        }
     }
 
     private void publishProtocolMismatch(String reason) {

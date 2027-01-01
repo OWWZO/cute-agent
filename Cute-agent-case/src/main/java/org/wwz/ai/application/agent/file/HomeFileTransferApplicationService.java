@@ -23,7 +23,7 @@ import java.util.UUID;
 
 /**
  * 文件直连传输应用服务（阶段3，5.8）：控制过 Java、字节直连 Python。
- * 申请票建 file_record(pending) 并签票；前端直传后调确认，Java 经
+ * 申请票建 runtime_resources(pending) 并签票；前端直传后调确认，Java 经
  * Home API 核实哈希才标 ready（不做 Python 回调）；关页面未确认的
  * pending 由定时对账补状态，查无此文件标 expired 并清 staging 孤儿。
  */
@@ -120,7 +120,7 @@ public class HomeFileTransferApplicationService {
                 .name(safeName).homePath(homePath).size(size).status("pending")
                 .metaJson(applyMetaJson)
                 .build())) {
-            throw new IllegalStateException("file_record 插入冲突，申请上传票失败");
+            throw new IllegalStateException("runtime_resources 插入冲突，申请上传票失败");
         }
         Map<String, Object> claims = new LinkedHashMap<>();
         claims.put("kind", "upload");
@@ -201,7 +201,7 @@ public class HomeFileTransferApplicationService {
         }
         if (!"pending".equals(record.getStatus())) {
             throw new IllegalStateException(
-                    "file_record 已是终态 " + record.getStatus() + "，不能再 confirm");
+                    "runtime_resources 已是终态 " + record.getStatus() + "，不能再 confirm");
         }
         String homePath = expectedLanding(record, reportedHomePath);
         HomeFileClient.HomeVerify verify = homeFileClient.verify(ownerId, homePath, reportedHash);
@@ -223,7 +223,7 @@ public class HomeFileTransferApplicationService {
             if (current != null && "ready".equals(current.getStatus())) {
                 return recordMap(current);
             }
-            throw new IllegalStateException("file_record 状态已被并发迁移，不能 confirm");
+            throw new IllegalStateException("runtime_resources 状态已被并发迁移，不能 confirm");
         }
         if ("skill".equals(record.getPurpose())) {
             refreshSkillRegistry();
@@ -262,14 +262,14 @@ public class HomeFileTransferApplicationService {
     private void rejectConfirm(FileRecordPort.FileRecord record, String reason) {
         fileRecordPort.transitionStatus(record.getId(), "pending", "failed",
                 null, null, null, "{\"reason\":\"" + reason + "\"}");
-        throw new IllegalStateException("confirm 落点与 file_record 不符，已拒绝：" + reason);
+        throw new IllegalStateException("confirm 落点与 runtime_resources 不符，已拒绝：" + reason);
     }
 
     private void transitionOrThrow(String fileId, String status, String homePath,
                                    Long size, String hash, String metaJson) {
         if (!fileRecordPort.transitionStatus(fileId, "pending", status,
                 homePath, size, hash, metaJson)) {
-            throw new IllegalStateException("file_record 状态已被并发迁移，不能 confirm");
+            throw new IllegalStateException("runtime_resources 状态已被并发迁移，不能 confirm");
         }
     }
 
@@ -299,7 +299,7 @@ public class HomeFileTransferApplicationService {
                 .id(fileId).ownerId(ownerId).purpose(purpose).sessionId(sessionId)
                 .name(name).homePath(homePath).size(size).hash(hash).status("ready")
                 .build())) {
-            throw new IllegalStateException("file_record 插入冲突，生成物登记失败");
+            throw new IllegalStateException("runtime_resources 插入冲突，生成物登记失败");
         }
         return recordMap(fileRecordPort.findById(fileId));
     }
@@ -380,7 +380,7 @@ public class HomeFileTransferApplicationService {
                             "{\"reason\":\"not found in home\"}");
                 }
             } catch (RuntimeException e) {
-                log.warn("file_record pending reconcile failed, id={}", record.getId(), e);
+                log.warn("runtime_resources pending reconcile failed, id={}", record.getId(), e);
             }
         }
     }

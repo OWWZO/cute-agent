@@ -18,62 +18,63 @@
     </resultMap>
 
     <sql id="columns">
-        id, owner_user_id, platform, app_id, app_secret, bot_openid, status, last_error,
-        connected_at, create_time, update_time, deleted
+        legacy_id AS id, owner_user_id, provider AS platform, app_id, app_secret, bot_openid,
+        status, last_error, connected_at, created_at AS create_time,
+        updated_at AS update_time, deleted
     </sql>
 
     <select id="queryById" resultMap="BindingMap">
-        SELECT <include refid="columns"/> FROM ai_agent_channel_binding
-        WHERE id = #{id} AND deleted = 0
+        SELECT <include refid="columns"/> FROM chat_bindings
+        WHERE legacy_id = #{id} AND binding_kind = 'bot' AND deleted = 0
     </select>
 
     <select id="queryByOwner" resultMap="BindingMap">
-        SELECT <include refid="columns"/> FROM ai_agent_channel_binding
-        WHERE owner_user_id = #{ownerUserId} AND platform = #{platform} AND deleted = 0
+        SELECT <include refid="columns"/> FROM chat_bindings
+        WHERE owner_user_id = #{ownerUserId} AND provider = #{platform} AND binding_kind = 'bot' AND deleted = 0
         LIMIT 1
     </select>
 
     <select id="queryByAppId" resultMap="BindingMap">
-        SELECT <include refid="columns"/> FROM ai_agent_channel_binding
-        WHERE platform = #{platform} AND app_id = #{appId} AND deleted = 0
+        SELECT <include refid="columns"/> FROM chat_bindings
+        WHERE provider = #{platform} AND app_id = #{appId} AND binding_kind = 'bot' AND deleted = 0
         LIMIT 1
     </select>
 
     <select id="queryByStatus" resultMap="BindingMap">
-        SELECT <include refid="columns"/> FROM ai_agent_channel_binding
-        WHERE status = #{status} AND deleted = 0
-        ORDER BY id ASC
+        SELECT <include refid="columns"/> FROM chat_bindings
+        WHERE status = #{status} AND binding_kind = 'bot' AND deleted = 0
+        ORDER BY legacy_id ASC
         LIMIT #{limit}
     </select>
 
     <select id="countAll" resultType="long">
-        SELECT COUNT(*) FROM ai_agent_channel_binding WHERE deleted = 0
+        SELECT COUNT(*) FROM chat_bindings WHERE binding_kind = 'bot' AND deleted = 0
     </select>
 
     <insert id="insert" parameterType="org.wwz.ai.infrastructure.channel.dao.po.AiAgentChannelBindingPO"
             useGeneratedKeys="true" keyProperty="id">
-        INSERT INTO ai_agent_channel_binding (
-            owner_user_id, platform, app_id, app_secret, bot_openid, status, last_error,
-            connected_at, create_time, update_time, deleted
+        INSERT INTO chat_bindings (
+            binding_id, owner_user_id, provider, binding_kind, app_id, app_secret, bot_openid,
+            status, last_error, connected_at, created_at, updated_at, deleted
         ) VALUES (
-            #{ownerUserId}, #{platform}, #{appId}, #{appSecret}, #{botOpenid}, #{status}, #{lastError},
-            #{connectedAt}, NOW(), NOW(), 0
+            UUID(), #{ownerUserId}, #{platform}, 'bot', #{appId}, #{appSecret}, #{botOpenid},
+            #{status}, #{lastError}, #{connectedAt}, NOW(3), NOW(3), 0
         )
     </insert>
 
     <update id="updateStatus">
-        UPDATE ai_agent_channel_binding
+        UPDATE chat_bindings
         SET status = #{status},
             last_error = #{lastError},
             connected_at = #{connectedAt},
-            update_time = NOW()
-        WHERE id = #{id} AND deleted = 0
+            updated_at = NOW(3)
+        WHERE legacy_id = #{id} AND binding_kind = 'bot' AND deleted = 0
     </update>
 
     <update id="disable">
-        UPDATE ai_agent_channel_binding
-        SET status = 'DISABLED', deleted = 1, update_time = NOW()
-        WHERE id = #{id} AND deleted = 0
+        UPDATE chat_bindings
+        SET status = 'DISABLED', deleted = 1, updated_at = NOW(3)
+        WHERE legacy_id = #{id} AND binding_kind = 'bot' AND deleted = 0
     </update>
 
 </mapper>

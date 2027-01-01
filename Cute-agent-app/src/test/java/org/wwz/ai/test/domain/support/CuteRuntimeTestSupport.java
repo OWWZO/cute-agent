@@ -147,7 +147,7 @@ public final class CuteRuntimeTestSupport {
                 .build();
     }
 
-    /** 内存 file_record：insert 幂等、状态迁移 CAS，与生产语义一致。 */
+    /** 内存 runtime_resources：insert 幂等、状态迁移 CAS，与生产语义一致。 */
     public static final class InMemoryFileRecordPort
             implements org.wwz.ai.domain.agent.adapter.port.FileRecordPort {
         private final java.util.Map<String, FileRecord> rows =

@@ -10,7 +10,7 @@ import org.wwz.ai.domain.agent.channel.model.ChannelTarget;
  */
 public interface ChannelAdapter {
 
-    /** 平台标识，与 {@code ai_agent_channel_identity.platform} 一致。 */
+    /** 平台标识，与 {@code chat_bindings.platform} 一致。 */
     String platform();
 
     /**

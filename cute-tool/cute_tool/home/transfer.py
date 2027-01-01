@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """Home 文件直连传输（阶段3，5.8）：签名票、staging、原子落位与记账。
 
-Java 只做决定与记账（file_record、签票、确认核实），字节浏览器
+Java 只做决定与记账（runtime_resources、签票、确认核实），字节浏览器
 直连本模块：票据是 HMAC 签名的 claims（owner/purpose/fileId/
 homePath/size/exp），Python 校验后写 ``.cute/tmp/staging`` 暂存，
 校验大小/魔数/哈希后原子 ``os.replace`` 落正式位置并追加

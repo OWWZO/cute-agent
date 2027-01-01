@@ -87,7 +87,7 @@ public class CuteRuntimeDependencies {
     /** 可选：会话状态迁库端口（阶段3，5.11） */
     SessionStatePort sessionStatePort;
 
-    /** 可选：file_record 端口（阶段3生成物登记 ready） */
+    /** 可选：runtime_resources 端口（阶段3生成物登记 ready） */
     org.wwz.ai.domain.agent.adapter.port.FileRecordPort fileRecordPort;
 
     /** 可选：用户本机浏览器遥控 */

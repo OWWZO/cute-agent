@@ -49,7 +49,7 @@ public class AgentStreamProjectionTimelineEnvelopeTest {
 
         AgentSessionStreamFrame frame = forwarded.get();
         Assert.assertNotNull(frame);
-        // 实时 file 帧允许携带临时展示身份；该帧不会写入 ai_agent_timeline_item。
+        // 实时 file 帧允许携带临时展示身份；该帧不会写入 runtime_events。
         Assert.assertEquals("artifact:call-file", frame.getItemId());
         Assert.assertEquals("file", frame.getResultMap().get("eventData") instanceof Map<?, ?> eventData
                 ? eventData.get("messageType")

@@ -14,9 +14,9 @@
 -- canvas_publish / code_interpreter 工具与表已删除；四类结构化输出走 typed payload。
 --
 -- Agent assembly config (not execution facts):
---   ai_agent_sub_agent_definition — custom SubAgent definitions for Agent tool
+--   agent_definitions — custom SubAgent definitions for Agent tool
 --
--- Agent Browser external resource mapping (not a ledger table): ai_agent_kernel_browser_session
+-- Agent Browser external resource mapping (not a ledger table): runtime_browser_tasks
 --
 -- Do NOT add as a second main path:
 --   ai_agent_message*, ai_agent_turn, ai_agent_transcript_block,
@@ -120,37 +120,9 @@ CREATE TABLE IF NOT EXISTS ai_client_tool_mcp (
     UNIQUE KEY uk_mcp_id (mcp_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='MCP客户端配置表';
 
-CREATE TABLE IF NOT EXISTS ai_agent_session_capability (
-    id          BIGINT       NOT NULL AUTO_INCREMENT COMMENT '涓婚敭',
-    session_id  VARCHAR(128)  NOT NULL COMMENT '浼氳瘽 ID',
-    kind        VARCHAR(16)  NOT NULL COMMENT 'skill|mcp',
-    ref_id      VARCHAR(128) NOT NULL COMMENT 'skill name 鎴?mcpId',
-    enabled     TINYINT      NOT NULL DEFAULT 0 COMMENT '0 鍏?1 寮',
-    update_time DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-    PRIMARY KEY (id),
-    UNIQUE KEY uk_sess_kind_ref (session_id, kind, ref_id),
-    KEY idx_session (session_id)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='浼氳瘽鑳藉姏宸?泦寮?叧';
+-- ai_agent_session_capability 已退役（spec 034 第 5 批，见文末读模型表）
 
-CREATE TABLE IF NOT EXISTS ai_agent_sub_agent_definition (
-    id                      BIGINT         NOT NULL AUTO_INCREMENT COMMENT '主键ID',
-    agent_key               VARCHAR(64)    NOT NULL COMMENT 'subagent_type 唯一键，如 code-reviewer',
-    display_name            VARCHAR(128)   NULL COMMENT '展示名',
-    when_to_use             VARCHAR(512)   NOT NULL COMMENT '何时使用（注入主 Agent 工具描述）',
-    system_prompt           MEDIUMTEXT     NOT NULL COMMENT '子 Agent 系统提示词',
-    allowed_tools_json      JSON           NULL COMMENT '允许工具名 JSON 数组；NULL 或含 * 表示全部，空数组表示不允许业务工具',
-    disallowed_tools_json   JSON           NULL COMMENT '额外禁止工具名 JSON 数组',
-    tool_policy_mode        VARCHAR(16)    NOT NULL DEFAULT 'inherit' COMMENT '工具装配策略：inherit|custom',
-    deferred_tools_json     JSON           NULL COMMENT 'custom 模式下延迟加载的工具名 JSON 数组',
-    max_steps               INT            NULL COMMENT '最大步数；NULL 沿用 React 配置',
-    status                  TINYINT        NOT NULL DEFAULT 1 COMMENT '1=启用,0=禁用',
-    create_time             DATETIME       NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
-    update_time             DATETIME       NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
-    deleted                 TINYINT(1)     NOT NULL DEFAULT 0 COMMENT '软删除',
-    PRIMARY KEY (id),
-    UNIQUE KEY uk_sub_agent_key (agent_key, deleted),
-    KEY idx_sub_agent_status (status, deleted, update_time DESC)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='可配置子 Agent 定义（Agent 工具调度）';
+-- ai_agent_sub_agent_definition 已退役（spec 034 第 5 批，见文末读模型表）
 
 CREATE TABLE IF NOT EXISTS chat_model_info (
   id bigint NOT NULL AUTO_INCREMENT COMMENT '主键',
@@ -253,64 +225,9 @@ CREATE TABLE IF NOT EXISTS sales_data (
 
 
 
-CREATE TABLE IF NOT EXISTS ai_agent_artifact (
-    id                 BIGINT         NOT NULL AUTO_INCREMENT COMMENT '主键ID',
-    run_id             BIGINT         NULL COMMENT '所属 run ID',
-    request_id         VARCHAR(64)    NULL COMMENT '所属请求ID，兼容非 run 场景',
-    tool_invocation_id BIGINT         NULL COMMENT '所属 tool invocation，输入文件为\r\n  空',
-    tool_call_id       VARCHAR(128)   NULL COMMENT '所属 toolCallId，输入文件为空',
-    artifact_role      VARCHAR(16)    NOT NULL COMMENT 'input / output',
-    visibility         VARCHAR(16)    NOT NULL COMMENT 'visible / internal',
-    source_type        VARCHAR(32)    NOT NULL COMMENT 'user_upload / tool_output',
-    source_name        VARCHAR(128)   NULL COMMENT '来源名称',
-    file_name          VARCHAR(256)   NOT NULL COMMENT '文件名',
-    storage_key        VARCHAR(512)   NOT NULL DEFAULT '' COMMENT '稳定资源 key',
-    download_url       VARCHAR(1024)  NULL COMMENT '下载地址',
-    preview_url        VARCHAR(1024)  NULL COMMENT '预览地址',
-    mime_type          VARCHAR(128)   NULL COMMENT 'MIME 类型',
-    file_size          BIGINT         NULL COMMENT '文件大小',
-    file_hash          VARCHAR(128)   NULL COMMENT '文件哈希',
-    metadata_json      JSON           NULL COMMENT '扩展元数据',
-    create_time        DATETIME       NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创\r\n  建时间',
-    update_time        DATETIME       NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
-    deleted            TINYINT(1)     NOT NULL DEFAULT 0 COMMENT '软删除',
-    PRIMARY KEY (id),
-    UNIQUE KEY uk_request_tool_storage (request_id, tool_call_id, storage_key),
-    KEY idx_artifact_run_create (run_id, deleted, create_time DESC),
-    KEY idx_artifact_request_tool (request_id, tool_call_id, deleted, create_time DESC),
-    KEY idx_artifact_tool (tool_invocation_id, deleted, create_time DESC),
-    KEY idx_artifact_role (artifact_role, visibility, deleted, create_time DESC)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='执行输入\r\n  输出产物账本表';
+-- ai_agent_artifact 已退役（spec 034 第 5 批，见文末读模型表）
 
-CREATE TABLE IF NOT EXISTS ai_agent_timeline_item (
-    id                  BIGINT       NOT NULL AUTO_INCREMENT COMMENT '主键ID',
-    session_id          VARCHAR(128) NOT NULL COMMENT '所属会话ID',
-    run_id              VARCHAR(64)  NOT NULL COMMENT '所属 requestId / runId',
-    item_id             VARCHAR(192) NOT NULL COMMENT '稳定时间线项ID',
-    parent_item_id      VARCHAR(192) NULL COMMENT '父时间线项ID',
-    agent_id            VARCHAR(128) NULL COMMENT 'main 或子 Agent 运行时ID',
-    kind                VARCHAR(32)  NOT NULL COMMENT 'ASSISTANT_MESSAGE/REASONING/TOOL_CALL/ARTIFACT/PLAN/HITL/SUBAGENT/SYSTEM_NOTICE',
-    phase               VARCHAR(16)  NOT NULL COMMENT 'INTERMEDIATE/SUMMARY/FINAL',
-    status              VARCHAR(16)  NOT NULL COMMENT 'RUNNING/WAITING_INPUT/COMPLETED/FAILED/CANCELLED',
-    order_key           BIGINT       NOT NULL DEFAULT 0 COMMENT '首次出现后不可变；0 表示待 live seq 分配',
-    sub_order           INT          NOT NULL DEFAULT 0 COMMENT '同 order_key 内排序',
-    updated_seq         BIGINT       NOT NULL DEFAULT 0 COMMENT '最后更新事件序号',
-    source_type         VARCHAR(16)  NOT NULL COMMENT 'LLM/TOOL/ARTIFACT/RUN/SYSTEM',
-    llm_invocation_id   BIGINT       NULL COMMENT '来源 LLM invocation ID',
-    tool_invocation_id  BIGINT       NULL COMMENT '来源 tool invocation ID',
-    artifact_id         BIGINT       NULL COMMENT '来源 artifact ID',
-    create_time         DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
-    update_time         DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
-    deleted             TINYINT(1)   NOT NULL DEFAULT 0 COMMENT '软删除',
-    PRIMARY KEY (id),
-    UNIQUE KEY uk_timeline_session_item (session_id, item_id, deleted),
-    KEY idx_timeline_run_order (run_id, deleted, order_key, sub_order, id),
-    KEY idx_timeline_session_order (session_id, deleted, order_key, sub_order, id),
-    KEY idx_timeline_parent (session_id, parent_item_id, deleted),
-    KEY idx_timeline_artifact (artifact_id),
-    KEY idx_timeline_tool (tool_invocation_id),
-    KEY idx_timeline_llm (llm_invocation_id)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Agent 时间线目录（非完整事件账本）';
+-- ai_agent_timeline_item 已退役（spec 034 第 5 批，见文末读模型表）
 
 CREATE TABLE IF NOT EXISTS ai_agent_featured_conversation (
     id                 BIGINT         NOT NULL AUTO_INCREMENT COMMENT '主键ID',
@@ -386,61 +303,16 @@ CREATE TABLE IF NOT EXISTS ai_agent_event_subscription (
     KEY idx_event_sub_source (source, enabled, deleted)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='外部事件订阅规则';
 
-CREATE TABLE IF NOT EXISTS ai_agent_kernel_browser_session (
-    id BIGINT NOT NULL AUTO_INCREMENT,
-    owner_key VARCHAR(128) NOT NULL COMMENT '稳定 userId',
-    kernel_session_id VARCHAR(64) NOT NULL COMMENT 'Kernel browser session_id',
-    kernel_browser_name VARCHAR(255) NOT NULL COMMENT '稳定 Agent Browser name',
-    last_used_at DATETIME NOT NULL COMMENT '最近一次成功取得 CDP endpoint 的时间',
-    create_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    update_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-    PRIMARY KEY (id),
-    UNIQUE KEY uk_kernel_browser_owner (owner_key),
-    UNIQUE KEY uk_kernel_browser_session (kernel_session_id),
-    UNIQUE KEY uk_kernel_browser_name (kernel_browser_name)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Cute owner 与 Kernel 云端 browser 外部资源映射（非 Execution Ledger）';
+-- ai_agent_kernel_browser_session 已退役（spec 034 第 5 批，见文末读模型表）
 
 -- =============================================================================
 -- IM 渠道（specs/027-im-channel-qq）
 -- 不属于 Execution Ledger：绑定与平台身份是渠道侧配置，不是执行事实。
 -- =============================================================================
 
-CREATE TABLE IF NOT EXISTS ai_agent_channel_binding (
-    id                 BIGINT       NOT NULL AUTO_INCREMENT COMMENT '主键ID',
-    owner_user_id      VARCHAR(64)  NOT NULL COMMENT '绑定者 user_account.user_id',
-    platform           VARCHAR(32)  NOT NULL DEFAULT 'qqbot' COMMENT '平台标识',
-    app_id             VARCHAR(64)  NOT NULL COMMENT 'QQ 机器人 AppID',
-    -- 明文存储（用户决策）。能读本表即可接管对应 bot，禁止在日志中打印。
-    app_secret         VARCHAR(128) NOT NULL COMMENT 'QQ 机器人 AppSecret（明文，禁止打印）',
-    bot_openid         VARCHAR(128) NULL COMMENT '扫码者 openid（仅展示，非授权依据）',
-    status             VARCHAR(16)  NOT NULL DEFAULT 'PENDING' COMMENT 'PENDING/ACTIVE/ERROR/DISABLED',
-    last_error         VARCHAR(512) NULL COMMENT '最近一次连接错误，供前端展示',
-    connected_at       DATETIME(3)  NULL COMMENT '最近一次连接成功时间',
-    create_time        DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
-    update_time        DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
-    deleted            TINYINT(1)   NOT NULL DEFAULT 0 COMMENT '软删除',
-    PRIMARY KEY (id),
-    UNIQUE KEY uk_channel_binding_app (platform, app_id, deleted),
-    UNIQUE KEY uk_channel_binding_owner (owner_user_id, platform, deleted),
-    KEY idx_channel_binding_status (status, deleted)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='IM 渠道机器人绑定（app_secret 明文）';
+-- ai_agent_channel_binding 已退役（spec 034 第 5 批，见文末读模型表）
 
-CREATE TABLE IF NOT EXISTS ai_agent_channel_identity (
-    id                 BIGINT       NOT NULL AUTO_INCREMENT COMMENT '主键ID',
-    binding_id         BIGINT       NOT NULL COMMENT '所属 binding',
-    platform           VARCHAR(32)  NOT NULL DEFAULT 'qqbot' COMMENT '平台标识',
-    platform_user_id   VARCHAR(128) NOT NULL COMMENT 'QQ openid',
-    user_id            VARCHAR(64)  NOT NULL COMMENT '内部身份 ch_{bindingId}_{hash}',
-    display_name       VARCHAR(128) NULL COMMENT 'QQ 昵称，仅日志与排障',
-    first_seen_at      DATETIME(3)  NOT NULL COMMENT '首次出现',
-    last_seen_at       DATETIME(3)  NOT NULL COMMENT '最近出现',
-    create_time        DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
-    update_time        DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
-    deleted            TINYINT(1)   NOT NULL DEFAULT 0 COMMENT '软删除',
-    PRIMARY KEY (id),
-    UNIQUE KEY uk_channel_identity (binding_id, platform, platform_user_id, deleted),
-    KEY idx_channel_identity_user (user_id, deleted)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='IM 平台用户到内部身份的映射';
+-- ai_agent_channel_identity 已退役（spec 034 第 5 批，见文末读模型表）
 
 -- =============================================================================
 -- Hotspot (AI热点) schema snapshot — mirrors db/migrations/2026122*_hotspot_*.sql
@@ -1163,27 +1035,11 @@ CREATE TABLE IF NOT EXISTS hotspot_job (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='MySQL任务队列';
 
 -- 共享 Home 阶段3：通用文件记录 + 会话状态迁库（计划 5.8/5.11）。
--- file_record 一张表管所有用户文件（purpose 区分场景），
+-- runtime_resources 一张表管所有用户文件（purpose 区分场景），
 -- status 走 pending -> ready/failed/expired；字节真相在 Python Home。
 -- session_state 存已读/CuteUi目录/技能视图/计划四类会话私有记性，
 -- 主键 (session_id, kind)，旧磁盘 JSON 状态文件随之删除、不迁移存量。
-CREATE TABLE IF NOT EXISTS file_record (
-    id         VARCHAR(64)  NOT NULL COMMENT '文件记录ID（UUID）',
-    owner_id   VARCHAR(64)  NOT NULL COMMENT '用户ID（Home owner）',
-    purpose    VARCHAR(32)  NOT NULL COMMENT 'attachment/skill/avatar/artifact/...',
-    session_id VARCHAR(128) NULL COMMENT '绑定会话（可空）',
-    name       VARCHAR(512) NULL COMMENT '原始文件名',
-    home_path  VARCHAR(1024) NULL COMMENT 'Home相对逻辑路径',
-    size       BIGINT       NULL COMMENT '字节数',
-    hash       VARCHAR(64)  NULL COMMENT 'sha256 hex',
-    status     VARCHAR(16)  NOT NULL DEFAULT 'pending' COMMENT 'pending/ready/failed/expired',
-    meta_json  JSON         NULL COMMENT 'Python提取的元数据（页数/工作表数等）',
-    created_at DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    updated_at DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-    PRIMARY KEY (id),
-    KEY idx_file_record_owner_status (owner_id, status, created_at),
-    KEY idx_file_record_session (session_id)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='通用文件记录（阶段3直连传输记账）';
+-- file_record 已退役（spec 034 第 5 批，见文末读模型表）
 
 
 -- spec 034 第 1 批骨架表（与 migrations/20261231_034_batch1_skeleton.sql 一致）
@@ -2228,3 +2084,214 @@ SELECT work_id AS run_id, owner_user_id, session_id, agent_id, request_id,
        started_at, finished_at, duration_ms, created_at, updated_at
 FROM runtime_work_items
 WHERE owner_user_id IS NOT NULL AND work_class = 'run' AND deleted = 0;
+
+-- spec 034 第 5 批读模型表（与 migrations/20270101_034_batch5_read_models.sql 同构）
+
+CREATE TABLE IF NOT EXISTS runtime_resources (
+    legacy_id          BIGINT       NOT NULL AUTO_INCREMENT,
+    resource_id        CHAR(36)     NOT NULL COMMENT 'UUID',
+    owner_user_id      VARCHAR(64)  NULL COMMENT '归属，产物行由 run 回填',
+    purpose            VARCHAR(32)  NOT NULL COMMENT 'artifact/attachment/skill/avatar/...',
+    session_id         VARCHAR(128) NULL,
+    home_path          VARCHAR(1024) NULL COMMENT 'Home 相对逻辑路径，产物行取 storage_key',
+    storage_key        VARCHAR(512) NULL COMMENT '稳定资源 key',
+    file_name          VARCHAR(512) NULL,
+    mime_type          VARCHAR(128) NULL,
+    byte_len           BIGINT       NULL,
+    sha256             VARCHAR(128) NULL,
+    status             VARCHAR(32)  NOT NULL DEFAULT 'ready' COMMENT 'pending/ready/failed/expired',
+    metadata_json      JSON         NULL,
+    run_id             BIGINT       NULL COMMENT '扩展列：所属 run legacy_id',
+    request_id         VARCHAR(128) NULL COMMENT '扩展列：所属请求',
+    tool_invocation_id BIGINT       NULL COMMENT '扩展列：所属 tool invocation legacy_id',
+    tool_call_id       VARCHAR(128) NULL COMMENT '扩展列：所属 toolCallId',
+    artifact_role      VARCHAR(16)  NULL COMMENT '扩展列：input/output，文件登记行为空',
+    visibility         VARCHAR(16)  NULL COMMENT '扩展列：visible/internal',
+    source_type        VARCHAR(32)  NULL COMMENT '扩展列：user_upload/tool_output',
+    source_name        VARCHAR(128) NULL COMMENT '扩展列：来源名称',
+    download_url       VARCHAR(1024) NULL COMMENT '扩展列：下载地址',
+    preview_url        VARCHAR(1024) NULL COMMENT '扩展列：预览地址',
+    deleted            TINYINT(1)   NOT NULL DEFAULT 0,
+    created_at         DATETIME(3)  NOT NULL,
+    updated_at         DATETIME(3)  NOT NULL,
+    PRIMARY KEY (legacy_id),
+    UNIQUE KEY uk_resources_resource_id (resource_id),
+    UNIQUE KEY uk_resources_request_tool_storage (request_id, tool_call_id, storage_key),
+    KEY idx_resources_owner_session (owner_user_id, session_id),
+    KEY idx_resources_sha256 (sha256),
+    KEY idx_resources_run (run_id, deleted, created_at),
+    KEY idx_resources_request_tool (request_id, tool_call_id, deleted, created_at),
+    KEY idx_resources_tool (tool_invocation_id, deleted, created_at),
+    KEY idx_resources_source_name (source_name, deleted)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='文件与产物资源登记（字节在 Home）';
+
+CREATE TABLE IF NOT EXISTS runtime_message_attachments (
+    attachment_id      CHAR(36)     NOT NULL COMMENT 'UUID',
+    owner_user_id      VARCHAR(64)  NULL,
+    message_id         VARCHAR(128) NOT NULL COMMENT '消息锚，产物附件取 request_id',
+    resource_id        CHAR(36)     NOT NULL,
+    resource_legacy_id BIGINT       NULL COMMENT '资源 legacy_id 冗余',
+    ordinal            BIGINT       NOT NULL COMMENT '消息内顺序，产物取 legacy_id 保插入序',
+    attachment_kind    VARCHAR(32)  NOT NULL COMMENT 'input/output/...',
+    caption_text       TEXT         NULL,
+    transcription_text MEDIUMTEXT   NULL,
+    request_id         VARCHAR(128) NULL,
+    run_id             BIGINT       NULL,
+    created_at         DATETIME(3)  NOT NULL,
+    PRIMARY KEY (attachment_id),
+    UNIQUE KEY uk_attachments_message_ordinal (message_id, ordinal),
+    KEY idx_attachments_resource (resource_id),
+    KEY idx_attachments_request (request_id, ordinal)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='消息附件引用';
+
+CREATE TABLE IF NOT EXISTS runtime_widgets (
+    widget_id     VARCHAR(128) NOT NULL,
+    owner_user_id VARCHAR(64)  NOT NULL,
+    session_id    VARCHAR(128) NOT NULL,
+    message_id    VARCHAR(128) NULL,
+    kind          VARCHAR(64)  NOT NULL,
+    data_json     JSON         NULL,
+    state_json    JSON         NULL,
+    state_version INT          NOT NULL DEFAULT 1 COMMENT 'CAS 版本',
+    created_at    DATETIME(3)  NOT NULL,
+    updated_at    DATETIME(3)  NOT NULL,
+    PRIMARY KEY (widget_id),
+    KEY idx_widgets_owner_session (owner_user_id, session_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='widget 数据与交互状态';
+
+CREATE TABLE IF NOT EXISTS runtime_browser_tasks (
+    legacy_id           BIGINT       NOT NULL AUTO_INCREMENT,
+    browser_task_id     CHAR(36)     NOT NULL COMMENT 'UUID',
+    owner_user_id       VARCHAR(128) NOT NULL COMMENT '稳定 userId',
+    session_id          VARCHAR(128) NULL,
+    agent_id            CHAR(36)     NULL,
+    work_id             VARCHAR(128) NULL,
+    tool_call_id        VARCHAR(128) NULL,
+    owner_kind          VARCHAR(32)  NOT NULL DEFAULT 'user' COMMENT 'user/research/system',
+    status              VARCHAR(32)  NOT NULL DEFAULT 'active',
+    target_url          VARCHAR(1024) NULL,
+    result_message_id   VARCHAR(128) NULL,
+    error_text          TEXT         NULL,
+    kernel_session_id   VARCHAR(64)  NULL COMMENT '扩展列：Kernel browser session_id',
+    kernel_browser_name VARCHAR(255) NULL COMMENT '扩展列：稳定 Agent Browser name',
+    last_used_at        DATETIME     NULL COMMENT '扩展列：最近取得 CDP endpoint 时间',
+    created_at          DATETIME(3)  NOT NULL,
+    updated_at          DATETIME(3)  NOT NULL,
+    PRIMARY KEY (legacy_id),
+    UNIQUE KEY uk_browser_tasks_task_id (browser_task_id),
+    UNIQUE KEY uk_browser_tasks_kernel_session (kernel_session_id),
+    UNIQUE KEY uk_browser_tasks_kernel_name (kernel_browser_name),
+    KEY idx_browser_tasks_owner_status (owner_user_id, status)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='浏览器任务读模型';
+
+CREATE TABLE IF NOT EXISTS chat_bindings (
+    legacy_id               BIGINT       NOT NULL AUTO_INCREMENT,
+    binding_id              CHAR(36)     NOT NULL COMMENT 'UUID',
+    owner_user_id           VARCHAR(64)  NOT NULL COMMENT 'bot 行为绑定者，identity 行为内部 ch_* 身份',
+    provider                VARCHAR(32)  NOT NULL COMMENT '平台标识',
+    binding_kind            VARCHAR(16)  NOT NULL COMMENT 'bot/identity',
+    external_chat_id        VARCHAR(128) NULL,
+    external_user_id        VARCHAR(128) NULL COMMENT 'identity 行：平台 openid',
+    session_id              VARCHAR(128) NULL,
+    agent_id                CHAR(36)     NULL,
+    last_external_message_id VARCHAR(128) NULL,
+    last_received_at        DATETIME(3)  NULL,
+    status                  VARCHAR(32)  NOT NULL COMMENT 'PENDING/ACTIVE/ERROR/DISABLED',
+    app_id                  VARCHAR(64)  NULL COMMENT '扩展列：bot AppID',
+    app_secret              VARCHAR(128) NULL COMMENT '扩展列：bot AppSecret（明文，禁止打印）',
+    bot_openid              VARCHAR(128) NULL COMMENT '扩展列：扫码者 openid',
+    last_error              VARCHAR(512) NULL COMMENT '扩展列：最近连接错误',
+    connected_at            DATETIME(3)  NULL COMMENT '扩展列：最近连接成功时间',
+    parent_binding_legacy_id BIGINT      NULL COMMENT 'identity 行所属 bot 行 legacy_id',
+    display_name            VARCHAR(128) NULL COMMENT '扩展列：平台昵称',
+    first_seen_at           DATETIME(3)  NULL COMMENT '扩展列：identity 首次出现',
+    last_seen_at            DATETIME(3)  NULL COMMENT '扩展列：identity 最近出现',
+    deleted                 TINYINT(1)   NOT NULL DEFAULT 0,
+    created_at              DATETIME(3)  NOT NULL,
+    updated_at              DATETIME(3)  NOT NULL,
+    PRIMARY KEY (legacy_id),
+    UNIQUE KEY uk_chat_bindings_binding_id (binding_id),
+    UNIQUE KEY uk_chat_bindings_provider_chat (provider, external_chat_id),
+    UNIQUE KEY uk_chat_bindings_provider_app (provider, app_id, deleted),
+    UNIQUE KEY uk_chat_bindings_owner_provider_kind (owner_user_id, provider, binding_kind, deleted),
+    UNIQUE KEY uk_chat_bindings_identity (parent_binding_legacy_id, provider, external_user_id, deleted),
+    KEY idx_chat_bindings_owner_session (owner_user_id, session_id),
+    KEY idx_chat_bindings_status (binding_kind, status, deleted)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='渠道绑定与平台身份';
+
+CREATE TABLE IF NOT EXISTS chat_event_transports (
+    transport_id        CHAR(36)     NOT NULL COMMENT 'UUID',
+    owner_user_id       VARCHAR(64)  NULL,
+    binding_id          CHAR(36)     NULL,
+    binding_legacy_id   BIGINT       NULL,
+    direction           VARCHAR(16)  NOT NULL COMMENT 'inbound/outbound',
+    external_message_id VARCHAR(128) NULL,
+    external_chat_id    VARCHAR(128) NULL,
+    session_id          VARCHAR(128) NULL,
+    event_seq           BIGINT       NULL,
+    status              VARCHAR(32)  NOT NULL COMMENT 'received/sent/failed',
+    created_at          DATETIME(3)  NOT NULL,
+    PRIMARY KEY (transport_id),
+    KEY idx_transports_binding_created (binding_legacy_id, created_at),
+    KEY idx_transports_owner_session (owner_user_id, session_id, created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='渠道消息投递记录';
+
+CREATE TABLE IF NOT EXISTS agent_definitions (
+    legacy_id            BIGINT       NOT NULL AUTO_INCREMENT,
+    definition_id        CHAR(36)     NOT NULL COMMENT 'UUID',
+    owner_user_id        VARCHAR(64)  NULL COMMENT '系统定义为空',
+    agent_key            VARCHAR(64)  NOT NULL COMMENT '扩展列：subagent_type 唯一键',
+    name                 VARCHAR(128) NULL COMMENT '展示名',
+    description          VARCHAR(512) NOT NULL COMMENT '何时使用',
+    prompt_text          MEDIUMTEXT   NOT NULL COMMENT '系统提示词',
+    model_name           VARCHAR(128) NULL,
+    tools_json           JSON         NULL COMMENT '允许工具名 JSON 数组',
+    disallowed_tools_json JSON        NULL COMMENT '扩展列：额外禁止工具',
+    tool_policy_mode     VARCHAR(16)  NOT NULL DEFAULT 'inherit' COMMENT '扩展列：inherit|custom',
+    deferred_tools_json  JSON         NULL COMMENT '扩展列：延迟加载工具',
+    max_steps            INT          NULL COMMENT '扩展列：最大步数',
+    status               VARCHAR(32)  NOT NULL DEFAULT 'enabled' COMMENT 'enabled/disabled',
+    status_code          TINYINT      NOT NULL DEFAULT 1 COMMENT '扩展列：1=启用,0=禁用',
+    version              INT          NOT NULL DEFAULT 1,
+    deleted              TINYINT(1)   NOT NULL DEFAULT 0,
+    created_at           DATETIME(3)  NOT NULL,
+    updated_at           DATETIME(3)  NOT NULL,
+    PRIMARY KEY (legacy_id),
+    UNIQUE KEY uk_agent_definitions_definition_id (definition_id),
+    UNIQUE KEY uk_agent_definitions_owner_name_version (owner_user_id, name, version),
+    UNIQUE KEY uk_agent_definitions_agent_key (agent_key, deleted),
+    KEY idx_agent_definitions_status (status_code, deleted, updated_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Agent 定义';
+
+CREATE TABLE IF NOT EXISTS agent_capabilities (
+    capability_id        CHAR(36)     NOT NULL COMMENT 'UUID',
+    owner_user_id        VARCHAR(64)  NULL,
+    agent_id             CHAR(36)     NULL,
+    session_id           VARCHAR(128) NOT NULL COMMENT '扩展列：能力覆盖锚会话',
+    capability_key       VARCHAR(192) NOT NULL COMMENT 'kind:refId',
+    kind                 VARCHAR(16)  NOT NULL COMMENT '扩展列：skill|mcp',
+    ref_id               VARCHAR(128) NOT NULL COMMENT '扩展列：skill name 或 mcpId',
+    enabled              TINYINT      NOT NULL DEFAULT 0 COMMENT '扩展列：0 关 1 开',
+    capability_value_json JSON        NULL,
+    source               VARCHAR(32)  NOT NULL DEFAULT 'session_override',
+    created_at           DATETIME(3)  NOT NULL,
+    updated_at           DATETIME(3)  NOT NULL,
+    PRIMARY KEY (capability_id),
+    UNIQUE KEY uk_capabilities_session_key (session_id, capability_key),
+    UNIQUE KEY uk_capabilities_agent_key (agent_id, capability_key)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Agent 能力覆盖';
+
+CREATE TABLE IF NOT EXISTS agent_volatile_context_pins (
+    pin_id         CHAR(36)     NOT NULL COMMENT 'UUID',
+    owner_user_id  VARCHAR(64)  NULL,
+    agent_id       CHAR(36)     NULL,
+    session_id     VARCHAR(128) NOT NULL COMMENT '扩展列：pin 锚会话',
+    pin_key        VARCHAR(128) NOT NULL,
+    pin_value_json JSON         NULL,
+    expires_at     DATETIME(3)  NULL,
+    created_at     DATETIME(3)  NOT NULL,
+    updated_at     DATETIME(3)  NOT NULL,
+    PRIMARY KEY (pin_id),
+    UNIQUE KEY uk_pins_session_key (session_id, pin_key),
+    UNIQUE KEY uk_pins_agent_key (agent_id, pin_key)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='易失上下文钉住项';

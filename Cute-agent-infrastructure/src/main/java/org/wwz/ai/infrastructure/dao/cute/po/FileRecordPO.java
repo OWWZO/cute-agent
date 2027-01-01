@@ -4,7 +4,7 @@ import lombok.Data;
 
 import java.time.LocalDateTime;
 
-/** file_record 行（阶段3，5.8）：通用文件记录，purpose 区分场景。 */
+/** runtime_resources 行（阶段3，5.8）：通用文件记录，purpose 区分场景。 */
 @Data
 public class FileRecordPO {
     private String id;

@@ -5,9 +5,10 @@ import org.apache.ibatis.annotations.Param;
 import org.wwz.ai.domain.agent.ledger.entity.ArtifactRecord;
 
 import java.util.List;
+import java.util.Map;
 
 /**
- * 产物账本 DAO。
+ * 产物账本 DAO（spec 034 第 5 批：登记在 runtime_resources）。
  */
 @Mapper
 public interface IArtifactLedgerDao {
@@ -19,6 +20,12 @@ public interface IArtifactLedgerDao {
      * 避免批量生成 ID 与输入行错位；调用方必须传入至少一条记录。</p>
      */
     int batchInsertArtifacts(List<ArtifactRecord> records);
+
+    /** 为已落库产物资源登记消息附件引用（runtime_message_attachments）。 */
+    int insertAttachmentForArtifact(ArtifactRecord record);
+
+    /** 按 request 查询附件引用，供引用完整性核对。 */
+    List<Map<String, Object>> queryAttachmentsByRequestId(@Param("requestId") String requestId);
 
     /** 查询单 run 的原始产物行，不做子 Agent 血缘折叠。 */
     List<ArtifactRecord> queryByRunId(@Param("runId") Long runId);

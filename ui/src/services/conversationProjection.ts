@@ -65,6 +65,8 @@ export const conversationProjectionApi = {
 export type ConversationResumeBase = {
   logEpoch: string;
   seq: number;
+  /** timeline 事件水位（runtime_events.event_seq）；>0 时以 last_event_seq 声明。 */
+  eventSeq?: number;
 };
 
 /** 投递档位：continuous 全流；replayable 弱网档只流正文与状态级更新。 */
@@ -117,6 +119,9 @@ export function buildConversationRowsStreamUrl(
   if (base?.logEpoch) {
     search.set("baseLogEpoch", base.logEpoch);
     search.set("baseSeq", String(base.seq));
+    if (base.eventSeq && base.eventSeq > 0) {
+      search.set("last_event_seq", String(base.eventSeq));
+    }
   }
   if (delivery === "replayable") {
     search.set("delivery", delivery);

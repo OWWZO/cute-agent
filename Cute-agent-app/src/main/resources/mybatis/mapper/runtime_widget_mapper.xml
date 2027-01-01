@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="org.wwz.ai.infrastructure.dao.cute.IRuntimeWidgetDao">
+
+    <resultMap id="WidgetMap" type="org.wwz.ai.domain.agent.widget.RuntimeWidget">
+        <id column="widget_id" property="widgetId"/>
+        <result column="owner_user_id" property="ownerUserId"/>
+        <result column="session_id" property="sessionId"/>
+        <result column="message_id" property="messageId"/>
+        <result column="kind" property="kind"/>
+        <result column="data_json" property="dataJson"/>
+        <result column="state_json" property="stateJson"/>
+        <result column="state_version" property="stateVersion"/>
+        <result column="created_at" property="createdAt"/>
+        <result column="updated_at" property="updatedAt"/>
+    </resultMap>
+
+    <sql id="columns">
+        widget_id, owner_user_id, session_id, message_id, kind,
+        CAST(data_json AS CHAR(65535)) AS data_json, CAST(state_json AS CHAR(65535)) AS state_json,
+        state_version, created_at, updated_at
+    </sql>
+
+    <select id="listBySession" resultMap="WidgetMap">
+        SELECT <include refid="columns"/>
+        FROM runtime_widgets
+        WHERE owner_user_id = #{ownerUserId} AND session_id = #{sessionId}
+        ORDER BY created_at ASC, widget_id ASC
+    </select>
+
+    <select id="find" resultMap="WidgetMap">
+        SELECT <include refid="columns"/>
+        FROM runtime_widgets
+        WHERE owner_user_id = #{ownerUserId} AND session_id = #{sessionId}
+          AND widget_id = #{widgetId}
+        LIMIT 1
+    </select>
+
+    <insert id="insert">
+        INSERT INTO runtime_widgets (
+            widget_id, owner_user_id, session_id, message_id, kind,
+            data_json, state_json, state_version, created_at, updated_at
+        ) VALUES (
+            #{widgetId}, #{ownerUserId}, #{sessionId}, #{messageId}, #{kind},
+            #{dataJson}, #{stateJson}, 1, NOW(3), NOW(3)
+        )
+    </insert>
+
+    <update id="updateStateCas">
+        UPDATE runtime_widgets
+        SET data_json = COALESCE(#{dataJson}, data_json),
+            state_json = COALESCE(#{stateJson}, state_json),
+            state_version = state_version + 1,
+            updated_at = NOW(3)
+        WHERE owner_user_id = #{ownerUserId} AND session_id = #{sessionId}
+          AND widget_id = #{widgetId} AND state_version = #{expectedVersion}
+    </update>
+</mapper>

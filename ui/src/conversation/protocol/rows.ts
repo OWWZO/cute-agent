@@ -789,6 +789,11 @@ export type ConversationSnapshot = {
   /** 只有 hasOlder=true 时存在，用于请求更早一页。 */
   oldestCursor?: string | null;
   latestRequestId?: string | null;
+  /**
+   * timeline 事件水位（runtime_events.event_seq，spec 034 第 5 批）。
+   * 与 seq 是不同序号空间；旧服务端缺失时为 undefined。
+   */
+  eventSeq?: number;
 };
 
 /**

@@ -49,6 +49,23 @@ describe("conversation delivery tier", () => {
     ).toContain("delivery=replayable");
   });
 
+  it("only sends last_event_seq with a resume base and positive eventSeq", () => {
+    const base = { logEpoch: "epoch-1", seq: 12, eventSeq: 34 };
+    expect(buildConversationRowsStreamUrl("s1", 8, undefined, base)).toContain(
+      "last_event_seq=34"
+    );
+    expect(
+      buildConversationRowsStreamUrl("s1", 8, undefined, {
+        logEpoch: "epoch-1",
+        seq: 12,
+        eventSeq: 0,
+      })
+    ).not.toContain("last_event_seq=");
+    expect(buildConversationRowsStreamUrl("s1", 8)).not.toContain(
+      "last_event_seq="
+    );
+  });
+
   it("manual switch wins over network, weak network picks replayable", () => {
     const store = new Map<string, string>();
     vi.stubGlobal("localStorage", {

@@ -2,6 +2,8 @@
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="org.wwz.ai.infrastructure.dao.IAiAgentSessionCapabilityDao">
 
+    <!-- spec 034 第 5 批：会话能力覆盖落 agent_capabilities，
+         覆盖快照以 volatile pin 落 agent_volatile_context_pins。 -->
     <resultMap id="CapMap" type="org.wwz.ai.infrastructure.dao.po.AiAgentSessionCapability">
         <id column="id" property="id"/>
         <result column="session_id" property="sessionId"/>
@@ -12,16 +14,47 @@
     </resultMap>
 
     <select id="listBySessionId" resultMap="CapMap">
-        SELECT id, session_id, kind, ref_id, enabled, update_time
-        FROM ai_agent_session_capability
+        SELECT 0 AS id, session_id, kind, ref_id, enabled, updated_at AS update_time
+        FROM agent_capabilities
         WHERE session_id = #{sessionId}
     </select>
 
     <insert id="upsert">
-        INSERT INTO ai_agent_session_capability (session_id, kind, ref_id, enabled, update_time)
-        VALUES (#{sessionId}, #{kind}, #{refId}, #{enabled}, NOW())
+        INSERT INTO agent_capabilities (
+            capability_id, owner_user_id, agent_id, session_id, capability_key, kind, ref_id,
+            enabled, capability_value_json, source, created_at, updated_at
+        ) VALUES (
+            UUID(),
+            (SELECT s.owner_user_id FROM sessions s WHERE s.session_id = #{sessionId} LIMIT 1),
+            (SELECT a.agent_id FROM agent_agents a WHERE a.session_id = #{sessionId} LIMIT 1),
+            #{sessionId}, CONCAT(#{kind}, ':', #{refId}), #{kind}, #{refId}, #{enabled},
+            JSON_OBJECT('enabled', #{enabled}, 'kind', #{kind}, 'refId', #{refId}),
+            'session_override', NOW(3), NOW(3)
+        )
         ON DUPLICATE KEY UPDATE
             enabled = VALUES(enabled),
-            update_time = NOW()
+            capability_value_json = VALUES(capability_value_json),
+            owner_user_id = COALESCE(owner_user_id, VALUES(owner_user_id)),
+            agent_id = COALESCE(agent_id, VALUES(agent_id)),
+            updated_at = NOW(3)
+    </insert>
+
+    <insert id="upsertPin">
+        INSERT INTO agent_volatile_context_pins (
+            pin_id, owner_user_id, agent_id, session_id, pin_key, pin_value_json,
+            expires_at, created_at, updated_at
+        ) VALUES (
+            UUID(),
+            (SELECT s.owner_user_id FROM sessions s WHERE s.session_id = #{sessionId} LIMIT 1),
+            (SELECT a.agent_id FROM agent_agents a WHERE a.session_id = #{sessionId} LIMIT 1),
+            #{sessionId}, #{pinKey}, #{pinValueJson},
+            DATE_ADD(NOW(3), INTERVAL 7 DAY), NOW(3), NOW(3)
+        )
+        ON DUPLICATE KEY UPDATE
+            pin_value_json = VALUES(pin_value_json),
+            owner_user_id = COALESCE(owner_user_id, VALUES(owner_user_id)),
+            agent_id = COALESCE(agent_id, VALUES(agent_id)),
+            expires_at = VALUES(expires_at),
+            updated_at = NOW(3)
     </insert>
 </mapper>

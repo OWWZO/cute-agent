@@ -8,7 +8,7 @@ import lombok.NoArgsConstructor;
 import java.time.LocalDateTime;
 
 /**
- * ai_agent_channel_binding 的持久化对象。
+ * chat_bindings 的持久化对象。
  */
 @Data
 @Builder

@@ -7,7 +7,7 @@ import org.wwz.ai.infrastructure.channel.dao.po.AiAgentChannelIdentityPO;
 import java.time.LocalDateTime;
 
 /**
- * ai_agent_channel_identity 数据访问。
+ * chat_bindings 数据访问。
  */
 @Mapper
 public interface IAiAgentChannelIdentityDao {

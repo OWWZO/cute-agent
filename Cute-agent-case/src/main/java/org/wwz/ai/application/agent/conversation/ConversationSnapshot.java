@@ -56,4 +56,12 @@ public class ConversationSnapshot {
     private String oldestCursor;
 
     private String latestRequestId;
+
+    /**
+     * timeline 事件水位（runtime_events.event_seq，spec 034 第 5 批）。
+     * wire 键 eventSeq 与其余快照字段同为 camelCase；客户端断线
+     * 重连时以 last_event_seq 参数声明，增量续传仍以 logEpoch+seq
+     * 为准，两者是不同序号空间。
+     */
+    private long eventSeq;
 }

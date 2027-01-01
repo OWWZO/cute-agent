@@ -14,44 +14,48 @@
 
     <insert id="insert" parameterType="org.wwz.ai.infrastructure.dao.po.AiAgentBrowserSession"
             useGeneratedKeys="true" keyProperty="id">
-        INSERT INTO ai_agent_kernel_browser_session (
-            owner_key, kernel_session_id, kernel_browser_name, last_used_at, create_time, update_time
+        INSERT INTO runtime_browser_tasks (
+            browser_task_id, owner_user_id, owner_kind, status, kernel_session_id,
+            kernel_browser_name, last_used_at, created_at, updated_at
         ) VALUES (
-            #{ownerKey}, #{agentSessionId}, #{agentBrowserName}, #{lastUsedAt}, #{createTime}, #{updateTime}
+            UUID(), #{ownerKey}, 'user', 'active', #{agentSessionId},
+            #{agentBrowserName}, #{lastUsedAt}, #{createTime}, #{updateTime}
         )
     </insert>
 
     <select id="queryByOwnerKey" resultMap="AgentBrowserSessionMap">
-        SELECT id, owner_key, kernel_session_id, kernel_browser_name, last_used_at, create_time, update_time
-        FROM ai_agent_kernel_browser_session
-        WHERE owner_key = #{ownerKey}
+        SELECT legacy_id AS id, owner_user_id AS owner_key, kernel_session_id, kernel_browser_name, last_used_at, created_at AS create_time, updated_at AS update_time
+        FROM runtime_browser_tasks
+        WHERE owner_user_id = #{ownerKey}
+        ORDER BY last_used_at DESC, legacy_id DESC
+        LIMIT 1
     </select>
 
     <select id="queryByAgentBrowserName" resultMap="AgentBrowserSessionMap">
-        SELECT id, owner_key, kernel_session_id, kernel_browser_name, last_used_at, create_time, update_time
-        FROM ai_agent_kernel_browser_session
+        SELECT legacy_id AS id, owner_user_id AS owner_key, kernel_session_id, kernel_browser_name, last_used_at, created_at AS create_time, updated_at AS update_time
+        FROM runtime_browser_tasks
         WHERE kernel_browser_name = #{agentBrowserName}
     </select>
 
     <update id="updateSession" parameterType="org.wwz.ai.infrastructure.dao.po.AiAgentBrowserSession">
-        UPDATE ai_agent_kernel_browser_session
+        UPDATE runtime_browser_tasks
         SET kernel_session_id = #{agentSessionId},
             kernel_browser_name = #{agentBrowserName},
             last_used_at = #{lastUsedAt},
-            update_time = #{updateTime}
-        WHERE owner_key = #{ownerKey}
+            updated_at = #{updateTime}
+        WHERE owner_user_id = #{ownerKey}
     </update>
 
     <update id="updateLastUsedAt">
-        UPDATE ai_agent_kernel_browser_session
+        UPDATE runtime_browser_tasks
         SET last_used_at = #{lastUsedAt},
-            update_time = NOW()
-        WHERE owner_key = #{ownerKey}
+            updated_at = NOW(3)
+        WHERE owner_user_id = #{ownerKey}
     </update>
 
     <delete id="deleteByOwnerKey">
-        DELETE FROM ai_agent_kernel_browser_session
-        WHERE owner_key = #{ownerKey}
+        DELETE FROM runtime_browser_tasks
+        WHERE owner_user_id = #{ownerKey}
     </delete>
 
 </mapper>

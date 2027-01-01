@@ -626,7 +626,11 @@ function resumeBaseFor(
   if (!session?.logEpoch) {
     return null;
   }
-  return { logEpoch: session.logEpoch, seq: session.seq };
+  return {
+    logEpoch: session.logEpoch,
+    seq: session.seq,
+    eventSeq: session.eventSeq ?? 0,
+  };
 }
 
 function startDirectTransport(

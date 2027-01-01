@@ -105,7 +105,7 @@ public class HomeFileTransferConfirmTest {
                 .createdAt(LocalDateTime.now()).build();
     }
 
-    /** 内存 file_record：insert 幂等（同 id 不重复），状态迁移走 CAS 守卫。 */
+    /** 内存 runtime_resources：insert 幂等（同 id 不重复），状态迁移走 CAS 守卫。 */
     static final class FakePort implements FileRecordPort {
         private final Map<String, FileRecord> rows = new LinkedHashMap<>();
 

@@ -7,7 +7,7 @@ import java.time.LocalDateTime;
 import java.util.List;
 
 /**
- * 通用文件记录端口（阶段3，5.8）：一张 {@code file_record} 管所有
+ * 通用文件记录端口（阶段3，5.8）：一张 {@code runtime_resources} 管所有
  * 用户文件，purpose 区分场景，status 走 pending→ready/failed/expired。
  * Java 回答你是谁、能不能、成没成；字节真相在 Python Home。
  */

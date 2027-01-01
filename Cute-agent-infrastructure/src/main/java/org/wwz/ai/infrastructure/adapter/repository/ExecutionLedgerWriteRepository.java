@@ -381,7 +381,16 @@ public class ExecutionLedgerWriteRepository implements IExecutionLedgerWriteRepo
 
     @Override
     public int batchInsertArtifacts(List<ArtifactRecord> records) {
-        return artifactLedgerDao.batchInsertArtifacts(records);
+        int inserted = artifactLedgerDao.batchInsertArtifacts(records);
+        // 产物资源与消息附件引用同事务登记，引用完整性不靠事后对账。
+        if (records != null) {
+            for (ArtifactRecord record : records) {
+                if (record != null && record.getId() != null) {
+                    artifactLedgerDao.insertAttachmentForArtifact(record);
+                }
+            }
+        }
+        return inserted;
     }
 
     @Override

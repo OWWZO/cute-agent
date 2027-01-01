@@ -56,6 +56,8 @@ export type SessionProjectionState = {
   logEpoch: string;
   seq: number;
   watermark: number;
+  /** timeline 事件水位（runtime_events.event_seq）；断线重连以 last_event_seq 声明。 */
+  eventSeq?: number;
   status: ConversationRowStatus;
   state: ConversationSessionState | null;
   /**
@@ -160,6 +162,7 @@ export function createEmptySessionProjection(
     logEpoch: "",
     seq: 0,
     watermark: 0,
+    eventSeq: 0,
     status: "COMPLETED",
     state: null,
     rowsById: {},
@@ -797,6 +800,8 @@ export const useConversationProjectionStore =
             logEpoch: snapshot.logEpoch,
             seq: snapshot.seq,
             watermark: snapshot.watermark,
+            // 事件水位只进不退：旧服务端快照缺 eventSeq 时保留本地水位。
+            eventSeq: Math.max(current?.eventSeq ?? 0, snapshot.eventSeq ?? 0),
             status: snapshot.status,
             state: snapshot.state ?? null,
             rowsById,

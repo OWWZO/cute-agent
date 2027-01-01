@@ -127,7 +127,7 @@ public class WorkspaceSessionFileMaterializer {
                 }
                 content.unread(first);
                 // captureId 每次唯一：同路径重物化必须覆盖新内容，
-                // 不能被 Python 幂等重放吞掉。附件已有上传侧 file_record，
+                // 不能被 Python 幂等重放吞掉。附件已有上传侧 runtime_resources，
                 // 这里只落 Home 记账，不再重复登记产物记录。
                 var artifact = homeFileClient.registerArtifactStream(
                         agentContext.getUserId(), homePath, content,
