@@ -49,10 +49,10 @@ public class HotspotMigrationSqlTest {
         }
 
         Set<String> schemaTables = tables(schema);
-        Assert.assertEquals(30, schemaTables.size());
-        // spec 034 第7批：19 张热点私有基础设施表已抽离到通用表，schema 只剩 30 张产品表
+        // spec 034 第8批：30 张热点产品表已迁 feed/ingest/media/eval 分域，schema 中 hotspot_* 清零
+        Assert.assertEquals(0, schemaTables.size());
         Assert.assertTrue(migrationTables.containsAll(schemaTables));
-        Assert.assertEquals(19, migrationTables.size() - schemaTables.size());
+        Assert.assertEquals(49, migrationTables.size() - schemaTables.size());
         Assert.assertEquals(4, count(schema, "FULLTEXT KEY ft_search_"));
     }
 
