@@ -51,19 +51,22 @@ description: "Task list for 全库数据骨架对齐 Muse 式分域重构（spec
 
 **Independent Test**: 长会话压缩后追问压缩前决定回答正确；多次压缩无正文副本代际；压缩失败按原状态继续；刷新与重启上下文一致。退出：压缩、刷新、resume 真实流程全过，Working Memory 表与代码清零。
 
+验收记录（2027-01-01 第 2 批集中合并）：feat/034-batch2（9441b1d54）合并回 master（8091176e2），开发库迁移建 agent_compactions、DROP Working Memory 三表（122→120 表，迁移前结构备份在 C:\Users\WWZ\cute-034-backups）；ego lite 真实页面清 token 重新登录 root、新建会话多轮对话记上文、工具调用（列目录+执行命令）完成、追问代号与截止日正确；长会话两次手动 compact 均 full-llm 落检查点（10113→8417、12255→8281，previous 链与 active 指针正确，checkpoint_context_item_id 为空无正文副本），压缩后追问正确；刷新两次会话恢复一致无重复，后端重启后追问仍正确；HITL ask_user 等待态刷新后侧栏待处理、点进会话问题卡恢复、作答提交后终答正确。验收抓修三处：注解处理未显式开启致 Lombok 全面编译失败（cherry-pick 第 3 批既有修复 d425e3a9e）、queryActiveCompaction 联表列名歧义致手动压缩 SQL 报错（0982230c2）、增量追加测试 matcher 混用（98ffff3d2）。相关测试 domain/case/infrastructure 35 个、app 98 个全绿。已知偏差：ai_agent_working_memory_turn_bak_20261027 旧备份表不在迁移范围仍在库中；working_memory 字样在 docs/specs 历史文档仍有残留，代码清零，文档按 T102 第 10 批收口；消息 token 不大于 keep-min（10000）时手动压缩为无操作属设计。
+
+
 验收记录（2026-12-31 第 1 批）：ego lite 真实页面登录 root、新建会话、工具调用流式完成；刷新两次会话与最终回复一致无重复；第二账号会话列表为空隔离通过。验收抓修骨架 finish 身份缺失：finish 实体不带 session/run 身份致最终回复、tool_output、llm_response 未落骨架，repository 按 id 回填后复测全落（sessions/agent_agents/runtime_messages/runtime_events/agent_context_items 核对齐全）。断线重连以刷新恢复验证，流式中途断线未单独测。已知偏差（SSE 帧级序号、ID 类型、owner 可空）按实施记录后续批次收敛。
 
-- [ ] T015 [P] [US2] 在 Cute-agent-app/src/main/resources/db/migrations/ 新增迁移建 agent_compactions，字段按 data-model.md 的 agent_compactions.summary_text、agent_compactions.replaced_first_seq、agent_compactions.replaced_last_seq、agent_compactions.first_kept_seq。验证：开发库建表成功。
-- [ ] T016 [US2] 在 Cute-agent-domain/src/main/java/ 上下文装配改读 agent_context_items 加 active compaction，范围读加批量 join，禁止逐条查询。验证：装配结果与可见历史一致，长会话装配无 N+1。
-- [ ] T017 [US2] 压缩改写 agent_compactions 检查点：只记摘要与被替代范围，不复制 HEAD/TAIL，不保留 INVALID 代际，microcompact 变体落 variant_json，涉及 Cute-agent-domain/ 压缩服务。验证：多次压缩后正文副本数为 0。
-- [ ] T018 [US2] HITL resume 改按 request 与 context seq 范围装配，隔离规则不变，涉及 Cute-agent-domain/ 与 Cute-agent-trigger/。验证：审批中断后恢复上下文正确。
-- [ ] T019 [US2] 恢复链路接 agent_context_item_resume_projection，刷新与重启秒开，涉及 Cute-agent-infrastructure/ 投影器。验证：重启后首屏为已渲染界面无占位闪烁。
-- [ ] T020 [US2] 删除 Working Memory 三表与全部旧代码，涉及 Cute-agent-domain/、Cute-agent-infrastructure/、Cute-agent-app/src/main/resources/。验证：grep working_memory 零命中，开发库三表不存在。
-- [ ] T021 [US2] HTTP 路由适配：POST /api/agent/sessions/{sessionId}/context/compact、GET /api/agent/sessions/{sessionId}/bootstrap 改新语义，涉及 Cute-agent-trigger/ 与 ui/src/。验证：手动压缩与刷新恢复真实流程通过。
-- [ ] T022 [US2] 补压缩与装配测试：检查点范围、压缩失败回退、resume 范围，涉及各模块 src/test/。验证：测试全绿。
-- [ ] T023 [US2] 第 2 批真实浏览器验收：ego lite 开 localhost 标签页、Muse 浏览器扩展接管，代入用户走本批完整流程（长会话压缩后追问压缩前决定回答正确；多次压缩无正文副本代际；压缩失败按原状态继续；刷新与重启上下文一致。退出：压缩、刷新、resume 真实流程全过，Working Memory 表与代码清零。），问题逐条记录修复后复验。验证：验收清单逐项通过并留记录。
-- [ ] T024 [US2] 第 2 批退出条件核对：对照 plan.md 第 2 批退出条件与 spec FR/SC 逐项核对，未过项清零才进下一批。验证：核对清单全勾。
-- [ ] T025 [US2] 第 2 批提交：Conventional Commits、中文说明、王身份 OWWZO 加 Co-authored-by Muse、直接提交 master、不 push，无关未提交改动不卷入。验证：git log 与 git status 核对，远端未同步。
+- [x] T015 [P] [US2] 在 Cute-agent-app/src/main/resources/db/migrations/ 新增迁移建 agent_compactions，字段按 data-model.md 的 agent_compactions.summary_text、agent_compactions.replaced_first_seq、agent_compactions.replaced_last_seq、agent_compactions.first_kept_seq。验证：开发库建表成功。
+- [x] T016 [US2] 在 Cute-agent-domain/src/main/java/ 上下文装配改读 agent_context_items 加 active compaction，范围读加批量 join，禁止逐条查询。验证：装配结果与可见历史一致，长会话装配无 N+1。
+- [x] T017 [US2] 压缩改写 agent_compactions 检查点：只记摘要与被替代范围，不复制 HEAD/TAIL，不保留 INVALID 代际，microcompact 变体落 variant_json，涉及 Cute-agent-domain/ 压缩服务。验证：多次压缩后正文副本数为 0。
+- [x] T018 [US2] HITL resume 改按 request 与 context seq 范围装配，隔离规则不变，涉及 Cute-agent-domain/ 与 Cute-agent-trigger/。验证：审批中断后恢复上下文正确。
+- [x] T019 [US2] 恢复链路接 agent_context_item_resume_projection，刷新与重启秒开，涉及 Cute-agent-infrastructure/ 投影器。验证：重启后首屏为已渲染界面无占位闪烁。
+- [x] T020 [US2] 删除 Working Memory 三表与全部旧代码，涉及 Cute-agent-domain/、Cute-agent-infrastructure/、Cute-agent-app/src/main/resources/。验证：grep working_memory 零命中，开发库三表不存在。
+- [x] T021 [US2] HTTP 路由适配：POST /api/agent/sessions/{sessionId}/context/compact、GET /api/agent/sessions/{sessionId}/bootstrap 改新语义，涉及 Cute-agent-trigger/ 与 ui/src/。验证：手动压缩与刷新恢复真实流程通过。
+- [x] T022 [US2] 补压缩与装配测试：检查点范围、压缩失败回退、resume 范围，涉及各模块 src/test/。验证：测试全绿。
+- [x] T023 [US2] 第 2 批真实浏览器验收：ego lite 开 localhost 标签页、Muse 浏览器扩展接管，代入用户走本批完整流程（长会话压缩后追问压缩前决定回答正确；多次压缩无正文副本代际；压缩失败按原状态继续；刷新与重启上下文一致。退出：压缩、刷新、resume 真实流程全过，Working Memory 表与代码清零。），问题逐条记录修复后复验。验证：验收清单逐项通过并留记录。
+- [x] T024 [US2] 第 2 批退出条件核对：对照 plan.md 第 2 批退出条件与 spec FR/SC 逐项核对，未过项清零才进下一批。验证：核对清单全勾。
+- [x] T025 [US2] 第 2 批提交：Conventional Commits、中文说明、王身份 OWWZO 加 Co-authored-by Muse、直接提交 master、不 push，无关未提交改动不卷入。验证：git log 与 git status 核对，远端未同步。
 
 ---
 
