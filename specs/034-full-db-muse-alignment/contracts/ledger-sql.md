@@ -21,7 +21,7 @@ ledger_sql(sql: string, max_rows?: int) -> rows + truncated flag
 | v_ledger_llm_calls | llm_call_id、model、status、failure、token、耗时 | provider state、推理原文 |
 | v_ledger_work_items | work_id、class、state、phase、心跳、终态 | diagnostic 中的敏感字段 |
 | v_ledger_agents | agent_id、kind、parent、depth、status、model | prompt 正文 |
-| v_ledger_run | runtime_run_view 的安全投影 | 同上 |
+| v_ledger_run | runtime_work_items（work_class=run）的安全投影 | 同上 |
 
 ## 强制规则
 

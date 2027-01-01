@@ -130,7 +130,7 @@ Conversation write path, history list, history replay projection, and session co
 
 **Core tables:**
 - `sessions` — session head (title, counts, latest activity)；`agent_agents` — agent identity
-- `runtime_work_items` (work_class=run) — one user request / execution run；`runtime_run_view` 只读视图
+- `runtime_work_items` (work_class=run) — one user request / execution run；排障读 work items 与 `v_ledger_run`
 - `runtime_requests` / `runtime_messages` — request causality / message bodies (正文只存一份)
 - `runtime_events` — canonical events, `event_seq` 全库水位
 - `runtime_llm_calls` (+ provider_state / reasoning / `agent_token_usage`) — LLM call records
@@ -201,7 +201,7 @@ The React frontend (`ui/`) communicates with the backend via SSE (Server-Sent Ev
 - For new interfaces, Agent types, MCP tools, or RAG capabilities: add specs and acceptance criteria before implementation.
 - **Database changes require synchronized updates to:** PO classes, DAO interfaces, Mapper XML, `schema.sql`, test data, and related admin interfaces.
 - **Streaming, message events, and task orchestration** must include persistence, event logging, error handling, and observability — no "main path only" half-implementations.
-- **Persistence hard rule:** running code paths must only use spec 034 domain tables (`sessions` / `agent_agents` / `runtime_work_items`+`runtime_run_view` / `runtime_messages` / `runtime_events` / `runtime_llm_calls` / `runtime_tool_calls` / `runtime_resources` / `runtime_tool_output_payloads` and related identity/featured/feed tables) plus the delivery-only `agent_message_mailbox` queue. `agent_message_mailbox` 只负责用户中途输入与后台通知的可靠投递，不是内容源。Do **not** reconnect any retired legacy table (batch10 DROP list), and do **not** introduce a second message main path.
+- **Persistence hard rule:** running code paths must only use spec 034 domain tables (`sessions` / `agent_agents` / `runtime_work_items` / `runtime_messages` / `runtime_events` / `runtime_llm_calls` / `runtime_tool_calls` / `runtime_resources` / `runtime_tool_output_payloads` and related identity/featured/feed tables) plus the delivery-only `agent_message_mailbox` queue. `agent_message_mailbox` 只负责用户中途输入与后台通知的可靠投递，不是内容源。Do **not** reconnect any retired legacy table (batch10 DROP list), and do **not** introduce a second message main path.
 - Do not modify executable files, cookie files, or runtime artifacts in `cute-tool/` without explicit need.
 - The repo may have uncommitted changes; verify file state before modifying to avoid overwriting.
 

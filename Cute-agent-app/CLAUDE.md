@@ -131,7 +131,7 @@ autobots:
 
 **会话 / 账本：**
 - `sessions` + `agent_agents`: 会话头与 Agent 身份
-- `runtime_work_items`（work_class=run）: 单次请求/执行 run；`runtime_run_view` 只读视图
+- `runtime_work_items`（work_class=run）: 单次请求/执行 run；排障读 work items 与 `v_ledger_run`
 - `runtime_requests` / `runtime_messages` / `runtime_events`: 请求因果、正文（只存一份）、canonical 事件
 - `runtime_llm_calls`: LLM 调用账本
 - `runtime_tool_calls` / `runtime_tool_outputs`: 工具调用账本

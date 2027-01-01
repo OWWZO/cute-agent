@@ -48,8 +48,8 @@ superseded_by:
 | 派生层 | `runtime_outbox` / `runtime_derived_backlog` / `runtime_derived_versions` / `runtime_search_documents` / `runtime_event_payload_fields` / `agent_subagent_progress*` / `agent_context_item_fields` / `agent_context_text_segments` / `agent_context_item_resume_projection` | 否 | 可整段删除后由投影器重建；保留期见下 |
 | 维护 | `runtime_writer_epoch` / `runtime_maintenance_markers` | 否 | 写入纪元防旧进程、维护动作留痕 |
 
-run 无物理表：`runtime_run_view` 视图聚合 work items、messages、requests 与用量；
-看门狗走 `runtime_work_items` 不走视图。
+run 无物理表：排障读 `runtime_work_items` 与 `v_ledger_run` 安全投影；
+看门狗走 `runtime_work_items`。
 
 ## 保留期与清理
 

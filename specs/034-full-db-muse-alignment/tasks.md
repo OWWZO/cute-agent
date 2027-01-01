@@ -85,7 +85,7 @@ description: "Task list for 全库数据骨架对齐 Muse 式分域重构（spec
 - [x] T028 [P] [US3] 在 Cute-agent-app/src/main/resources/db/migrations/ 新增迁移建 runtime_work_items、agent_message_mailbox、agent_ancestors、agent_subagent_progress 三张、runtime_agent_todo_snapshots、agent_recovery_owners、agent_restart_checkpoints、runtime_interactions。验证：开发库建表成功。
 - [x] T029 [US3] ai_agent_tool_invocation 拆分落地，data_analysis、deep_search、image_generation、multimodal_agent 四表迁 typed payload，涉及 Cute-agent-domain/ 工具层与 Cute-agent-infrastructure/ mapper。验证：四类输出渲染与重构前一致。
 - [x] T030 [US3] canvas_publish、code_interpreter 两表连 mapper、服务、前端渲染直接删除，涉及 Cute-agent-domain/、Cute-agent-infrastructure/、ui/src/。验证：grep 两类名称零命中，入口消失。
-- [x] T031 [US3] background task、session inbox、todo 迁 work items 与 mailbox；ai_agent_dialogue_run 物理表取消，建 runtime_run_view 视图；session_state 拆分后删除。验证：排障读视图与 work items，心跳在 work item。
+- [x] T031 [US3] background task、session inbox、todo 迁 work items 与 mailbox；ai_agent_dialogue_run 物理表取消，建 runtime_run_view 视图（审计修复第 1 阶段因生产零引用删除，排障改读 work items 与 v_ledger_run）；session_state 拆分后删除。验证：排障读 work items，心跳在 work item。
 - [x] T032 [US3] plan approval、user question、desktop control 合成 runtime_interactions，resume 按 kind 分发，审批期间不插话，涉及 Cute-agent-domain/ 与 Cute-agent-trigger/。验证：三种 interaction 各自真实流程通过。
 - [x] T033 [US3] 子 Agent 唤醒续跑、指导排队合并、报告 run_no 版本化、整树取消，唤醒沿用上一轮审批，涉及 Cute-agent-domain/ 子 Agent 生命周期。验证：唤醒后旧报告不变，并发指导合并为一轮。
 - [x] T034 [US3] 重启恢复按 recovery generation 与 work lease 判定，涉及 Cute-agent-infrastructure/ 恢复服务。验证：重启后后台任务不丢不重。

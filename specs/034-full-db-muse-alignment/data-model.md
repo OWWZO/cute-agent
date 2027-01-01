@@ -475,10 +475,9 @@ runtime_maintenance_markers：`marker_id CHAR(36) PK`、`marker_kind VARCHAR(32)
 写入方：启动与维护任务。读取方：写入守卫、运维。
 验收：旧纪元进程写入被拒。
 
-### runtime_run_view（视图）
+### run 排障读法（无物理表、无聚合视图）
 
-ai_agent_dialogue_run 物理表取消后的查询视图：以 run_id 聚合 runtime_messages 的输入与终答、runtime_work_items 的状态心跳错误耗时、runtime_requests 因果、agent_token_usage 用量。只读，不作写入表。索引依赖各源表复合索引。
-验收：单轮审计字段与旧 run 语义对齐；看门狗不走视图走 work items。
+ai_agent_dialogue_run 物理表取消后不建聚合视图（原 runtime_run_view 生产零引用，审计修复第 1 阶段删除）：单轮审计读 runtime_work_items（work_class=run）状态心跳错误耗时与用量汇总、runtime_messages 输入与终答、runtime_requests 因果；安全投影走 v_ledger_run。看门狗走 work items。
 
 
 ## Memory 域
@@ -708,7 +707,7 @@ health、podcasts、checkout、stripe 不移植。
 | 旧表 | 去向 |
 |---|---|
 | ai_agent_dialogue_session | sessions 薄表 + agent_agents + chat_bindings |
-| ai_agent_dialogue_run | 物理表取消，runtime_run_view 视图 |
+| ai_agent_dialogue_run | 物理表取消，读 work items 与 v_ledger_run |
 | ai_agent_llm_invocation | runtime_llm_calls + provider_state + reasoning + agent_token_usage |
 | ai_agent_tool_invocation | runtime_tool_calls + runtime_tool_outputs + agent_subagent_spawns |
 | ai_agent_tool_output_canvas_publish、code_interpreter | 直接删除 |

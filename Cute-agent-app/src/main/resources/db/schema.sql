@@ -11,7 +11,7 @@
 -- spec 034 第 3 批：工具/子 Agent/恢复 canonical 表
 --   runtime_tool_calls / runtime_tool_outputs / runtime_tool_output_payloads
 --   runtime_llm_calls / runtime_llm_provider_state / runtime_llm_reasoning / agent_token_usage
---   runtime_work_items（run + background，runtime_run_view 为 run 视图）
+--   runtime_work_items（run + background；排障读 work items 与 v_ledger_run）
 --   agent_subagent_spawns / agent_ancestors / agent_subagent_progress*
 --   agent_message_mailbox / runtime_agent_todo_snapshots / runtime_interactions
 --   agent_recovery_owners / agent_restart_checkpoints
@@ -2137,25 +2137,6 @@ CREATE TABLE IF NOT EXISTS runtime_interactions (
     KEY idx_interactions_source_request (request_id, deleted),
     UNIQUE KEY uk_interactions_open_only ((CASE WHEN kind = 'user_question' AND deleted = 0 AND state IN ('PENDING', 'RESUME_PENDING', 'RESUMING') THEN CONCAT(kind, ':', session_id) ELSE NULL END))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='HITL 三合一 interactions（spec 034 第3批）';
-
-CREATE OR REPLACE VIEW runtime_run_view AS
-SELECT w.legacy_id AS id, w.work_id AS run_uid, w.request_id, w.turn_id,
-       w.session_id, w.owner_user_id AS user_id, w.entry_agent, w.boot_id,
-       w.heartbeat_at, w.trigger_source, w.turn_origin, w.turn_origin_meta_json,
-       w.status_code AS status, w.state, w.query_text, w.final_summary_text,
-       w.llm_call_count, w.tool_call_count, w.artifact_count,
-       COALESCE(u.prompt_tokens, w.prompt_tokens_total) AS prompt_tokens_total,
-       COALESCE(u.completion_tokens, w.completion_tokens_total) AS completion_tokens_total,
-       COALESCE(u.total_tokens, w.total_tokens_total) AS total_tokens_total,
-       w.error_code, w.error_msg, w.started_at, w.finished_at, w.duration_ms,
-       w.created_at AS create_time, w.updated_at AS update_time, w.deleted
-FROM runtime_work_items w
-LEFT JOIN (
-    SELECT run_id, SUM(prompt_tokens) AS prompt_tokens,
-           SUM(completion_tokens) AS completion_tokens, SUM(total_tokens) AS total_tokens
-    FROM agent_token_usage GROUP BY run_id
-) u ON u.run_id = w.legacy_id
-WHERE w.work_class = 'run';
 
 CREATE TABLE IF NOT EXISTS memory_claims (
     claim_id VARCHAR(128) NOT NULL COMMENT 'UUID 或导入确定性 ID',

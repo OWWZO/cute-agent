@@ -143,7 +143,7 @@ specs/034-full-db-muse-alignment/  # 本规格与计划
 
 - ai_agent_tool_invocation 拆 runtime_tool_calls、runtime_tool_outputs、agent_subagent_spawns；四张保留的 tool_output 迁 runtime_tool_output_payloads typed payload；canvas_publish、code_interpreter 两表连 mapper、服务、前端渲染直接删除。
 - 建 runtime_work_items、agent_message_mailbox、agent_ancestors、agent_subagent_progress 三张、runtime_agent_todo_snapshots、agent_recovery_owners、agent_restart_checkpoints。
-- background task、session inbox、todo 迁 work items 与 mailbox；ai_agent_dialogue_run 物理表取消，排障改读 runtime_run_view 视图与 work items；session_state 拆分后删除。
+- background task、session inbox、todo 迁 work items 与 mailbox；ai_agent_dialogue_run 物理表取消，排障改读 work items 与 v_ledger_run；session_state 拆分后删除。
 - plan approval、user question、desktop control 合成 runtime_interactions，resume 按 kind 分发，审批期间不插话规则不变。
 - 子 Agent 唤醒续跑、指导排队合并、报告 run_no 版本化、整树取消；唤醒沿用上一轮审批。
 - 重启恢复按 recovery generation 与 work lease 判定，心跳在 work item。
