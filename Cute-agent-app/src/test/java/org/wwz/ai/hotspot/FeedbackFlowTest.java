@@ -86,8 +86,8 @@ public class FeedbackFlowTest extends HotspotMySqlTestSupport {
 
     @Before
     public void cleanTables() {
-        for (String table : List.of("hotspot_feedback", "hotspot_feedback_ban",
-                "hotspot_feedback_submission_state", "hotspot_audit_log")) {
+        for (String table : List.of("feed_interactions", "feed_interaction_restrictions",
+                "runtime_work_items", "runtime_events")) {
             jdbc.update("DELETE FROM " + table);
         }
     }
@@ -110,7 +110,7 @@ public class FeedbackFlowTest extends HotspotMySqlTestSupport {
                 result.getResponse().getContentAsByteArray(), Map.class);
         long id = ((Number) body.get("id")).longValue();
 
-        Map<String, Object> row = jdbc.queryForMap("SELECT * FROM hotspot_feedback WHERE id = ?", id);
+        Map<String, Object> row = jdbc.queryForMap("SELECT * FROM feed_interactions WHERE id = ?", id);
         Assert.assertEquals("首页加载有点慢，希望优化。", row.get("content"));
         Assert.assertEquals("other", row.get("kind"));
         Assert.assertEquals("new", row.get("status"));
@@ -131,9 +131,9 @@ public class FeedbackFlowTest extends HotspotMySqlTestSupport {
 
         Assert.assertEquals(firstId, secondId);
         Assert.assertEquals(Integer.valueOf(1), jdbc.queryForObject(
-                "SELECT COUNT(*) FROM hotspot_feedback", Integer.class));
+                "SELECT COUNT(*) FROM feed_interactions WHERE source_hash IS NOT NULL", Integer.class));
         Assert.assertEquals(Integer.valueOf(2), jdbc.queryForObject(
-                "SELECT COUNT(*) FROM hotspot_feedback_submission_state",
+                "SELECT COUNT(*) FROM runtime_work_items WHERE work_class = 'feedback_submission'",
                 Integer.class));
     }
 
@@ -149,7 +149,7 @@ public class FeedbackFlowTest extends HotspotMySqlTestSupport {
         Assert.assertTrue(limited.getResponse().getContentAsString(StandardCharsets.UTF_8)
                 .contains("\"code\":\"rate_limited\""));
         Assert.assertEquals(Integer.valueOf(1), jdbc.queryForObject(
-                "SELECT COUNT(*) FROM hotspot_feedback_ban WHERE created_by = 'feedback-auto'",
+                "SELECT COUNT(*) FROM feed_interaction_restrictions WHERE restriction_kind = 'feedback_ban' AND created_by = 'feedback-auto'",
                 Integer.class));
 
         MvcResult banned = submit("封禁后再次提交", ip);
@@ -163,7 +163,7 @@ public class FeedbackFlowTest extends HotspotMySqlTestSupport {
         Assert.assertEquals(201, first.getResponse().getStatus());
         long id = idOf(first);
         String sourceHash = jdbc.queryForObject(
-                "SELECT source_hash FROM hotspot_feedback WHERE id = ?", String.class, id);
+                "SELECT source_hash FROM feed_interactions WHERE id = ?", String.class, id);
 
         Map<String, Object> banBody = new LinkedHashMap<>();
         banBody.put("sourceHash", sourceHash);
@@ -180,7 +180,7 @@ public class FeedbackFlowTest extends HotspotMySqlTestSupport {
         Map<String, Object> list = adminFeedbackService.list(Map.of("status", "new"));
         Assert.assertEquals(1L, ((Number) list.get("total")).longValue());
         Map<String, Object> feedback = jdbc.queryForMap(
-                "SELECT id, updated_at FROM hotspot_feedback WHERE id = ?", id);
+                "SELECT id, updated_at FROM feed_interactions WHERE id = ?", id);
         Map<String, Object> patch = new LinkedHashMap<>();
         patch.put("status", "resolved");
         patch.put("note", "已确认并修复");
@@ -189,18 +189,18 @@ public class FeedbackFlowTest extends HotspotMySqlTestSupport {
         adminFeedbackService.patch(id, patch, "admin", "req-patch");
 
         Assert.assertEquals("resolved", jdbc.queryForObject(
-                "SELECT status FROM hotspot_feedback WHERE id = ?", String.class, id));
+                "SELECT status FROM feed_interactions WHERE id = ?", String.class, id));
         Assert.assertEquals(Integer.valueOf(1), jdbc.queryForObject(
-                "SELECT COUNT(*) FROM hotspot_audit_log WHERE action = 'feedback.update' "
+                "SELECT COUNT(*) FROM runtime_events WHERE event_kind = 'audit' AND action = 'feedback.update' "
                         + "AND subject = ? AND actor = 'admin'", Integer.class, "feedback:" + id));
 
         Map<String, Object> deleteBody = new LinkedHashMap<>();
         deleteBody.put("reason", "无痕删除测试");
         adminFeedbackService.delete(id, deleteBody, "admin", "req-delete");
         Assert.assertEquals(Integer.valueOf(0), jdbc.queryForObject(
-                "SELECT COUNT(*) FROM hotspot_feedback WHERE id = ?", Integer.class, id));
+                "SELECT COUNT(*) FROM feed_interactions WHERE source_hash IS NOT NULL AND id = ?", Integer.class, id));
         Assert.assertEquals(Integer.valueOf(1), jdbc.queryForObject(
-                "SELECT COUNT(*) FROM hotspot_audit_log WHERE action = 'feedback.delete' "
+                "SELECT COUNT(*) FROM runtime_events WHERE event_kind = 'audit' AND action = 'feedback.delete' "
                         + "AND actor = 'admin'", Integer.class));
     }
 
@@ -220,7 +220,7 @@ public class FeedbackFlowTest extends HotspotMySqlTestSupport {
                 .andReturn();
         Assert.assertEquals(400, badImage.getResponse().getStatus());
         Assert.assertEquals(Integer.valueOf(0), jdbc.queryForObject(
-                "SELECT COUNT(*) FROM hotspot_feedback", Integer.class));
+                "SELECT COUNT(*) FROM feed_interactions WHERE source_hash IS NOT NULL", Integer.class));
     }
 
     private static MvcResult submit(String content, String ip) throws Exception {

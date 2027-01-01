@@ -65,7 +65,7 @@ public class HotspotSelectionGateTest extends HotspotMySqlTestSupport {
 
     @Before
     public void cleanTables() {
-        for (String table : List.of("hotspot_editorial_override", "hotspot_search_document",
+        for (String table : List.of("hotspot_editorial_override", "runtime_search_documents",
                 "hotspot_selected_ledger", "hotspot_selected_state", "hotspot_publication",
                 "hotspot_analysis", "hotspot_article", "hotspot_source")) {
             jdbc.update("DELETE FROM " + table);

@@ -1,5 +1,6 @@
 package org.wwz.ai.infrastructure.hotspot.dao.receipt;
 
+import com.baomidou.mybatisplus.annotation.IdType;
 import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
@@ -10,13 +11,15 @@ import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
 @Data
-@TableName(value = "hotspot_receipt", autoResultMap = true)
+@TableName(value = "runtime_llm_calls", autoResultMap = true)
 public class HotspotReceiptPO {
-    @TableId
+    @TableId(value = "legacy_id", type = IdType.AUTO)
     private Long id;
     private String logicalKey;
     private String service;
+    @TableField("model_name")
     private String model;
+    private String callKind;
     private String purpose;
     private String subject;
     private String status;

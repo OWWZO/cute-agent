@@ -65,9 +65,9 @@ public class ReceiptRecoveryTest extends HotspotMySqlTestSupport {
 
     @Before
     public void cleanTables() {
-        jdbc.update("DELETE FROM hotspot_receipt_attempt");
-        jdbc.update("DELETE FROM hotspot_receipt");
-        jdbc.update("DELETE FROM hotspot_budget");
+        jdbc.update("DELETE FROM runtime_work_items");
+        jdbc.update("DELETE FROM runtime_llm_calls");
+        jdbc.update("DELETE FROM feed_budgets");
     }
 
     @Test
@@ -82,14 +82,14 @@ public class ReceiptRecoveryTest extends HotspotMySqlTestSupport {
         Assert.assertEquals("unknown", status(receiptId));
         Assert.assertEquals("unknown", attemptStatus(receiptId));
 
-        jdbc.update("UPDATE hotspot_receipt SET updated_at = ? WHERE id = ?",
+        jdbc.update("UPDATE runtime_llm_calls SET updated_at = ? WHERE legacy_id = ?",
                 utc(Instant.now().minus(java.time.Duration.ofMinutes(31))), receiptId);
         HotspotReceiptRecoveryJob.RecoveryResult second = job.runOnce();
         Assert.assertEquals(1, second.autoReleased());
         Assert.assertEquals("failed", status(receiptId));
         Assert.assertEquals("failed", attemptStatus(receiptId));
         Integer autoReleased = jdbc.queryForObject(
-                "SELECT auto_released FROM hotspot_receipt_attempt WHERE receipt_id = ?",
+                "SELECT auto_released FROM runtime_work_items WHERE receipt_id = ?",
                 Integer.class, receiptId);
         Assert.assertEquals(1, autoReleased == null ? 0 : autoReleased.intValue());
 
@@ -103,7 +103,7 @@ public class ReceiptRecoveryTest extends HotspotMySqlTestSupport {
                         .request(java.util.Map.of("query", "OpenAI"))
                         .build());
         receipts.markUnknown(retry, "second unknown");
-        jdbc.update("UPDATE hotspot_receipt SET updated_at = ? WHERE id = ?",
+        jdbc.update("UPDATE runtime_llm_calls SET updated_at = ? WHERE legacy_id = ?",
                 utc(Instant.now().minus(java.time.Duration.ofMinutes(31))), receiptId);
         HotspotReceiptRecoveryJob.RecoveryResult third = job.runOnce();
         Assert.assertEquals(0, third.autoReleased());
@@ -131,36 +131,36 @@ public class ReceiptRecoveryTest extends HotspotMySqlTestSupport {
 
     private static long insertReceipt(String status, String logicalKey, Instant updatedAt) {
         jdbc.update("""
-                INSERT INTO hotspot_receipt
-                    (logical_key, service, model, purpose, subject, status, attempts, created_at, updated_at)
+                INSERT INTO runtime_llm_calls
+                    (logical_key, service, model_name, purpose, subject, status, attempts, created_at, updated_at)
                 VALUES (?, 'socialdata', 'model-1', 'source_fetch', 'source:s1', ?, 1, ?, ?)
                 """, logicalKey, status, utc(updatedAt), utc(updatedAt));
         Long id = jdbc.queryForObject(
-                "SELECT id FROM hotspot_receipt WHERE logical_key = ?", Long.class, logicalKey);
+                "SELECT legacy_id FROM runtime_llm_calls WHERE logical_key = ?", Long.class, logicalKey);
         return id == null ? 0L : id;
     }
 
     private static void insertAttempt(long receiptId, String status, Instant startedAt,
                                       boolean autoReleased) {
         Integer existing = jdbc.queryForObject(
-                "SELECT COUNT(*) FROM hotspot_receipt_attempt WHERE receipt_id = ?",
+                "SELECT COUNT(*) FROM runtime_work_items WHERE work_class = 'receipt_attempt' AND receipt_id = ?",
                 Integer.class, receiptId);
         int attempt = existing == null ? 1 : existing + 1;
         jdbc.update("""
-                INSERT INTO hotspot_receipt_attempt
-                    (receipt_id, attempt, service, origin, status, started_at, finished_at, auto_released)
-                VALUES (?, ?, 'socialdata', 'live', ?, ?, ?, ?)
+                INSERT INTO runtime_work_items
+                    (work_class, receipt_id, attempt, service, origin, status, started_at, finished_at, auto_released)
+                VALUES ('receipt_attempt', ?, ?, 'socialdata', 'live', ?, ?, ?, ?)
                 """, receiptId, attempt, status, utc(startedAt), utc(startedAt), autoReleased ? 1 : 0);
     }
 
     private static String status(long receiptId) {
-        return jdbc.queryForObject("SELECT status FROM hotspot_receipt WHERE id = ?",
+        return jdbc.queryForObject("SELECT status FROM runtime_llm_calls WHERE legacy_id = ?",
                 String.class, receiptId);
     }
 
     private static String attemptStatus(long receiptId) {
         return jdbc.queryForObject(
-                "SELECT status FROM hotspot_receipt_attempt WHERE receipt_id = ? ORDER BY attempt DESC LIMIT 1",
+                "SELECT status FROM runtime_work_items WHERE receipt_id = ? ORDER BY attempt DESC LIMIT 1",
                 String.class, receiptId);
     }
 

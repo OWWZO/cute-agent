@@ -7,7 +7,7 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * 模型能力到 hotspot_setting 的映射；只影响新任务，后台切换后下一次调用即生效。
+ * 模型能力到 user_preferences 的映射；只影响新任务，后台切换后下一次调用即生效。
  */
 @Service
 public class HotspotModelSettingService {

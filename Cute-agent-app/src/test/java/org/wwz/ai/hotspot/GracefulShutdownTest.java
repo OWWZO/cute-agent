@@ -67,7 +67,7 @@ public class GracefulShutdownTest extends HotspotMySqlTestSupport {
 
     @Before
     public void cleanQueue() {
-        jdbc.update("DELETE FROM hotspot_job");
+        jdbc.update("DELETE FROM runtime_work_items");
     }
 
     @Test
@@ -92,7 +92,7 @@ public class GracefulShutdownTest extends HotspotMySqlTestSupport {
                     "worker-1", Duration.ofSeconds(30), 10));
             Assert.assertTrue(firstStarted.await(5, TimeUnit.SECONDS));
             Assert.assertEquals("worker-1", jdbc.queryForObject(
-                    "SELECT locked_by FROM hotspot_job WHERE dedupe_key = 'first'", String.class));
+                    "SELECT locked_by FROM runtime_work_items WHERE dedupe_key = 'first'", String.class));
 
             CompletableFuture<Void> shutdown = CompletableFuture.runAsync(lifecycle::shutdown);
             waitUntilStoppedAccepting(lifecycle);
@@ -145,13 +145,13 @@ public class GracefulShutdownTest extends HotspotMySqlTestSupport {
                     "worker-old", Duration.ofMillis(250), 1));
             Assert.assertTrue(started.await(5, TimeUnit.SECONDS));
             Long id = jdbc.queryForObject(
-                    "SELECT id FROM hotspot_job WHERE dedupe_key = 'unfinished'", Long.class);
+                    "SELECT legacy_id FROM runtime_work_items WHERE dedupe_key = 'unfinished'", Long.class);
             Assert.assertNotNull(id);
 
             Thread.sleep(350);
             Assert.assertEquals(1, queue.recoverExpiredLeases());
             Assert.assertEquals("pending", rowStatus("unfinished"));
-            jdbc.update("UPDATE hotspot_job SET available_at = TIMESTAMPADD(SECOND, -1, NOW(3)) "
+            jdbc.update("UPDATE runtime_work_items SET available_at = TIMESTAMPADD(SECOND, -1, NOW(3)) "
                     + "WHERE id = ?", id);
             Job reclaimed = transactions.execute(status ->
                     queue.claimNext("collect", "worker-new", Duration.ofSeconds(30))).orElseThrow();
@@ -163,7 +163,7 @@ public class GracefulShutdownTest extends HotspotMySqlTestSupport {
 
             Assert.assertEquals(1, oldWorkerEffects.get());
             Map<String, Object> stillOwnedByNewWorker =
-                    jdbc.queryForMap("SELECT * FROM hotspot_job WHERE id = ?", id);
+                    jdbc.queryForMap("SELECT * FROM runtime_work_items WHERE legacy_id = ?", id);
             Assert.assertEquals("running", stillOwnedByNewWorker.get("status"));
             Assert.assertEquals("worker-new", stillOwnedByNewWorker.get("locked_by"));
             Assert.assertEquals(2, ((Number) stillOwnedByNewWorker.get("attempts")).intValue());
@@ -215,7 +215,7 @@ public class GracefulShutdownTest extends HotspotMySqlTestSupport {
 
     private static String rowStatus(String key) {
         return jdbc.queryForObject(
-                "SELECT status FROM hotspot_job WHERE dedupe_key = ?", String.class, key);
+                "SELECT status FROM runtime_work_items WHERE dedupe_key = ?", String.class, key);
     }
 
     private static void waitUntilStoppedAccepting(HotspotWorkerLifecycle lifecycle)

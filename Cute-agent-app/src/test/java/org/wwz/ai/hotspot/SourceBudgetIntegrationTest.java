@@ -64,9 +64,9 @@ public class SourceBudgetIntegrationTest extends HotspotMySqlTestSupport {
 
     @Before
     public void cleanTables() {
-        jdbc.update("DELETE FROM hotspot_receipt_attempt");
-        jdbc.update("DELETE FROM hotspot_receipt");
-        jdbc.update("DELETE FROM hotspot_budget");
+        jdbc.update("DELETE FROM runtime_work_items");
+        jdbc.update("DELETE FROM runtime_llm_calls");
+        jdbc.update("DELETE FROM feed_budgets");
     }
 
     @Test
@@ -84,10 +84,10 @@ public class SourceBudgetIntegrationTest extends HotspotMySqlTestSupport {
         HotspotPaidCallPort.PaidCallResult second = fixture.paid.execute(request, supplier);
         Assert.assertTrue(second.isReplayed());
         Assert.assertEquals(1, calls.get());
-        Assert.assertEquals(1, count("SELECT COUNT(*) FROM hotspot_receipt"));
-        Assert.assertEquals(1, count("SELECT COUNT(*) FROM hotspot_receipt_attempt"));
+        Assert.assertEquals(1, count("SELECT COUNT(*) FROM runtime_llm_calls WHERE logical_key IS NOT NULL"));
+        Assert.assertEquals(1, count("SELECT COUNT(*) FROM runtime_work_items WHERE work_class = 'receipt_attempt'"));
         Assert.assertEquals(ReceiptStatus.COMPLETED.value(),
-                jdbc.queryForObject("SELECT status FROM hotspot_receipt WHERE logical_key='paid:replay'",
+                jdbc.queryForObject("SELECT status FROM runtime_llm_calls WHERE logical_key='paid:replay'",
                         String.class));
     }
 
@@ -107,7 +107,7 @@ public class SourceBudgetIntegrationTest extends HotspotMySqlTestSupport {
             Assert.assertTrue(expected.getMessage().contains("timeout"));
         }
         Assert.assertEquals(ReceiptStatus.UNKNOWN.value(),
-                jdbc.queryForObject("SELECT status FROM hotspot_receipt WHERE logical_key='paid:timeout'",
+                jdbc.queryForObject("SELECT status FROM runtime_llm_calls WHERE logical_key='paid:timeout'",
                         String.class));
         try {
             fixture.paid.execute(request, timeout);
@@ -116,7 +116,7 @@ public class SourceBudgetIntegrationTest extends HotspotMySqlTestSupport {
             Assert.assertEquals(HotspotErrorCode.UPSTREAM_UNAVAILABLE, expected.getErrorCode());
         }
         Assert.assertEquals(1, calls.get());
-        Assert.assertEquals(1, count("SELECT COUNT(*) FROM hotspot_receipt_attempt"));
+        Assert.assertEquals(1, count("SELECT COUNT(*) FROM runtime_work_items WHERE work_class = 'receipt_attempt'"));
     }
 
     @Test
@@ -134,7 +134,7 @@ public class SourceBudgetIntegrationTest extends HotspotMySqlTestSupport {
             Assert.assertTrue(expected.getMessage().contains("400"));
         }
         Assert.assertEquals(ReceiptStatus.FAILED.value(),
-                jdbc.queryForObject("SELECT status FROM hotspot_receipt WHERE logical_key='paid:retry'",
+                jdbc.queryForObject("SELECT status FROM runtime_llm_calls WHERE logical_key='paid:retry'",
                         String.class));
         HotspotPaidCallPort.PaidCallResult retried = fixture.paid.execute(request, () -> {
             calls.incrementAndGet();
@@ -142,10 +142,10 @@ public class SourceBudgetIntegrationTest extends HotspotMySqlTestSupport {
         });
         Assert.assertFalse(retried.isReplayed());
         Assert.assertEquals(2, calls.get());
-        Assert.assertEquals(1, count("SELECT COUNT(*) FROM hotspot_receipt"));
-        Assert.assertEquals(2, count("SELECT COUNT(*) FROM hotspot_receipt_attempt"));
+        Assert.assertEquals(1, count("SELECT COUNT(*) FROM runtime_llm_calls WHERE logical_key IS NOT NULL"));
+        Assert.assertEquals(2, count("SELECT COUNT(*) FROM runtime_work_items WHERE work_class = 'receipt_attempt'"));
         Assert.assertEquals(ReceiptStatus.COMPLETED.value(),
-                jdbc.queryForObject("SELECT status FROM hotspot_receipt WHERE logical_key='paid:retry'",
+                jdbc.queryForObject("SELECT status FROM runtime_llm_calls WHERE logical_key='paid:retry'",
                         String.class));
     }
 
@@ -166,8 +166,8 @@ public class SourceBudgetIntegrationTest extends HotspotMySqlTestSupport {
             Assert.assertEquals(HotspotErrorCode.BUDGET_EXHAUSTED, expected.getErrorCode());
         }
         Assert.assertEquals(2, calls.get());
-        Assert.assertEquals(2, count("SELECT COUNT(*) FROM hotspot_receipt_attempt"));
-        Assert.assertEquals(2, count("SELECT COUNT(*) FROM hotspot_receipt"));
+        Assert.assertEquals(2, count("SELECT COUNT(*) FROM runtime_work_items WHERE work_class = 'receipt_attempt'"));
+        Assert.assertEquals(2, count("SELECT COUNT(*) FROM runtime_llm_calls WHERE logical_key IS NOT NULL"));
     }
 
     @Test
@@ -202,7 +202,7 @@ public class SourceBudgetIntegrationTest extends HotspotMySqlTestSupport {
         }
         Mockito.verify(gateway, Mockito.times(1)).complete(Mockito.anyString(), Mockito.anyString(),
                 Mockito.anyString(), Mockito.anyString(), Mockito.anyString(), Mockito.anyDouble());
-        Assert.assertEquals(1, count("SELECT COUNT(*) FROM hotspot_receipt_attempt"));
+        Assert.assertEquals(1, count("SELECT COUNT(*) FROM runtime_work_items WHERE work_class = 'receipt_attempt'"));
     }
 
     private static Fixture fixture(int perMinute, int perHour, int perDay) {

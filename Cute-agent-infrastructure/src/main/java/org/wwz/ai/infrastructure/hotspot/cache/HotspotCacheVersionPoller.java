@@ -15,7 +15,7 @@ import java.util.Objects;
 import java.util.Set;
 
 /**
- * 每 1 秒读取 hotspot_cache_version，版本变化时清本地缓存。
+ * 每 1 秒读取 runtime_derived_versions，版本变化时清本地缓存。
  */
 @Slf4j
 @Component

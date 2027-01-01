@@ -9,7 +9,7 @@ import lombok.Data;
 import java.time.LocalDateTime;
 
 @Data
-@TableName("hotspot_search_document")
+@TableName("runtime_search_documents")
 public class HotspotSearchDocumentPO {
     @TableId
     private String articleId;
@@ -20,4 +20,8 @@ public class HotspotSearchDocumentPO {
     private String bodyText;
     private String searchText;
     private LocalDateTime updatedAt;
+    private String ownerType = "feed_article";
+    private String ownerKey;
+    private String titleText;
+    private String contentHash;
 }

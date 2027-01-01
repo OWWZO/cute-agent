@@ -7,7 +7,7 @@ import lombok.Data;
 import java.time.LocalDateTime;
 
 @Data
-@TableName("hotspot_budget")
+@TableName("feed_budgets")
 public class HotspotBudgetPO {
     @TableId
     private String service;
@@ -16,4 +16,6 @@ public class HotspotBudgetPO {
     private Integer perDay;
     private String note;
     private LocalDateTime updatedAt;
+    private String budgetKey;
+    private String periodKey = "hotspot";
 }

@@ -76,6 +76,7 @@ public class HotspotAdminRepositoryAdapter implements HotspotAdminPort, HotspotA
         po.setBefore(before);
         po.setAfter(after);
         po.setRequestId(requestId);
+        po.setEventName(action);
         po.setCreatedAt(LocalDateTime.now(ZoneOffset.UTC));
         auditMapper.insert(po);
     }
@@ -128,7 +129,7 @@ public class HotspotAdminRepositoryAdapter implements HotspotAdminPort, HotspotA
     @Override
     public List<FetchRun> listFetchRuns(String sourceId, int limit) {
         return jdbc.query("""
-                SELECT * FROM hotspot_fetch_run WHERE source_id = ?
+                SELECT * FROM scheduler_job_runs WHERE run_kind = 'fetch' AND source_id = ?
                 ORDER BY started_at DESC, id DESC LIMIT ?
                 """, (rs, rowNum) -> new FetchRun(rs.getLong("id"), rs.getString("source_id"),
                 instant(rs.getObject("started_at")), instant(rs.getObject("finished_at")),
@@ -182,7 +183,7 @@ public class HotspotAdminRepositoryAdapter implements HotspotAdminPort, HotspotA
     @Override
     public JobStats jobStats() {
         Map<String, Long> counts = new LinkedHashMap<>();
-        jdbc.query("SELECT status, COUNT(*) cnt FROM hotspot_job GROUP BY status",
+        jdbc.query("SELECT status, COUNT(*) cnt FROM runtime_work_items WHERE queue IS NOT NULL GROUP BY status",
                 rs -> {
                     counts.put(rs.getString("status"), rs.getLong("cnt"));
                 });
@@ -197,10 +198,10 @@ public class HotspotAdminRepositoryAdapter implements HotspotAdminPort, HotspotA
         String where = jobWhere(filter, args);
         args.add(filter.limit());
         args.add(filter.offset());
-        return jdbc.query("SELECT id, queue, dedupe_key, priority, status, attempts, max_attempts,"
+        return jdbc.query("SELECT legacy_id AS id, queue, dedupe_key, payload, priority, status, attempts, max_attempts,"
                         + " available_at, locked_at, locked_by, lease_expires_at, last_error,"
-                        + " created_at, updated_at, finished_at FROM hotspot_job" + where
-                        + " ORDER BY id DESC LIMIT ? OFFSET ?",
+                        + " created_at, updated_at, finished_at FROM runtime_work_items" + where
+                        + " ORDER BY legacy_id DESC LIMIT ? OFFSET ?",
                 (rs, rowNum) -> mapJob(rs), args.toArray());
     }
 
@@ -208,14 +209,14 @@ public class HotspotAdminRepositoryAdapter implements HotspotAdminPort, HotspotA
     public long countJobs(JobFilter filter) {
         List<Object> args = new ArrayList<>();
         String where = jobWhere(filter, args);
-        Long count = jdbc.queryForObject("SELECT COUNT(*) FROM hotspot_job" + where,
+        Long count = jdbc.queryForObject("SELECT COUNT(*) FROM runtime_work_items" + where,
                 Long.class, args.toArray());
         return count == null ? 0 : count;
     }
 
     @Override
     public Optional<Job> findJobById(long id) {
-        List<Job> jobs = jdbc.query("SELECT * FROM hotspot_job WHERE id = ?",
+        List<Job> jobs = jdbc.query("SELECT *, legacy_id AS id FROM runtime_work_items WHERE legacy_id = ?",
                 (rs, rowNum) -> mapJob(rs), id);
         return jobs.isEmpty() ? Optional.empty() : Optional.of(jobs.get(0));
     }
@@ -223,7 +224,7 @@ public class HotspotAdminRepositoryAdapter implements HotspotAdminPort, HotspotA
     @Override
     public Optional<Job> findJobByDedupe(String queue, String dedupeKey) {
         List<Job> jobs = jdbc.query(
-                "SELECT * FROM hotspot_job WHERE queue = ? AND dedupe_key = ? LIMIT 1",
+                "SELECT *, legacy_id AS id FROM runtime_work_items WHERE queue = ? AND dedupe_key = ? LIMIT 1",
                 (rs, rowNum) -> mapJob(rs), queue, dedupeKey);
         return jobs.isEmpty() ? Optional.empty() : Optional.of(jobs.get(0));
     }
@@ -231,10 +232,12 @@ public class HotspotAdminRepositoryAdapter implements HotspotAdminPort, HotspotA
     @Override
     public boolean retryJob(long id) {
         return jdbc.update("""
-                UPDATE hotspot_job SET status = 'pending', attempts = 0, locked_at = NULL,
-                    locked_by = NULL, lease_expires_at = NULL, finished_at = NULL,
-                    available_at = UTC_TIMESTAMP(3), updated_at = UTC_TIMESTAMP(3)
-                WHERE id = ? AND status IN ('failed', 'dead')
+                UPDATE runtime_work_items SET status = 'pending', state = 'queued', attempts = 0,
+                    attempt_count = 0, locked_at = NULL, locked_by = NULL, lease_owner = NULL,
+                    lease_expires_at = NULL, lease_until = NULL, finished_at = NULL,
+                    terminalized_at = NULL, available_at = UTC_TIMESTAMP(3),
+                    next_attempt_at = UTC_TIMESTAMP(3), updated_at = UTC_TIMESTAMP(3)
+                WHERE legacy_id = ? AND status IN ('failed', 'dead')
                 """, id) > 0;
     }
 
@@ -242,11 +245,13 @@ public class HotspotAdminRepositoryAdapter implements HotspotAdminPort, HotspotA
     public List<JobRun> listJobRuns(String job, int limit) {
         if (job == null || job.isBlank()) {
             return jdbc.query("""
-                    SELECT * FROM hotspot_job_run ORDER BY started_at DESC, id DESC LIMIT ?
+                    SELECT * FROM scheduler_job_runs WHERE run_kind = 'job'
+                    ORDER BY started_at DESC, id DESC LIMIT ?
                     """, (rs, rowNum) -> mapJobRun(rs), limit);
         }
         return jdbc.query("""
-                SELECT * FROM hotspot_job_run WHERE job = ? ORDER BY started_at DESC, id DESC LIMIT ?
+                SELECT * FROM scheduler_job_runs WHERE run_kind = 'job' AND job = ?
+                ORDER BY started_at DESC, id DESC LIMIT ?
                 """, (rs, rowNum) -> mapJobRun(rs), job, limit);
     }
 
@@ -254,7 +259,7 @@ public class HotspotAdminRepositoryAdapter implements HotspotAdminPort, HotspotA
     public List<QueueBacklog> queueBacklog() {
         return jdbc.query("""
                 SELECT queue, status, COUNT(*) cnt, MIN(available_at) oldest
-                FROM hotspot_job WHERE status IN ('pending', 'running', 'failed', 'dead')
+                FROM runtime_work_items WHERE queue IS NOT NULL AND status IN ('pending', 'running', 'failed', 'dead')
                 GROUP BY queue, status ORDER BY queue, status
                 """, (rs, rowNum) -> new QueueBacklog(rs.getString("queue"),
                 rs.getString("status"), rs.getLong("cnt"),
@@ -294,9 +299,9 @@ public class HotspotAdminRepositoryAdapter implements HotspotAdminPort, HotspotA
                      JOIN hotspot_source s ON s.id = a.source_id
                     WHERE s.participation_mode = 'editorial'
                       AND a.discovered_at > UTC_TIMESTAMP(3) - INTERVAL 1 DAY) AS last_discovered_at,
-                  (EXISTS (SELECT 1 FROM hotspot_fetch_run f
+                  (EXISTS (SELECT 1 FROM scheduler_job_runs f
                              JOIN hotspot_source s ON s.id = f.source_id
-                            WHERE s.participation_mode = 'editorial' AND f.status = 'ok'
+                            WHERE f.run_kind = 'fetch' AND s.participation_mode = 'editorial' AND f.status = 'ok'
                               AND f.started_at > ?)
                    OR EXISTS (SELECT 1 FROM hotspot_source s
                                WHERE s.enabled = 1 AND s.participation_mode = 'editorial'
@@ -317,16 +322,18 @@ public class HotspotAdminRepositoryAdapter implements HotspotAdminPort, HotspotA
     @Override
     public List<CountByKey> receiptIssues() {
         return jdbc.query("""
-                SELECT status, COUNT(*) cnt FROM hotspot_receipt
-                WHERE status IN ('unknown', 'failed', 'pending') GROUP BY status
+                SELECT status, COUNT(*) cnt FROM runtime_llm_calls
+                WHERE logical_key IS NOT NULL AND status IN ('unknown', 'failed', 'pending')
+                GROUP BY status
                 """, (rs, rowNum) -> new CountByKey(rs.getString("status"), rs.getLong("cnt")));
     }
 
     @Override
     public List<CountByKey> deliveryIssues() {
         return jdbc.query("""
-                SELECT status, COUNT(*) cnt FROM hotspot_delivery
-                WHERE status IN ('unknown', 'failed', 'pending') GROUP BY status
+                SELECT status, COUNT(*) cnt FROM runtime_outbox
+                WHERE projection_kind = 'hotspot_delivery'
+                  AND status IN ('unknown', 'failed', 'pending') GROUP BY status
                 """, (rs, rowNum) -> new CountByKey(rs.getString("status"), rs.getLong("cnt")));
     }
 
@@ -334,7 +341,7 @@ public class HotspotAdminRepositoryAdapter implements HotspotAdminPort, HotspotA
     public List<ErrorGroup> errorGroups(int limit) {
         return jdbc.query("""
                 SELECT queue, COALESCE(last_error, '') last_error, COUNT(*) cnt
-                FROM hotspot_job WHERE status IN ('failed', 'dead')
+                FROM runtime_work_items WHERE queue IS NOT NULL AND status IN ('failed', 'dead')
                 GROUP BY queue, last_error ORDER BY cnt DESC LIMIT ?
                 """, (rs, rowNum) -> new ErrorGroup(rs.getString("queue"),
                 rs.getString("last_error"), rs.getLong("cnt")), limit);
@@ -443,15 +450,17 @@ public class HotspotAdminRepositoryAdapter implements HotspotAdminPort, HotspotA
                 SELECT * FROM hotspot_grouping_decision WHERE article_id = ? ORDER BY id DESC LIMIT 20
                 """, articleId)));
         chain.put("deliveries", camelRows(jdbc.queryForList("""
-                SELECT * FROM hotspot_delivery WHERE subject_id = ? ORDER BY id DESC LIMIT 20
+                SELECT * FROM runtime_outbox WHERE projection_kind = 'hotspot_delivery'
+                  AND subject_id = ? ORDER BY id DESC LIMIT 20
                 """, articleId)));
         chain.put("receipts", camelRows(jdbc.queryForList("""
-                SELECT id, logical_key, service, model, purpose, subject, status, error, attempts,
-                       cost, currency, created_at, completed_at
-                FROM hotspot_receipt WHERE subject LIKE ? ORDER BY id DESC LIMIT 20
+                SELECT legacy_id AS id, logical_key, service, model_name AS model, purpose, subject,
+                       status, error, attempts, cost, currency, created_at, completed_at
+                FROM runtime_llm_calls WHERE subject LIKE ? ORDER BY legacy_id DESC LIMIT 20
                 """, "%" + articleId + "%")));
         chain.put("history", camelRows(jdbc.queryForList("""
-                SELECT * FROM hotspot_audit_log WHERE subject LIKE ? ORDER BY id DESC LIMIT 30
+                SELECT *, event_seq AS id FROM runtime_events
+                WHERE event_kind = 'audit' AND subject LIKE ? ORDER BY event_seq DESC LIMIT 30
                 """, "article:" + articleId + "%")));
         return chain;
     }
@@ -518,7 +527,7 @@ public class HotspotAdminRepositoryAdapter implements HotspotAdminPort, HotspotA
 
     @Override
     public List<Budget> listBudgets() {
-        return jdbc.query("SELECT * FROM hotspot_budget ORDER BY service",
+        return jdbc.query("SELECT * FROM feed_budgets WHERE service IS NOT NULL ORDER BY service",
                 (rs, rowNum) -> Budget.builder()
                         .service(rs.getString("service"))
                         .perMinute(rs.getInt("per_minute"))
@@ -534,9 +543,9 @@ public class HotspotAdminRepositoryAdapter implements HotspotAdminPort, HotspotA
         return jdbc.query("""
                 SELECT t.`key`, t.purpose, t.kind, t.enabled, t.enabled_at, t.config_ref, t.note,
                        t.updated_at,
-                       (SELECT COUNT(*) FROM hotspot_delivery d WHERE d.target_key = t.`key`) recent_deliveries,
-                       (SELECT MAX(d.created_at) FROM hotspot_delivery d WHERE d.target_key = t.`key`) last_delivery_at
-                FROM hotspot_notify_target t ORDER BY t.purpose, t.kind
+                       (SELECT COUNT(*) FROM runtime_outbox d WHERE d.projection_kind = 'hotspot_delivery' AND d.target_key = t.`key`) recent_deliveries,
+                       (SELECT MAX(d.created_at) FROM runtime_outbox d WHERE d.projection_kind = 'hotspot_delivery' AND d.target_key = t.`key`) last_delivery_at
+                FROM scheduler_delivery_targets t WHERE t.`key` IS NOT NULL ORDER BY t.purpose, t.kind
                 """, (rs, rowNum) -> new NotifyTarget(rs.getString("key"),
                 rs.getString("purpose"), rs.getString("kind"), rs.getBoolean("enabled"),
                 instant(rs.getObject("enabled_at")), rs.getString("config_ref"),
@@ -548,23 +557,28 @@ public class HotspotAdminRepositoryAdapter implements HotspotAdminPort, HotspotA
     public void upsertNotifyTarget(String key, String purpose, String kind, boolean enabled,
                                    Instant enabledAt, String configRef, String note) {
         jdbc.update("""
-                INSERT INTO hotspot_notify_target (`key`, purpose, kind, enabled, enabled_at,
-                                                   config_ref, note, updated_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, UTC_TIMESTAMP(3))
+                INSERT INTO scheduler_delivery_targets
+                    (target_id, owner_user_id, target_kind, secret_ref, status,
+                     `key`, purpose, kind, enabled, enabled_at, config_ref, note, updated_at)
+                VALUES (UUID(), NULL, ?, ?, CASE WHEN ? = 1 THEN 'active' ELSE 'disabled' END,
+                        ?, ?, ?, ?, ?, ?, ?, UTC_TIMESTAMP(3))
                 ON DUPLICATE KEY UPDATE enabled = VALUES(enabled),
+                    status = VALUES(status), target_kind = VALUES(target_kind),
                     enabled_at = IF(VALUES(enabled) = 1, VALUES(enabled_at), enabled_at),
                     config_ref = COALESCE(VALUES(config_ref), config_ref),
                     note = COALESCE(VALUES(note), note),
                     updated_at = UTC_TIMESTAMP(3)
-                """, key, purpose, kind, enabled, utc(enabledAt), configRef, note);
+                """, kind, configRef, enabled, key, purpose, kind, enabled, utc(enabledAt),
+                configRef, note);
     }
 
     @Override
     public List<ModelUsageRow> modelUsageRows(Instant since) {
         return jdbc.query("""
-                SELECT r.model, r.purpose, a.status, a.latency_ms, a.usage
-                FROM hotspot_receipt_attempt a JOIN hotspot_receipt r ON r.id = a.receipt_id
-                WHERE a.started_at >= ?
+                SELECT r.model_name AS model, r.purpose, a.status, a.latency_ms, a.`usage`
+                FROM runtime_work_items a
+                JOIN runtime_llm_calls r ON r.legacy_id = a.receipt_id
+                WHERE a.work_class = 'receipt_attempt' AND a.started_at >= ?
                 """, (rs, rowNum) -> new ModelUsageRow(rs.getString("model"),
                 rs.getString("purpose"), rs.getString("status"),
                 (Integer) rs.getObject("latency_ms"), parseJson(rs.getString("usage"))),
@@ -650,7 +664,7 @@ public class HotspotAdminRepositoryAdapter implements HotspotAdminPort, HotspotA
         String where = feedbackWhere(filter, args);
         args.add(filter.limit());
         args.add(filter.offset());
-        return jdbc.query("SELECT * FROM hotspot_feedback" + where
+        return jdbc.query("SELECT * FROM feed_interactions" + where
                         + " ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?",
                 (rs, rowNum) -> mapFeedback(rs), args.toArray());
     }
@@ -659,14 +673,14 @@ public class HotspotAdminRepositoryAdapter implements HotspotAdminPort, HotspotA
     public long countFeedback(FeedbackFilter filter) {
         List<Object> args = new ArrayList<>();
         String where = feedbackWhere(filter, args);
-        Long count = jdbc.queryForObject("SELECT COUNT(*) FROM hotspot_feedback" + where,
+        Long count = jdbc.queryForObject("SELECT COUNT(*) FROM feed_interactions" + where,
                 Long.class, args.toArray());
         return count == null ? 0 : count;
     }
 
     @Override
     public Optional<FeedbackRow> findFeedback(long id) {
-        List<FeedbackRow> rows = jdbc.query("SELECT * FROM hotspot_feedback WHERE id = ?",
+        List<FeedbackRow> rows = jdbc.query("SELECT * FROM feed_interactions WHERE id = ?",
                 (rs, rowNum) -> mapFeedback(rs), id);
         return rows.isEmpty() ? Optional.empty() : Optional.of(rows.get(0));
     }
@@ -675,16 +689,19 @@ public class HotspotAdminRepositoryAdapter implements HotspotAdminPort, HotspotA
     public boolean updateFeedback(long id, String status, String kind, String note,
                                   Instant expectedUpdatedAt) {
         return jdbc.update("""
-                UPDATE hotspot_feedback SET status = ?, kind = ?, note = ?, updated_at = UTC_TIMESTAMP(3)
+                UPDATE feed_interactions SET status = ?, kind = ?, interaction_kind = ?,
+                    note = ?, updated_at = UTC_TIMESTAMP(3)
                 WHERE id = ? AND updated_at = ?
-                """, status, kind, note, id, utc(expectedUpdatedAt)) > 0;
+                """, status, kind, kind, note, id, utc(expectedUpdatedAt)) > 0;
     }
 
     @Override
     public void upsertBan(String sourceHash, String reason, String createdBy, Instant expiresAt) {
         jdbc.update("""
-                INSERT INTO hotspot_feedback_ban (source_hash, reason, created_by, created_at, expires_at)
-                VALUES (?, ?, ?, UTC_TIMESTAMP(3), ?)
+                INSERT INTO feed_interaction_restrictions
+                    (restriction_id, owner_user_id, restriction_kind, source_hash, reason,
+                     created_by, created_at, expires_at)
+                VALUES (UUID(), NULL, 'feedback_ban', ?, ?, ?, UTC_TIMESTAMP(3), ?)
                 ON DUPLICATE KEY UPDATE reason = VALUES(reason), created_by = VALUES(created_by),
                     expires_at = VALUES(expires_at)
                 """, sourceHash, reason, createdBy, utc(expiresAt));
@@ -692,22 +709,23 @@ public class HotspotAdminRepositoryAdapter implements HotspotAdminPort, HotspotA
 
     @Override
     public boolean deleteBan(String sourceHash) {
-        return jdbc.update("DELETE FROM hotspot_feedback_ban WHERE source_hash = ?", sourceHash) > 0;
+        return jdbc.update("DELETE FROM feed_interaction_restrictions WHERE source_hash = ?", sourceHash) > 0;
     }
 
     @Override
     public boolean deleteFeedback(long id) {
-        return jdbc.update("DELETE FROM hotspot_feedback WHERE id = ?", id) > 0;
+        return jdbc.update("DELETE FROM feed_interactions WHERE id = ?", id) > 0;
     }
 
     @Override
     public List<AuditRow> listAudit(String subjectPrefix, int limit) {
         if (subjectPrefix == null || subjectPrefix.isBlank()) {
-            return jdbc.query("SELECT * FROM hotspot_audit_log ORDER BY id DESC LIMIT ?",
+            return jdbc.query("SELECT *, event_seq AS id FROM runtime_events WHERE event_kind = 'audit' ORDER BY event_seq DESC LIMIT ?",
                     (rs, rowNum) -> mapAudit(rs), limit);
         }
         return jdbc.query("""
-                SELECT * FROM hotspot_audit_log WHERE subject LIKE ? ORDER BY id DESC LIMIT ?
+                SELECT *, event_seq AS id FROM runtime_events
+                WHERE event_kind = 'audit' AND subject LIKE ? ORDER BY event_seq DESC LIMIT ?
                 """, (rs, rowNum) -> mapAudit(rs), subjectPrefix + "%", limit);
     }
 
@@ -745,7 +763,7 @@ public class HotspotAdminRepositoryAdapter implements HotspotAdminPort, HotspotA
     }
 
     private String jobWhere(JobFilter filter, List<Object> args) {
-        StringBuilder sql = new StringBuilder(" WHERE 1=1");
+        StringBuilder sql = new StringBuilder(" WHERE queue IS NOT NULL");
         if (filter.queue() != null && !filter.queue().isBlank()) {
             sql.append(" AND queue = ?");
             args.add(filter.queue());
@@ -783,7 +801,7 @@ public class HotspotAdminRepositoryAdapter implements HotspotAdminPort, HotspotA
     }
 
     private String feedbackWhere(FeedbackFilter filter, List<Object> args) {
-        StringBuilder sql = new StringBuilder(" WHERE 1=1");
+        StringBuilder sql = new StringBuilder(" WHERE source_hash IS NOT NULL");
         if (filter.status() != null && !filter.status().isBlank()) {
             sql.append(" AND status = ?");
             args.add(filter.status());

@@ -58,9 +58,9 @@ public class NotificationDeliveryTest extends HotspotMySqlTestSupport {
 
     @Before
     public void cleanTables() {
-        jdbc.update("DELETE FROM hotspot_delivery_lease");
-        jdbc.update("DELETE FROM hotspot_delivery");
-        jdbc.update("DELETE FROM hotspot_notify_target");
+        jdbc.update("DELETE FROM runtime_work_items");
+        jdbc.update("DELETE FROM runtime_outbox");
+        jdbc.update("DELETE FROM scheduler_delivery_targets");
     }
 
     @Test
@@ -78,8 +78,8 @@ public class NotificationDeliveryTest extends HotspotMySqlTestSupport {
         Assert.assertFalse(first.get(0).deduped());
         Assert.assertTrue(second.get(0).deduped());
         Assert.assertEquals(1, notifier.sends.get());
-        Assert.assertEquals(1, count("SELECT COUNT(*) FROM hotspot_delivery"));
-        Assert.assertEquals(1, count("SELECT attempts FROM hotspot_delivery WHERE dedupe_key = 'dedupe-1'"));
+        Assert.assertEquals(1, count("SELECT COUNT(*) FROM runtime_outbox WHERE projection_kind = 'runtime_outbox'"));
+        Assert.assertEquals(1, count("SELECT attempts FROM runtime_outbox WHERE dedupe_key = 'dedupe-1'"));
     }
 
     @Test
@@ -116,8 +116,8 @@ public class NotificationDeliveryTest extends HotspotMySqlTestSupport {
             pool.shutdownNow();
         }
         Assert.assertEquals(1, notifier.sends.get());
-        Assert.assertEquals(1, count("SELECT COUNT(*) FROM hotspot_delivery"));
-        Assert.assertEquals(0, count("SELECT COUNT(*) FROM hotspot_delivery_lease"));
+        Assert.assertEquals(1, count("SELECT COUNT(*) FROM runtime_outbox WHERE projection_kind = 'runtime_outbox'"));
+        Assert.assertEquals(0, count("SELECT COUNT(*) FROM runtime_work_items WHERE work_class = 'delivery_lease'"));
     }
 
     @Test
@@ -154,29 +154,29 @@ public class NotificationDeliveryTest extends HotspotMySqlTestSupport {
 
         insertTarget("log", "content", "log", true);
         jdbc.update("""
-                INSERT INTO hotspot_delivery
-                    (target_key, subject_kind, subject_id, dedupe_key, status, attempts,
+                INSERT INTO runtime_outbox
+                    (projection_kind, target_key, subject_kind, subject_id, dedupe_key, status, attempts,
                      created_at, updated_at)
-                VALUES ('log', 'selected', 's1', 'stale-sending', 'sending', 1, ?, ?)
+                VALUES ('hotspot_delivery', 'log', 'selected', 's1', 'stale-sending', 'sending', 1, ?, ?)
                 """, utc(now.minus(Duration.ofHours(1))), utc(now.minus(Duration.ofHours(1))));
         jdbc.update("""
-                INSERT INTO hotspot_delivery
-                    (target_key, subject_kind, subject_id, dedupe_key, status, attempts,
+                INSERT INTO runtime_outbox
+                    (projection_kind, target_key, subject_kind, subject_id, dedupe_key, status, attempts,
                      created_at, updated_at)
-                VALUES ('log', 'selected', 's1', 'stale-pending', 'pending', 0, ?, ?)
+                VALUES ('hotspot_delivery', 'log', 'selected', 's1', 'stale-pending', 'pending', 0, ?, ?)
                 """, utc(now.minus(Duration.ofHours(1))), utc(now.minus(Duration.ofHours(1))));
 
         HotspotDeliveryService service = new HotspotDeliveryService(repository, List.of());
         Assert.assertEquals(2, service.markStaleDeliveries());
         Assert.assertEquals("unknown", jdbc.queryForObject(
-                "SELECT status FROM hotspot_delivery WHERE dedupe_key = 'stale-sending'", String.class));
+                "SELECT status FROM runtime_outbox WHERE dedupe_key = 'stale-sending'", String.class));
         Assert.assertEquals("failed", jdbc.queryForObject(
-                "SELECT status FROM hotspot_delivery WHERE dedupe_key = 'stale-pending'", String.class));
+                "SELECT status FROM runtime_outbox WHERE dedupe_key = 'stale-pending'", String.class));
     }
 
     private static void insertTarget(String key, String purpose, String kind, boolean enabled) {
         jdbc.update("""
-                INSERT INTO hotspot_notify_target (`key`, purpose, kind, enabled, enabled_at)
+                INSERT INTO scheduler_delivery_targets (`key`, purpose, kind, enabled, enabled_at)
                 VALUES (?, ?, ?, ?, ?)
                 """, key, purpose, kind, enabled ? 1 : 0,
                 enabled ? utc(Instant.now()) : null);

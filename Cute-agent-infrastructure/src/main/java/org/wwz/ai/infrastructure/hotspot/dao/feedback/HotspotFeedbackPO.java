@@ -7,7 +7,7 @@ import lombok.Data;
 import java.time.LocalDateTime;
 
 @Data
-@TableName("hotspot_feedback")
+@TableName("feed_interactions")
 public class HotspotFeedbackPO {
     @TableId
     private Long id;
@@ -25,4 +25,6 @@ public class HotspotFeedbackPO {
     private String forwardError;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
+    private String interactionKind;
+    private String targetKey;
 }

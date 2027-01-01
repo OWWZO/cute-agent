@@ -71,8 +71,8 @@ public class HotspotAdminSecurityTest extends HotspotMySqlTestSupport {
 
     @Before
     public void setUp() {
-        for (String table : List.of("hotspot_audit_log", "hotspot_setting", "hotspot_job",
-                "hotspot_source", "hotspot_cache_version")) {
+        for (String table : List.of("runtime_events", "user_preferences", "runtime_work_items",
+                "hotspot_source", "runtime_derived_versions")) {
             jdbc.update("DELETE FROM " + table);
         }
         HotspotAdminRepositoryAdapter adminRepository = new HotspotAdminRepositoryAdapter(
@@ -141,7 +141,7 @@ public class HotspotAdminSecurityTest extends HotspotMySqlTestSupport {
         Assert.assertEquals("rss-test", created.getId());
 
         Map<String, Object> audit = jdbc.queryForMap(
-                "SELECT actor, action, subject, reason FROM hotspot_audit_log WHERE action = 'source.create'");
+                "SELECT actor, action, subject, reason FROM runtime_events WHERE action = 'source.create'");
         Assert.assertEquals("admin-1", audit.get("actor"));
         Assert.assertEquals("source:rss-test", audit.get("subject"));
         Assert.assertEquals("新建", audit.get("reason"));
@@ -161,7 +161,7 @@ public class HotspotAdminSecurityTest extends HotspotMySqlTestSupport {
             Assert.assertEquals(HotspotErrorCode.VERSION_CONFLICT, e.getErrorCode());
         }
         long conflicts = jdbc.queryForObject(
-                "SELECT COUNT(*) FROM hotspot_audit_log WHERE action = 'source.update'", Long.class);
+                "SELECT COUNT(*) FROM runtime_events WHERE event_kind = 'audit' AND action = 'source.update'", Long.class);
         Assert.assertEquals(1L, conflicts);
 
         Map<String, Object> forbiddenDelete = Map.of("reason", "清理");

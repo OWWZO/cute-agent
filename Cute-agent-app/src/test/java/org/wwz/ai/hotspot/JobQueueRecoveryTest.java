@@ -62,7 +62,7 @@ public class JobQueueRecoveryTest extends HotspotMySqlTestSupport {
 
     @Before
     public void cleanQueue() {
-        jdbc.update("DELETE FROM hotspot_job");
+        jdbc.update("DELETE FROM runtime_work_items");
     }
 
     @Test
@@ -82,10 +82,10 @@ public class JobQueueRecoveryTest extends HotspotMySqlTestSupport {
 
         Assert.assertEquals(1, countJobs());
         Assert.assertEquals(5, jdbc.queryForObject(
-                "SELECT priority FROM hotspot_job WHERE dedupe_key = 'dedupe-1'", Integer.class)
+                "SELECT priority FROM runtime_work_items WHERE dedupe_key = 'dedupe-1'", Integer.class)
                 .intValue());
         Assert.assertTrue(jdbc.queryForObject(
-                "SELECT payload FROM hotspot_job WHERE dedupe_key = 'dedupe-1'", String.class)
+                "SELECT payload FROM runtime_work_items WHERE dedupe_key = 'dedupe-1'", String.class)
                 .contains("\"version\": 1"));
 
         Job running = claim("collect", "worker-1", Duration.ofSeconds(30)).orElseThrow();
@@ -267,7 +267,7 @@ public class JobQueueRecoveryTest extends HotspotMySqlTestSupport {
         Assert.assertNull(pending.get("locked_by"));
         Assert.assertTrue(jdbc.queryForObject(
                 "SELECT TIMESTAMPDIFF(SECOND, NOW(3), available_at) BETWEEN 40 AND 45 "
-                        + "FROM hotspot_job WHERE id = ?", Boolean.class, retry.getId()));
+                        + "FROM runtime_work_items WHERE legacy_id = ?", Boolean.class, retry.getId()));
 
         queue.enqueue("dead-queue", "fail-dead", Map.of("job", "dead"), 1, 1,
                 Instant.now().minusSeconds(1));
@@ -282,18 +282,18 @@ public class JobQueueRecoveryTest extends HotspotMySqlTestSupport {
     }
 
     private static void expireLease(Long id) {
-        jdbc.update("UPDATE hotspot_job SET lease_expires_at = TIMESTAMPADD(SECOND, -1, NOW(3)) "
+        jdbc.update("UPDATE runtime_work_items SET lease_expires_at = TIMESTAMPADD(SECOND, -1, NOW(3)) "
                 + "WHERE id = ?", id);
     }
 
     private static void makeAvailableNow(Long id) {
-        jdbc.update("UPDATE hotspot_job SET available_at = TIMESTAMPADD(SECOND, -1, NOW(3)) "
+        jdbc.update("UPDATE runtime_work_items SET available_at = TIMESTAMPADD(SECOND, -1, NOW(3)) "
                 + "WHERE id = ?", id);
     }
 
     private static void assertBackoffSeconds(Long id, int expected) {
         Long seconds = jdbc.queryForObject(
-                "SELECT TIMESTAMPDIFF(SECOND, NOW(3), available_at) FROM hotspot_job WHERE id = ?",
+                "SELECT TIMESTAMPDIFF(SECOND, NOW(3), available_at) FROM runtime_work_items WHERE legacy_id = ?",
                 Long.class, id);
         Assert.assertNotNull(seconds);
         Assert.assertTrue("expected ~" + expected + "s backoff but was " + seconds + "s",
@@ -301,7 +301,7 @@ public class JobQueueRecoveryTest extends HotspotMySqlTestSupport {
     }
 
     private static Map<String, Object> row(Long id) {
-        return jdbc.queryForMap("SELECT * FROM hotspot_job WHERE id = ?", id);
+        return jdbc.queryForMap("SELECT * FROM runtime_work_items WHERE legacy_id = ?", id);
     }
 
     private static void await(CountDownLatch latch) {
@@ -316,7 +316,7 @@ public class JobQueueRecoveryTest extends HotspotMySqlTestSupport {
     }
 
     private static int countJobs() {
-        Integer count = jdbc.queryForObject("SELECT COUNT(*) FROM hotspot_job", Integer.class);
+        Integer count = jdbc.queryForObject("SELECT COUNT(*) FROM runtime_work_items WHERE queue IS NOT NULL", Integer.class);
         return count == null ? 0 : count;
     }
 }

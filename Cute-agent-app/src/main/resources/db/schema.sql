@@ -4,6 +4,7 @@
 -- The live MySQL ai-agent-station schema is authoritative. This file is a
 -- synchronized initialization/reference snapshot and may lag behind it.
 --
+-- spec 034 第 7 批：热点基础设施抽离（scheduler/work/outbox/search/preferences/events/feed 反馈）
 -- spec 034 第 6 批：identity 五表 / runtime_providers·provider_models·tool_servers /
 --   data_models·fields·relations·metrics / feed_units·spaces_shares·feed_surface_state；
 --   sales_data 移出生产 schema 变示例数据集（db/examples/sales_data.sql）。
@@ -344,6 +345,214 @@ CREATE TABLE IF NOT EXISTS feed_surface_state (
     KEY idx_feed_surface_state_owner (owner_user_id, surface_key, sort_no)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Feed 展示面状态（精品排序与状态）';
 
+-- spec 034 第 7 批：scheduler / preferences / feed 预算与反馈 / 派生版本
+-- 热点全局数据 owner 为空表示系统；现行功能字段用扩展列承接（沿前几批先例）。
+CREATE TABLE IF NOT EXISTS scheduler_jobs (
+    job_id CHAR(36) NOT NULL DEFAULT (UUID()) COMMENT 'UUID',
+    owner_user_id VARCHAR(64) NULL COMMENT '空为系统任务',
+    job_name VARCHAR(128) NOT NULL,
+    job_kind VARCHAR(32) NOT NULL COMMENT 'queue/cron/manual',
+    cron_expr VARCHAR(128) NULL,
+    timezone VARCHAR(64) NOT NULL DEFAULT 'Asia/Shanghai',
+    payload_json JSON NULL,
+    delivery_target_id CHAR(36) NULL,
+    next_run_at DATETIME(3) NULL,
+    status VARCHAR(32) NOT NULL DEFAULT 'active',
+    created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+    PRIMARY KEY (job_id),
+    UNIQUE KEY uk_scheduler_jobs_owner_name (owner_user_id, job_name),
+    KEY idx_scheduler_jobs_status_next (status, next_run_at),
+    KEY idx_scheduler_jobs_owner_kind (owner_user_id, job_kind)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='调度定义（spec 034 第7批）';
+
+CREATE TABLE IF NOT EXISTS scheduler_job_runs (
+    job_run_id CHAR(36) NOT NULL DEFAULT (UUID()) COMMENT 'UUID',
+    job_id CHAR(36) NULL COMMENT 'scheduler_jobs.job_id',
+    owner_user_id VARCHAR(64) NULL COMMENT '空为系统',
+    work_id VARCHAR(128) NULL COMMENT 'runtime_work_items.work_id',
+    scheduled_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    started_at DATETIME(3) NULL,
+    finished_at DATETIME(3) NULL,
+    status VARCHAR(32) NOT NULL DEFAULT 'running',
+    error_text TEXT NULL,
+    -- 热点扩展列：job_run 与 fetch_run 共用本表，run_kind 由 source_id 派生
+    id BIGINT NOT NULL AUTO_INCREMENT COMMENT 'legacy 主键',
+    job VARCHAR(64) NULL COMMENT '扩展列：定时任务名',
+    detail JSON NULL COMMENT '扩展列：运行详情',
+    error TEXT NULL COMMENT '扩展列：错误',
+    source_id VARCHAR(128) NULL COMMENT '扩展列：抓取信源',
+    found_count INT NOT NULL DEFAULT 0 COMMENT '扩展列：发现数',
+    new_count INT NOT NULL DEFAULT 0 COMMENT '扩展列：新增数',
+    run_kind VARCHAR(16) GENERATED ALWAYS AS (CASE WHEN source_id IS NOT NULL THEN 'fetch' ELSE 'job' END) STORED COMMENT 'job/fetch',
+    PRIMARY KEY (job_run_id),
+    UNIQUE KEY uk_scheduler_job_runs_legacy (id),
+    KEY idx_scheduler_job_runs_job (job, started_at DESC),
+    KEY idx_scheduler_job_runs_source (source_id, started_at DESC),
+    KEY idx_scheduler_job_runs_kind_started (run_kind, started_at DESC)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='调度运行记录（spec 034 第7批）';
+
+CREATE TABLE IF NOT EXISTS scheduler_cron_mutations (
+    mutation_id CHAR(36) NOT NULL DEFAULT (UUID()),
+    job_id CHAR(36) NOT NULL,
+    owner_user_id VARCHAR(64) NULL,
+    mutation_kind VARCHAR(32) NOT NULL,
+    before_json JSON NULL,
+    after_json JSON NULL,
+    created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    PRIMARY KEY (mutation_id),
+    KEY idx_scheduler_cron_mutations_job (job_id, created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='cron 变更审计（spec 034 第7批）';
+
+CREATE TABLE IF NOT EXISTS scheduler_scheduled_resume_registrations (
+    registration_id CHAR(36) NOT NULL DEFAULT (UUID()),
+    owner_user_id VARCHAR(64) NOT NULL,
+    agent_id CHAR(36) NOT NULL,
+    resume_at DATETIME(3) NOT NULL,
+    payload_json JSON NULL,
+    status VARCHAR(32) NOT NULL DEFAULT 'pending',
+    created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    PRIMARY KEY (registration_id),
+    KEY idx_scheduler_resume_status_at (status, resume_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='定时唤醒登记（spec 034 第7批，只建结构）';
+
+CREATE TABLE IF NOT EXISTS scheduler_scheduled_resume_state (
+    registration_id CHAR(36) NOT NULL,
+    state VARCHAR(32) NOT NULL DEFAULT 'pending',
+    last_attempt_at DATETIME(3) NULL,
+    attempt_count INT NOT NULL DEFAULT 0,
+    updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+    PRIMARY KEY (registration_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='定时唤醒状态（spec 034 第7批，只建结构）';
+
+CREATE TABLE IF NOT EXISTS scheduler_terminal_signals (
+    signal_id CHAR(36) NOT NULL DEFAULT (UUID()),
+    owner_user_id VARCHAR(64) NULL,
+    work_id VARCHAR(128) NOT NULL COMMENT 'runtime_work_items.work_id 或 legacy 标识',
+    signal_kind VARCHAR(32) NOT NULL COMMENT 'completed/failed/dead',
+    delivered_at DATETIME(3) NULL,
+    created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    PRIMARY KEY (signal_id),
+    UNIQUE KEY uk_scheduler_terminal_work_kind (work_id, signal_kind)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='终态信号防重复（spec 034 第7批）';
+
+CREATE TABLE IF NOT EXISTS scheduler_delivery_targets (
+    target_id CHAR(36) NOT NULL DEFAULT (UUID()),
+    owner_user_id VARCHAR(64) NULL COMMENT '空为系统',
+    target_kind VARCHAR(32) NOT NULL DEFAULT '',
+    target_config_json JSON NULL,
+    secret_ref VARCHAR(255) NULL COMMENT '密钥引用，不存明文',
+    status VARCHAR(32) NOT NULL DEFAULT 'disabled',
+    created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+    -- 热点扩展列（原 hotspot_notify_target）
+    `key` VARCHAR(64) NULL COMMENT '扩展列：目标键',
+    purpose VARCHAR(16) NULL COMMENT '扩展列：用途',
+    kind VARCHAR(32) NULL COMMENT '扩展列：渠道类型',
+    enabled TINYINT(1) NOT NULL DEFAULT 0 COMMENT '扩展列：启用',
+    enabled_at DATETIME(3) NULL COMMENT '扩展列：启用时间',
+    config_ref VARCHAR(255) NULL COMMENT '扩展列：配置引用',
+    note TEXT NULL COMMENT '扩展列：备注',
+    PRIMARY KEY (target_id),
+    UNIQUE KEY uk_scheduler_delivery_targets_key (`key`),
+    KEY idx_scheduler_delivery_targets_purpose (purpose, kind)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='投递目标（spec 034 第7批）';
+
+CREATE TABLE IF NOT EXISTS user_preferences (
+    preference_id CHAR(36) NOT NULL DEFAULT (UUID()),
+    owner_user_id VARCHAR(64) NULL COMMENT '空为系统默认',
+    preference_key VARCHAR(128) NOT NULL DEFAULT '',
+    preference_value_json JSON NULL,
+    updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+    -- 热点扩展列（原 hotspot_setting / hotspot_discovery_push_state）
+    preference_scope VARCHAR(32) NOT NULL DEFAULT 'hotspot_setting' COMMENT '扩展列：设置域',
+    `key` VARCHAR(128) NULL COMMENT '扩展列：设置键',
+    `value` JSON NULL COMMENT '扩展列：设置值',
+    updated_by VARCHAR(128) NULL COMMENT '扩展列：更新人',
+    PRIMARY KEY (preference_id),
+    UNIQUE KEY uk_user_preferences_owner_key (owner_user_id, preference_key),
+    UNIQUE KEY uk_user_preferences_scope_key (preference_scope, `key`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='设置统一落点（spec 034 第7批）';
+
+CREATE TABLE IF NOT EXISTS feed_budgets (
+    budget_id CHAR(36) NOT NULL DEFAULT (UUID()),
+    owner_user_id VARCHAR(64) NULL COMMENT '空为系统',
+    budget_key VARCHAR(128) NOT NULL DEFAULT '',
+    limit_amount DECIMAL(12,4) NOT NULL DEFAULT 0,
+    used_amount DECIMAL(12,4) NOT NULL DEFAULT 0,
+    period_key VARCHAR(32) NOT NULL DEFAULT 'hotspot',
+    updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+    -- 热点扩展列（原 hotspot_budget）
+    service VARCHAR(64) NULL COMMENT '扩展列：服务名',
+    per_minute INT NOT NULL DEFAULT 0 COMMENT '扩展列：每分钟上限',
+    per_hour INT NOT NULL DEFAULT 0 COMMENT '扩展列：每小时上限',
+    per_day INT NOT NULL DEFAULT 0 COMMENT '扩展列：每天上限',
+    note TEXT NULL COMMENT '扩展列：备注',
+    PRIMARY KEY (budget_id),
+    UNIQUE KEY uk_feed_budgets_key_period (budget_key, period_key),
+    UNIQUE KEY uk_feed_budgets_service (service)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='feed 预算（spec 034 第7批）';
+
+CREATE TABLE IF NOT EXISTS runtime_derived_versions (
+    version_key VARCHAR(128) NOT NULL,
+    version_value VARCHAR(64) NOT NULL DEFAULT '0',
+    updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+    -- 热点扩展列（原 hotspot_cache_version）
+    scope VARCHAR(64) NULL COMMENT '扩展列：缓存作用域',
+    version BIGINT NOT NULL DEFAULT 0 COMMENT '扩展列：版本号',
+    PRIMARY KEY (version_key),
+    UNIQUE KEY uk_derived_versions_scope (scope)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='派生版本（spec 034 第7批）';
+
+INSERT IGNORE INTO runtime_derived_versions (version_key, version_value, scope, version) VALUES
+    ('all', '0', 'all', 0), ('lists', '0', 'lists', 0), ('stories', '0', 'stories', 0),
+    ('reports', '0', 'reports', 0), ('sources', '0', 'sources', 0),
+    ('settings', '0', 'settings', 0), ('report_candidates', '0', 'report_candidates', 0);
+
+CREATE TABLE IF NOT EXISTS feed_interactions (
+    interaction_id CHAR(36) NOT NULL DEFAULT (UUID()),
+    owner_user_id VARCHAR(64) NULL COMMENT '反馈用户，匿名反馈为空',
+    target_key VARCHAR(128) NULL,
+    interaction_kind VARCHAR(32) NOT NULL DEFAULT 'feedback',
+    payload_json JSON NULL,
+    created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    -- 热点扩展列（原 hotspot_feedback）
+    id BIGINT NOT NULL AUTO_INCREMENT COMMENT 'legacy 主键',
+    content TEXT NULL COMMENT '扩展列：反馈内容',
+    email VARCHAR(255) NULL COMMENT '扩展列：邮箱',
+    page_url VARCHAR(2048) NULL COMMENT '扩展列：页面',
+    surface_id VARCHAR(128) NULL COMMENT '扩展列：入口',
+    kind VARCHAR(32) NULL COMMENT '扩展列：类别',
+    idea TEXT NULL COMMENT '扩展列：想法',
+    screenshot_key VARCHAR(255) NULL COMMENT '扩展列：截图键',
+    source_hash CHAR(64) NULL COMMENT '扩展列：来源摘要',
+    status VARCHAR(16) NOT NULL DEFAULT 'new' COMMENT '扩展列：处理状态',
+    note TEXT NULL COMMENT '扩展列：备注',
+    forwarded_at DATETIME(3) NULL COMMENT '扩展列：转发时间',
+    forward_error TEXT NULL COMMENT '扩展列：转发错误',
+    updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+    PRIMARY KEY (interaction_id),
+    UNIQUE KEY uk_feed_interactions_legacy (id),
+    KEY idx_feed_interactions_target (target_key, created_at),
+    KEY idx_feed_interactions_surface (surface_id, status),
+    KEY idx_feed_interactions_created (created_at DESC)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='feed 互动与反馈（spec 034 第7批）';
+
+CREATE TABLE IF NOT EXISTS feed_interaction_restrictions (
+    restriction_id CHAR(36) NOT NULL DEFAULT (UUID()),
+    owner_user_id VARCHAR(64) NULL COMMENT '匿名反馈以 source_hash 为身份，owner 为空',
+    restriction_kind VARCHAR(32) NOT NULL DEFAULT 'feedback_ban',
+    reason TEXT NULL,
+    expires_at DATETIME(3) NULL,
+    created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    -- 热点扩展列（原 hotspot_feedback_ban）
+    source_hash CHAR(64) NULL COMMENT '扩展列：来源摘要',
+    created_by VARCHAR(128) NULL COMMENT '扩展列：创建人',
+    PRIMARY KEY (restriction_id),
+    UNIQUE KEY uk_feed_interaction_restrictions_source (source_hash),
+    KEY idx_feed_interaction_restrictions_owner (owner_user_id, restriction_kind)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='feed 互动限制（spec 034 第7批）';
+
 
 
 -- 会话 Todo + 后台运行任务（非 Execution Ledger）
@@ -438,20 +647,6 @@ CREATE TABLE IF NOT EXISTS hotspot_source (
     KEY idx_hotspot_source_kind (kind)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='热点信源';
 
-CREATE TABLE IF NOT EXISTS hotspot_fetch_run (
-    id            BIGINT        NOT NULL AUTO_INCREMENT,
-    source_id     VARCHAR(128)  NOT NULL,
-    started_at    DATETIME(3)   NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
-    finished_at   DATETIME(3)   NULL,
-    status        VARCHAR(16)   NOT NULL DEFAULT 'running',
-    found_count   INT           NOT NULL DEFAULT 0,
-    new_count     INT           NOT NULL DEFAULT 0,
-    error         TEXT          NULL,
-    detail        JSON          NULL,
-    PRIMARY KEY (id),
-    KEY idx_hotspot_fetch_run_source (source_id, started_at DESC)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='热点抓取记录';
-
 CREATE TABLE IF NOT EXISTS hotspot_article (
     id                      VARCHAR(80)   NOT NULL,
     source_id               VARCHAR(128)  NOT NULL,
@@ -530,16 +725,6 @@ CREATE TABLE IF NOT EXISTS hotspot_translation (
     origin      VARCHAR(16)  NOT NULL DEFAULT 'model',
     PRIMARY KEY (article_id, lang)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='资料翻译';
-
-CREATE TABLE IF NOT EXISTS hotspot_translation_attempt (
-    article_id  VARCHAR(80)  NOT NULL,
-    revision    INT          NOT NULL,
-    attempts    INT          NOT NULL DEFAULT 0,
-    outcome     VARCHAR(16)  NOT NULL,
-    reason      TEXT         NULL,
-    updated_at  DATETIME(3)  NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
-    PRIMARY KEY (article_id)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='翻译尝试';
 
 CREATE TABLE IF NOT EXISTS hotspot_quote_translation (
     tweet_id    VARCHAR(128) NOT NULL,
@@ -650,42 +835,6 @@ CREATE TABLE IF NOT EXISTS hotspot_selected_state (
     last_seq      BIGINT      NOT NULL,
     PRIMARY KEY (article_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='精选当前状态';
-
-CREATE TABLE IF NOT EXISTS hotspot_search_document (
-    article_id   VARCHAR(80)   NOT NULL,
-    title        VARCHAR(1024) NOT NULL,
-    summary      TEXT          NULL,
-    body_text    LONGTEXT      NULL,
-    search_text  TEXT          NOT NULL,
-    updated_at   DATETIME(3)   NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
-    PRIMARY KEY (article_id),
-    FULLTEXT KEY ft_hotspot_search_title (title) WITH PARSER ngram,
-    FULLTEXT KEY ft_hotspot_search_summary (summary) WITH PARSER ngram,
-    FULLTEXT KEY ft_hotspot_search_body (body_text) WITH PARSER ngram
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='热点搜索文档';
-
-CREATE TABLE IF NOT EXISTS hotspot_cache_version (
-    scope       VARCHAR(64) NOT NULL,
-    version     BIGINT      NOT NULL DEFAULT 0,
-    updated_at  DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
-    PRIMARY KEY (scope)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='跨进程缓存失效版本';
-
-INSERT IGNORE INTO hotspot_cache_version (scope, version) VALUES
-    ('all', 0), ('lists', 0), ('stories', 0), ('reports', 0), ('sources', 0), ('settings', 0),
-    ('report_candidates', 0);
-
-CREATE TABLE IF NOT EXISTS hotspot_embedding (
-    kind        VARCHAR(16)   NOT NULL,
-    ref_id      VARCHAR(128)  NOT NULL,
-    model       VARCHAR(128)  NOT NULL,
-    text_hash   CHAR(64)      NOT NULL,
-    vec_i8      VARBINARY(260) NULL,
-    created_at  DATETIME(3)   NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
-    PRIMARY KEY (kind, ref_id, model),
-    KEY idx_hotspot_embedding_created (kind, created_at),
-    KEY idx_hotspot_embedding_hash (text_hash)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='256维int8向量';
 
 CREATE TABLE IF NOT EXISTS hotspot_grouping_decision (
     id          BIGINT        NOT NULL AUTO_INCREMENT,
@@ -848,158 +997,6 @@ CREATE TABLE IF NOT EXISTS hotspot_report_revision (
     PRIMARY KEY (report_id, revision)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='报告修订';
 
-CREATE TABLE IF NOT EXISTS hotspot_receipt (
-    id           BIGINT        NOT NULL AUTO_INCREMENT,
-    logical_key  VARCHAR(255)  NOT NULL,
-    service      VARCHAR(64)   NOT NULL,
-    model        VARCHAR(128)  NULL,
-    purpose      VARCHAR(64)   NOT NULL,
-    subject      VARCHAR(255)  NULL,
-    status       VARCHAR(16)   NOT NULL,
-    request      JSON          NULL,
-    response     JSON          NULL,
-    request_id   VARCHAR(128)  NULL,
-    `usage`      JSON          NULL,
-    cost         DECIMAL(14,6) NULL,
-    currency     VARCHAR(8)    NULL,
-    cost_basis   VARCHAR(16)   NULL,
-    error        TEXT          NULL,
-    attempts     INT           NOT NULL DEFAULT 0,
-    created_at   DATETIME(3)   NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
-    received_at  DATETIME(3)   NULL,
-    completed_at DATETIME(3)   NULL,
-    updated_at   DATETIME(3)   NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
-    PRIMARY KEY (id),
-    UNIQUE KEY uk_hotspot_receipt_logical_key (logical_key),
-    KEY idx_hotspot_receipt_service_time (service, created_at),
-    KEY idx_hotspot_receipt_subject (subject),
-    KEY idx_hotspot_receipt_status (status)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='付费调用回执';
-
-CREATE TABLE IF NOT EXISTS hotspot_receipt_attempt (
-    id             BIGINT        NOT NULL AUTO_INCREMENT,
-    receipt_id     BIGINT        NOT NULL,
-    attempt        INT           NOT NULL,
-    service        VARCHAR(64)   NOT NULL,
-    model          VARCHAR(128)  NULL,
-    origin         VARCHAR(16)   NOT NULL DEFAULT 'live',
-    status         VARCHAR(16)   NOT NULL DEFAULT 'pending',
-    request_id     VARCHAR(128)  NULL,
-    `usage`        JSON          NULL,
-    cost           DECIMAL(14,6) NULL,
-    currency       VARCHAR(8)    NULL,
-    cost_basis     VARCHAR(16)   NULL,
-    latency_ms     INT           NULL,
-    error          TEXT          NULL,
-    started_at     DATETIME(3)   NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
-    finished_at    DATETIME(3)   NULL,
-    auto_released  TINYINT(1)    NOT NULL DEFAULT 0,
-    PRIMARY KEY (id),
-    UNIQUE KEY uk_hotspot_receipt_attempt (receipt_id, attempt),
-    KEY idx_hotspot_receipt_attempt_service (service, started_at),
-    KEY idx_hotspot_receipt_attempt_started (started_at)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='付费调用尝试账本';
-
-CREATE TABLE IF NOT EXISTS hotspot_budget (
-    service     VARCHAR(64)  NOT NULL,
-    per_minute  INT          NOT NULL,
-    per_hour    INT          NOT NULL,
-    per_day     INT          NOT NULL,
-    note        TEXT         NULL,
-    updated_at  DATETIME(3)  NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
-    PRIMARY KEY (service)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='服务预算';
-
-CREATE TABLE IF NOT EXISTS hotspot_notify_target (
-    `key`        VARCHAR(64)  NOT NULL,
-    purpose      VARCHAR(16)  NOT NULL,
-    kind         VARCHAR(32)  NOT NULL,
-    enabled      TINYINT(1)   NOT NULL DEFAULT 0,
-    enabled_at   DATETIME(3)  NULL,
-    config_ref   VARCHAR(255) NULL,
-    note         TEXT         NULL,
-    updated_at   DATETIME(3)  NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
-    PRIMARY KEY (`key`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='通知目标';
-
-CREATE TABLE IF NOT EXISTS hotspot_delivery (
-    id            BIGINT        NOT NULL AUTO_INCREMENT,
-    target_key    VARCHAR(64)   NOT NULL,
-    subject_kind  VARCHAR(32)   NOT NULL,
-    subject_id    VARCHAR(128)  NOT NULL,
-    dedupe_key    VARCHAR(255)  NOT NULL,
-    status        VARCHAR(16)   NOT NULL,
-    attempts      INT           NOT NULL DEFAULT 0,
-    payload       JSON          NULL,
-    response      TEXT          NULL,
-    created_at    DATETIME(3)   NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
-    sent_at       DATETIME(3)   NULL,
-    updated_at    DATETIME(3)   NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
-    PRIMARY KEY (id),
-    UNIQUE KEY uk_hotspot_delivery_dedupe (target_key, dedupe_key),
-    KEY idx_hotspot_delivery_status (status, created_at)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='通知投递';
-
-CREATE TABLE IF NOT EXISTS hotspot_delivery_lease (
-    lease_key   VARCHAR(128) NOT NULL,
-    holder      VARCHAR(128) NOT NULL,
-    expires_at  DATETIME(3)  NOT NULL,
-    PRIMARY KEY (lease_key)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='通知投递短租约';
-
-CREATE TABLE IF NOT EXISTS hotspot_audit_log (
-    id          BIGINT       NOT NULL AUTO_INCREMENT,
-    actor       VARCHAR(128) NOT NULL,
-    action      VARCHAR(64)  NOT NULL,
-    subject     VARCHAR(255) NOT NULL,
-    reason      TEXT         NULL,
-    `before`    JSON         NULL,
-    `after`     JSON         NULL,
-    request_id  VARCHAR(128) NULL,
-    created_at  DATETIME(3)  NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
-    PRIMARY KEY (id),
-    KEY idx_hotspot_audit_subject (subject, created_at DESC),
-    KEY idx_hotspot_audit_created (created_at DESC, action)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='后台审计';
-
-CREATE TABLE IF NOT EXISTS hotspot_feedback (
-    id              BIGINT        NOT NULL AUTO_INCREMENT,
-    content         TEXT          NOT NULL,
-    email           VARCHAR(255)  NULL,
-    page_url        VARCHAR(2048) NULL,
-    surface_id      VARCHAR(128)  NULL,
-    kind            VARCHAR(32)   NOT NULL,
-    idea            TEXT          NULL,
-    screenshot_key  VARCHAR(255)  NULL,
-    source_hash     CHAR(64)      NOT NULL,
-    status          VARCHAR(16)   NOT NULL DEFAULT 'new',
-    note            TEXT          NULL,
-    forwarded_at    DATETIME(3)   NULL,
-    forward_error   TEXT          NULL,
-    created_at      DATETIME(3)   NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
-    updated_at      DATETIME(3)   NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
-    PRIMARY KEY (id),
-    KEY idx_hotspot_feedback_surface (surface_id, status),
-    KEY idx_hotspot_feedback_created (created_at DESC)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='读者反馈';
-
-CREATE TABLE IF NOT EXISTS hotspot_feedback_ban (
-    source_hash  CHAR(64)     NOT NULL,
-    reason       TEXT         NULL,
-    created_by   VARCHAR(128) NULL,
-    created_at   DATETIME(3)  NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
-    expires_at   DATETIME(3)  NULL,
-    PRIMARY KEY (source_hash)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='反馈封禁';
-
-CREATE TABLE IF NOT EXISTS hotspot_feedback_submission_state (
-    source_hash  CHAR(64)     NOT NULL,
-    attempts     JSON         NULL,
-    submissions  JSON         NULL,
-    expires_at   DATETIME(3)  NOT NULL,
-    PRIMARY KEY (source_hash)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='反馈提交限流状态';
-
 CREATE TABLE IF NOT EXISTS hotspot_ingest_event (
     id          BIGINT       NOT NULL AUTO_INCREMENT,
     client      VARCHAR(128) NOT NULL,
@@ -1011,26 +1008,6 @@ CREATE TABLE IF NOT EXISTS hotspot_ingest_event (
     PRIMARY KEY (id),
     KEY idx_hotspot_ingest_event_client (client, created_at DESC)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='外部推送事件';
-
-CREATE TABLE IF NOT EXISTS hotspot_setting (
-    `key`       VARCHAR(128) NOT NULL,
-    `value`     JSON         NOT NULL,
-    updated_by  VARCHAR(128) NULL,
-    updated_at  DATETIME(3)  NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
-    PRIMARY KEY (`key`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='站点设置';
-
-CREATE TABLE IF NOT EXISTS hotspot_job_run (
-    id           BIGINT       NOT NULL AUTO_INCREMENT,
-    job          VARCHAR(64)  NOT NULL,
-    started_at   DATETIME(3)  NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
-    finished_at  DATETIME(3)  NULL,
-    status       VARCHAR(16)  NOT NULL,
-    detail       JSON         NULL,
-    error        TEXT         NULL,
-    PRIMARY KEY (id),
-    KEY idx_hotspot_job_run_job (job, started_at DESC)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='定时任务运行记录';
 
 CREATE TABLE IF NOT EXISTS hotspot_selectbench_run (
     id              BIGINT       NOT NULL AUTO_INCREMENT,
@@ -1077,13 +1054,6 @@ CREATE TABLE IF NOT EXISTS hotspot_english_copy (
     KEY idx_hotspot_english_copy_updated (updated_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='英文文案缓存';
 
-CREATE TABLE IF NOT EXISTS hotspot_discovery_push_state (
-    `key`       VARCHAR(128) NOT NULL,
-    `value`     JSON         NOT NULL,
-    updated_at  DATETIME(3)  NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
-    PRIMARY KEY (`key`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='发现文件推送状态';
-
 CREATE TABLE IF NOT EXISTS hotspot_media_revocation (
     url_hash    CHAR(64)    NOT NULL,
     expires_at  DATETIME(3) NOT NULL,
@@ -1098,29 +1068,6 @@ CREATE TABLE IF NOT EXISTS hotspot_media_display (
     PRIMARY KEY (url_hash, article_id),
     KEY idx_hotspot_media_display_article (article_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='公开文章展示的媒体';
-
-CREATE TABLE IF NOT EXISTS hotspot_job (
-    id                BIGINT       NOT NULL AUTO_INCREMENT,
-    queue             VARCHAR(64)  NOT NULL,
-    dedupe_key        VARCHAR(255) NULL,
-    payload           JSON         NULL,
-    priority          INT          NOT NULL DEFAULT 0,
-    status            VARCHAR(16)  NOT NULL DEFAULT 'pending',
-    attempts          INT          NOT NULL DEFAULT 0,
-    max_attempts      INT          NOT NULL DEFAULT 5,
-    available_at      DATETIME(3)  NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
-    locked_at         DATETIME(3)  NULL,
-    locked_by         VARCHAR(128) NULL,
-    lease_expires_at  DATETIME(3)  NULL,
-    last_error        TEXT         NULL,
-    created_at        DATETIME(3)  NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
-    updated_at        DATETIME(3)  NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
-    finished_at       DATETIME(3)  NULL,
-    PRIMARY KEY (id),
-    UNIQUE KEY uk_hotspot_job_dedupe (queue, dedupe_key),
-    KEY idx_hotspot_job_claim (queue, status, priority DESC, available_at ASC, id ASC),
-    KEY idx_hotspot_job_lease (status, lease_expires_at)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='MySQL任务队列';
 
 -- 共享 Home 阶段3：通用文件记录 + 会话状态迁库（计划 5.8/5.11）。
 -- runtime_resources 一张表管所有用户文件（purpose 区分场景），
@@ -1321,11 +1268,11 @@ CREATE TABLE IF NOT EXISTS runtime_messages (
 
 CREATE TABLE IF NOT EXISTS runtime_events (
     event_seq BIGINT NOT NULL AUTO_INCREMENT COMMENT '全库水位线',
-    event_id CHAR(36) NOT NULL COMMENT 'UUID',
+    event_id CHAR(36) NOT NULL DEFAULT (UUID()) COMMENT 'UUID',
     owner_user_id VARCHAR(64) NULL COMMENT '归属，空为系统',
-    event_kind VARCHAR(32) NOT NULL COMMENT 'message/tool/llm/work/memory/system/audit',
-    event_name VARCHAR(128) NOT NULL,
-    visibility VARCHAR(32) NOT NULL COMMENT 'visible/hidden/internal',
+    event_kind VARCHAR(32) NOT NULL DEFAULT 'system' COMMENT 'message/tool/llm/work/memory/system/audit',
+    event_name VARCHAR(128) NOT NULL DEFAULT '',
+    visibility VARCHAR(32) NOT NULL DEFAULT 'internal' COMMENT 'visible/hidden/internal',
     transcript_surface VARCHAR(32) NULL,
     session_id VARCHAR(128) NULL,
     agent_id CHAR(36) NULL,
@@ -1335,18 +1282,27 @@ CREATE TABLE IF NOT EXISTS runtime_events (
     message_id VARCHAR(128) NULL,
     parent_message_id VARCHAR(128) NULL,
     reply_to_message_id VARCHAR(128) NULL,
-    source VARCHAR(32) NOT NULL COMMENT 'web/channel/background/scheduler/system',
+    source VARCHAR(32) NOT NULL DEFAULT 'system' COMMENT 'web/channel/background/scheduler/system',
     role VARCHAR(32) NULL,
     stream_lane VARCHAR(32) NULL,
     idempotency_key VARCHAR(128) NULL,
     payload_json JSON NULL,
-    created_at DATETIME(3) NOT NULL,
+    created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    -- spec 034 第7批热点扩展列
+    actor VARCHAR(128) NULL COMMENT '扩展列：审计操作者',
+    action VARCHAR(64) NULL COMMENT '扩展列：审计动作',
+    subject VARCHAR(255) NULL COMMENT '扩展列：审计主题',
+    reason TEXT NULL COMMENT '扩展列：审计原因',
+    `before` JSON NULL COMMENT '扩展列：变更前',
+    `after` JSON NULL COMMENT '扩展列：变更后',
     PRIMARY KEY (event_seq),
     UNIQUE KEY uk_events_event_id (event_id),
     UNIQUE KEY uk_events_owner_idempotency (owner_user_id, idempotency_key),
     KEY idx_events_owner_session_seq (owner_user_id, session_id, event_seq),
     KEY idx_events_agent_seq (agent_id, event_seq),
-    KEY idx_events_request_seq (request_id, event_seq)
+    KEY idx_events_request_seq (request_id, event_seq),
+    KEY idx_events_audit_subject (subject, event_seq DESC),
+    KEY idx_events_kind_created (event_kind, created_at DESC, action)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='统一事件账本';
 
 CREATE TABLE IF NOT EXISTS runtime_event_payload_fields (
@@ -1359,18 +1315,33 @@ CREATE TABLE IF NOT EXISTS runtime_event_payload_fields (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='事件载荷字段派生投影';
 
 CREATE TABLE IF NOT EXISTS runtime_outbox (
-    outbox_id CHAR(36) NOT NULL COMMENT 'UUID',
+    outbox_id CHAR(36) NOT NULL DEFAULT (UUID()) COMMENT 'UUID',
     owner_user_id VARCHAR(64) NULL,
-    event_seq BIGINT NOT NULL,
-    projection_kind VARCHAR(32) NOT NULL,
-    state VARCHAR(32) NOT NULL COMMENT 'pending/delivered/dead',
+    event_seq BIGINT NULL COMMENT '投递类 outbox 无事件序号',
+    projection_kind VARCHAR(32) NOT NULL DEFAULT 'projection',
+    state VARCHAR(32) NOT NULL DEFAULT 'pending' COMMENT 'pending/delivered/dead',
     attempt_count INT NOT NULL DEFAULT 0,
     next_attempt_at DATETIME(3) NULL,
     delivered_at DATETIME(3) NULL,
-    created_at DATETIME(3) NOT NULL,
+    created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    -- spec 034 第7批热点扩展列
+    id BIGINT NOT NULL AUTO_INCREMENT COMMENT 'legacy 主键',
+    target_key VARCHAR(64) NULL COMMENT '扩展列：投递目标',
+    subject_kind VARCHAR(32) NULL COMMENT '扩展列：主题类型',
+    subject_id VARCHAR(128) NULL COMMENT '扩展列：主题标识',
+    dedupe_key VARCHAR(255) NULL COMMENT '扩展列：去重键',
+    status VARCHAR(16) NULL COMMENT '扩展列：投递状态',
+    attempts INT NOT NULL DEFAULT 0 COMMENT '扩展列：尝试次数',
+    payload JSON NULL COMMENT '扩展列：投递载荷',
+    response TEXT NULL COMMENT '扩展列：投递响应',
+    sent_at DATETIME(3) NULL COMMENT '扩展列：发送时间',
+    updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
     PRIMARY KEY (outbox_id),
     KEY idx_outbox_state_next (state, next_attempt_at),
-    KEY idx_outbox_event_seq (event_seq)
+    KEY idx_outbox_event_seq (event_seq),
+    UNIQUE KEY uk_outbox_legacy (id),
+    UNIQUE KEY uk_outbox_delivery_dedupe (target_key, dedupe_key),
+    KEY idx_outbox_delivery_status (status, created_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='派生投影发件箱';
 
 CREATE TABLE IF NOT EXISTS runtime_derived_backlog (
@@ -1548,13 +1519,13 @@ CREATE TABLE IF NOT EXISTS agent_subagent_spawns (
 
 CREATE TABLE IF NOT EXISTS runtime_llm_calls (
     legacy_id BIGINT NOT NULL AUTO_INCREMENT COMMENT '数值主键，既有 llm_invocation_id 引用',
-    llm_call_uuid CHAR(36) NOT NULL,
+    llm_call_uuid CHAR(36) NOT NULL DEFAULT (UUID()),
     owner_user_id VARCHAR(64) NULL,
     session_id VARCHAR(128) NULL,
     agent_id VARCHAR(128) NULL,
     request_id VARCHAR(128) NULL,
     work_id VARCHAR(128) NULL,
-    run_id BIGINT NOT NULL COMMENT '所属 run legacy_id',
+    run_id BIGINT NOT NULL DEFAULT 0 COMMENT '所属 run legacy_id，热点回执为 0',
     invocation_seq INT NOT NULL DEFAULT 0,
     retry_attempt INT NOT NULL DEFAULT 1,
     retry_of_llm_call_id BIGINT NULL,
@@ -1590,11 +1561,31 @@ CREATE TABLE IF NOT EXISTS runtime_llm_calls (
     deleted TINYINT(1) NOT NULL DEFAULT 0,
     create_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     update_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    -- spec 034 第7批热点扩展列
+    logical_key VARCHAR(255) NULL COMMENT '扩展列：回执逻辑键',
+    service VARCHAR(64) NULL COMMENT '扩展列：服务名',
+    purpose VARCHAR(64) NULL COMMENT '扩展列：用途',
+    subject VARCHAR(255) NULL COMMENT '扩展列：主题',
+    request JSON NULL COMMENT '扩展列：请求',
+    response JSON NULL COMMENT '扩展列：响应',
+    `usage` JSON NULL COMMENT '扩展列：用量',
+    cost DECIMAL(14,6) NULL COMMENT '扩展列：成本',
+    currency VARCHAR(8) NULL COMMENT '扩展列：币种',
+    cost_basis VARCHAR(16) NULL COMMENT '扩展列：成本口径',
+    error TEXT NULL COMMENT '扩展列：错误',
+    attempts INT NOT NULL DEFAULT 0 COMMENT '扩展列：尝试次数',
+    received_at DATETIME(3) NULL COMMENT '扩展列：收到时间',
+    completed_at DATETIME(3) NULL COMMENT '扩展列：完成时间',
+    created_at DATETIME(3) NULL COMMENT '扩展列：创建时间',
+    updated_at DATETIME(3) NULL COMMENT '扩展列：更新时间',
     PRIMARY KEY (legacy_id),
     UNIQUE KEY uk_llm_calls_uuid (llm_call_uuid),
     KEY idx_llm_calls_owner_agent_started (owner_user_id, agent_id, started_at),
     KEY idx_llm_calls_run_seq (run_id, invocation_seq),
-    KEY idx_llm_calls_run_deleted (run_id, deleted, legacy_id)
+    KEY idx_llm_calls_run_deleted (run_id, deleted, legacy_id),
+    UNIQUE KEY uk_llm_calls_logical_key (logical_key),
+    KEY idx_llm_calls_service_time (service, created_at),
+    KEY idx_llm_calls_subject (subject)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='LLM 调用 canonical（spec 034 第3批）';
 
 CREATE TABLE IF NOT EXISTS runtime_llm_provider_state (
@@ -1654,7 +1645,7 @@ CREATE TABLE IF NOT EXISTS agent_token_usage (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='token 用量（spec 034 第3批）';
 
 CREATE TABLE IF NOT EXISTS runtime_work_items (
-    work_id VARCHAR(128) NOT NULL COMMENT 'run_uid / task_id 等稳定标识',
+    work_id VARCHAR(128) NOT NULL DEFAULT (UUID()) COMMENT 'run_uid / task_id 等稳定标识',
     legacy_id BIGINT NOT NULL AUTO_INCREMENT COMMENT '数值主键，run 既有 id 引用',
     owner_user_id VARCHAR(64) NULL COMMENT '归属，空为系统',
     parent_work_id VARCHAR(128) NULL,
@@ -1664,7 +1655,7 @@ CREATE TABLE IF NOT EXISTS runtime_work_items (
     request_id VARCHAR(128) NULL,
     run_uid VARCHAR(128) NULL,
     source VARCHAR(32) NOT NULL DEFAULT 'web',
-    work_class VARCHAR(32) NOT NULL COMMENT 'run/background/memory_capture/delivery/probe/translation/todo/scheduled',
+    work_class VARCHAR(32) NOT NULL DEFAULT 'scheduled' COMMENT 'run/background/memory_capture/delivery/probe/translation/todo/scheduled/receipt_attempt/delivery_lease/feedback_submission',
     state VARCHAR(32) NOT NULL DEFAULT 'queued' COMMENT 'queued/running/waiting/completed/failed/cancelled 或后台任务状态',
     phase VARCHAR(64) NULL,
     priority INT NOT NULL DEFAULT 0,
@@ -1730,6 +1721,40 @@ CREATE TABLE IF NOT EXISTS runtime_work_items (
     ended_at_ms BIGINT NULL,
     notified TINYINT(1) NOT NULL DEFAULT 0,
     deleted TINYINT(1) NOT NULL DEFAULT 0,
+    -- spec 034 第7批热点扩展列
+    queue VARCHAR(64) NULL COMMENT '扩展列：热点队列名',
+    dedupe_key VARCHAR(255) NULL COMMENT '扩展列：幂等键',
+    payload JSON NULL COMMENT '扩展列：任务载荷',
+    status VARCHAR(16) NULL COMMENT '扩展列：热点任务/尝试状态',
+    attempts INT NOT NULL DEFAULT 0 COMMENT '扩展列：尝试次数',
+    max_attempts INT NOT NULL DEFAULT 5 COMMENT '扩展列：最大尝试',
+    available_at DATETIME(3) NULL COMMENT '扩展列：可领取时间',
+    locked_at DATETIME(3) NULL COMMENT '扩展列：锁定时间',
+    locked_by VARCHAR(128) NULL COMMENT '扩展列：锁定者',
+    lease_expires_at DATETIME(3) NULL COMMENT '扩展列：租约到期',
+    last_error TEXT NULL COMMENT '扩展列：最近错误',
+    receipt_id BIGINT NULL COMMENT '扩展列：回执 legacy_id',
+    attempt INT NULL COMMENT '扩展列：尝试序号',
+    service VARCHAR(64) NULL COMMENT '扩展列：服务名',
+    model VARCHAR(128) NULL COMMENT '扩展列：模型',
+    origin VARCHAR(16) NULL COMMENT '扩展列：尝试来源',
+    `usage` JSON NULL COMMENT '扩展列：用量',
+    cost DECIMAL(14,6) NULL COMMENT '扩展列：成本',
+    currency VARCHAR(8) NULL COMMENT '扩展列：币种',
+    cost_basis VARCHAR(16) NULL COMMENT '扩展列：成本口径',
+    latency_ms INT NULL COMMENT '扩展列：延迟',
+    error TEXT NULL COMMENT '扩展列：错误',
+    auto_released TINYINT(1) NOT NULL DEFAULT 0 COMMENT '扩展列：自动放行',
+    article_id VARCHAR(80) NULL COMMENT '扩展列：翻译文章',
+    revision INT NULL COMMENT '扩展列：文章修订',
+    outcome VARCHAR(16) NULL COMMENT '扩展列：翻译结果',
+    reason TEXT NULL COMMENT '扩展列：原因',
+    lease_key VARCHAR(128) NULL COMMENT '扩展列：投递租约键',
+    holder VARCHAR(128) NULL COMMENT '扩展列：租约持有者',
+    expires_at DATETIME(3) NULL COMMENT '扩展列：过期时间',
+    source_hash CHAR(64) NULL COMMENT '扩展列：反馈来源摘要',
+    submission_attempts JSON NULL COMMENT '扩展列：反馈尝试时间',
+    submissions JSON NULL COMMENT '扩展列：反馈提交指纹',
     PRIMARY KEY (work_id),
     UNIQUE KEY uk_work_items_legacy (legacy_id),
     UNIQUE KEY uk_work_items_run_request (work_class, request_id),
@@ -1742,7 +1767,15 @@ CREATE TABLE IF NOT EXISTS runtime_work_items (
     KEY idx_work_items_session_created (session_id, work_class, deleted, created_at, legacy_id),
     KEY idx_work_items_parent_session (parent_session_id, work_class, deleted),
     KEY idx_work_items_child_session (child_session_id, work_class, state, deleted),
-    KEY idx_work_items_heartbeat (work_class, state, heartbeat_at)
+    KEY idx_work_items_heartbeat (work_class, state, heartbeat_at),
+    UNIQUE KEY uk_work_items_queue_dedupe (queue, dedupe_key),
+    KEY idx_work_items_claim (queue, status, priority DESC, available_at ASC, legacy_id ASC),
+    KEY idx_work_items_job_lease (status, lease_expires_at),
+    UNIQUE KEY uk_work_items_receipt_attempt (receipt_id, attempt),
+    KEY idx_work_items_attempt_service (work_class, service, started_at),
+    UNIQUE KEY uk_work_items_translation_article (article_id),
+    UNIQUE KEY uk_work_items_lease_key (lease_key),
+    UNIQUE KEY uk_work_items_source_hash (source_hash)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='统一工作项 run/background（spec 034 第3批）';
 
 CREATE TABLE IF NOT EXISTS agent_message_mailbox (
@@ -2030,26 +2063,34 @@ CREATE TABLE IF NOT EXISTS memory_embedding_models (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='向量模型登记，只建结构（spec 034 第4批）';
 
 CREATE TABLE IF NOT EXISTS memory_embeddings (
-    embedding_id VARCHAR(128) NOT NULL,
-    owner_user_id VARCHAR(64) NOT NULL,
+    embedding_id VARCHAR(128) NOT NULL DEFAULT (UUID()),
+    owner_user_id VARCHAR(64) NULL COMMENT '空为系统/热点全局',
     entry_id VARCHAR(128) NULL,
     claim_id VARCHAR(128) NULL,
-    model_id VARCHAR(128) NOT NULL,
+    model_id VARCHAR(128) NOT NULL DEFAULT '',
     dimension INT NOT NULL DEFAULT 0,
     vector_blob BLOB NULL COMMENT 'float 数组二进制，不存 JSON',
-    content_hash CHAR(64) NOT NULL,
+    content_hash CHAR(64) NOT NULL DEFAULT '',
     created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    -- spec 034 第7批热点扩展列
+    kind VARCHAR(16) NULL COMMENT '扩展列：热点向量类型',
+    ref_id VARCHAR(128) NULL COMMENT '扩展列：引用标识',
+    model VARCHAR(128) NULL COMMENT '扩展列：模型名',
+    text_hash CHAR(64) NULL COMMENT '扩展列：文本哈希',
+    vec_i8 VARBINARY(260) NULL COMMENT '扩展列：int8 量化向量',
     PRIMARY KEY (embedding_id),
     KEY idx_memory_embeddings_owner_model (owner_user_id, model_id),
     KEY idx_memory_embeddings_owner_claim (owner_user_id, claim_id),
-    KEY idx_memory_embeddings_owner_entry (owner_user_id, entry_id)
+    KEY idx_memory_embeddings_owner_entry (owner_user_id, entry_id),
+    UNIQUE KEY uk_memory_embeddings_kind_ref_model (kind, ref_id, model),
+    KEY idx_memory_embeddings_kind_created (kind, created_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='记忆向量，只建结构不接查询（spec 034 第4批）';
 
 CREATE TABLE IF NOT EXISTS runtime_search_documents (
-    search_document_id VARCHAR(128) NOT NULL COMMENT 'UUID',
+    search_document_id VARCHAR(128) NOT NULL DEFAULT (UUID()) COMMENT 'UUID',
     owner_user_id VARCHAR(64) NULL COMMENT '归属，空为系统/热点全局',
     owner_type VARCHAR(32) NOT NULL COMMENT 'message/memory_claim/memory_entry/markdown_chunk/feed_article',
-    owner_key VARCHAR(128) NOT NULL COMMENT '源标识',
+    owner_key VARCHAR(128) NOT NULL DEFAULT '' COMMENT '源标识',
     session_id VARCHAR(128) NULL,
     agent_id VARCHAR(128) NULL,
     message_id VARCHAR(128) NULL,
@@ -2058,17 +2099,26 @@ CREATE TABLE IF NOT EXISTS runtime_search_documents (
     role VARCHAR(32) NULL,
     title_text VARCHAR(512) NULL,
     search_text MEDIUMTEXT NOT NULL COMMENT '只含提炼结论、用户输入、最终回复、Markdown 切块',
-    content_hash CHAR(64) NOT NULL,
+    content_hash CHAR(64) NOT NULL DEFAULT '',
     source_path VARCHAR(512) NULL,
     line_start INT NULL,
     line_end INT NULL,
     updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+    -- spec 034 第7批热点扩展列
+    article_id VARCHAR(80) NULL COMMENT '扩展列：热点文章',
+    title VARCHAR(1024) NULL COMMENT '扩展列：标题',
+    summary TEXT NULL COMMENT '扩展列：摘要',
+    body_text LONGTEXT NULL COMMENT '扩展列：正文',
     PRIMARY KEY (search_document_id),
     UNIQUE KEY uk_search_documents_owner_type_key (owner_type, owner_key),
     KEY idx_search_documents_owner_type (owner_user_id, owner_type),
     KEY idx_search_documents_owner_session (owner_user_id, session_id),
     KEY idx_search_documents_claim (claim_id),
-    FULLTEXT KEY ft_search_documents_text (search_text) WITH PARSER ngram
+    FULLTEXT KEY ft_search_documents_text (search_text) WITH PARSER ngram,
+    UNIQUE KEY uk_search_documents_article (article_id),
+    FULLTEXT KEY ft_search_title (title) WITH PARSER ngram,
+    FULLTEXT KEY ft_search_summary (summary) WITH PARSER ngram,
+    FULLTEXT KEY ft_search_body (body_text) WITH PARSER ngram
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='瘦搜索索引（spec 034 第4批，工具结果不进）';
 
 CREATE TABLE IF NOT EXISTS agent_session_memory_capture_deadlines (

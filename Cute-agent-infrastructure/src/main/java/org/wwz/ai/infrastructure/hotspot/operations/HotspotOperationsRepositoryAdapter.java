@@ -82,10 +82,10 @@ public class HotspotOperationsRepositoryAdapter implements HotspotOperationsRepo
         return jdbc.query("""
                 SELECT s.id, s.name, s.enabled, s.participation_mode, s.uses,
                        a.actor, a.reason, a.created_at, a.`before`, a.`after`
-                FROM hotspot_audit_log a
+                FROM runtime_events a
                 JOIN hotspot_source s ON a.subject = CONCAT('source:', s.id)
-                WHERE a.action = 'source.update' AND a.created_at >= ?
-                ORDER BY a.created_at, a.id
+                WHERE a.event_kind = 'audit' AND a.action = 'source.update' AND a.created_at >= ?
+                ORDER BY a.created_at, a.event_seq
                 """, (rs, rowNum) -> {
             List<String> uses = strings(rs.getString("uses"));
             boolean moduleOnly = "isolated".equals(rs.getString("participation_mode"))

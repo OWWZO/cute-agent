@@ -74,7 +74,7 @@ public class PublicReadNoModelCallTest extends HotspotMySqlTestSupport {
 
     @Before
     public void setUp() {
-        for (String table : List.of("hotspot_search_document", "hotspot_report",
+        for (String table : List.of("runtime_search_documents", "hotspot_report",
                 "hotspot_hot_ranking", "hotspot_publication", "hotspot_fact",
                 "hotspot_fact_article", "hotspot_story", "hotspot_article", "hotspot_source")) {
             jdbc.update("DELETE FROM " + table);
@@ -91,7 +91,7 @@ public class PublicReadNoModelCallTest extends HotspotMySqlTestSupport {
                 now.minus(Duration.ofHours(1)), 10L, 20L, "full", true, true,
                 "https://source.test/item-1");
         jdbc.update("""
-                INSERT INTO hotspot_search_document
+                INSERT INTO runtime_search_documents
                     (article_id, title, summary, body_text, search_text)
                 VALUES (?, ?, ?, ?, ?)
                 """, "item-1", "OpenAI 发布 GPT-5.2", "摘要", "OpenAI 正文",

@@ -7,7 +7,7 @@ import lombok.Data;
 import java.time.LocalDateTime;
 
 @Data
-@TableName("hotspot_translation_attempt")
+@TableName("runtime_work_items")
 public class HotspotTranslationAttemptPO {
     @TableId
     private String articleId;
@@ -16,4 +16,7 @@ public class HotspotTranslationAttemptPO {
     private String outcome;
     private String reason;
     private LocalDateTime updatedAt;
+    private String workClass = "translation";
+    private String source = "scheduler";
+    private String state;
 }

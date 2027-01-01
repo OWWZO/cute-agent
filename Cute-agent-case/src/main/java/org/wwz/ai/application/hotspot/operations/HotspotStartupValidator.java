@@ -15,24 +15,23 @@ import java.util.Set;
 public class HotspotStartupValidator {
 
     public static final Set<String> REQUIRED_TABLES = Set.of(
-            "hotspot_source", "hotspot_fetch_run",
+            "hotspot_source", "scheduler_jobs", "scheduler_job_runs",
             "hotspot_article", "hotspot_article_revision", "hotspot_article_discovery",
-            "hotspot_translation", "hotspot_translation_attempt", "hotspot_quote_translation",
+            "hotspot_translation", "hotspot_quote_translation",
             "hotspot_analysis", "hotspot_editorial_override", "hotspot_publication",
             "hotspot_selected_ledger", "hotspot_selected_state",
-            "hotspot_embedding", "hotspot_grouping_decision", "hotspot_grouping_override",
+            "hotspot_grouping_decision", "hotspot_grouping_override",
             "hotspot_fact", "hotspot_fact_article", "hotspot_story", "hotspot_story_alias",
             "hotspot_story_link", "hotspot_story_digest", "hotspot_story_signal",
             "hotspot_hot_ranking", "hotspot_story_heat_hourly",
             "hotspot_report", "hotspot_report_revision",
-            "hotspot_receipt", "hotspot_receipt_attempt", "hotspot_budget",
-            "hotspot_notify_target", "hotspot_delivery", "hotspot_delivery_lease",
-            "hotspot_audit_log", "hotspot_feedback", "hotspot_feedback_ban",
-            "hotspot_feedback_submission_state", "hotspot_ingest_event", "hotspot_setting",
-            "hotspot_job_run", "hotspot_selectbench_run", "hotspot_selectbench_result",
-            "hotspot_english_copy", "hotspot_discovery_push_state",
-            "hotspot_media_revocation", "hotspot_media_display",
-            "hotspot_job", "hotspot_search_document", "hotspot_cache_version");
+            "runtime_work_items", "runtime_outbox", "runtime_events", "runtime_llm_calls",
+            "runtime_search_documents", "memory_embeddings", "memory_embedding_models",
+            "runtime_derived_versions", "user_preferences", "feed_budgets",
+            "feed_interactions", "feed_interaction_restrictions",
+            "scheduler_delivery_targets", "scheduler_terminal_signals",
+            "hotspot_ingest_event", "hotspot_selectbench_run", "hotspot_selectbench_result",
+            "hotspot_english_copy", "hotspot_media_revocation", "hotspot_media_display");
 
     private final HotspotStartupCheckPort checkPort;
     private final HotspotProperties properties;
@@ -65,7 +64,7 @@ public class HotspotStartupValidator {
     private void validateNgramFulltext() {
         if (!checkPort.hasNgramFulltextOnSearchDocument()) {
             throw new IllegalStateException(
-                    "hotspot_search_document must have FULLTEXT ngram indexes before startup");
+                    "runtime_search_documents must have FULLTEXT ngram indexes before startup");
         }
     }
 

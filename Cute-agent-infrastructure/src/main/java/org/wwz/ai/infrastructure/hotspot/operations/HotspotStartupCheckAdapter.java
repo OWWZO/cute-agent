@@ -25,7 +25,7 @@ public class HotspotStartupCheckAdapter implements HotspotStartupCheckPort {
     public Set<String> existingTables() {
         List<String> tables = jdbcTemplate.queryForList(
                 "SELECT table_name FROM information_schema.tables "
-                        + "WHERE table_schema = DATABASE() AND table_name LIKE 'hotspot_%'",
+                        + "WHERE table_schema = DATABASE()",
                 String.class);
         return new LinkedHashSet<>(tables);
     }
@@ -34,7 +34,7 @@ public class HotspotStartupCheckAdapter implements HotspotStartupCheckPort {
     public boolean hasNgramFulltextOnSearchDocument() {
         Integer count = jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM information_schema.statistics "
-                        + "WHERE table_schema = DATABASE() AND table_name = 'hotspot_search_document' "
+                        + "WHERE table_schema = DATABASE() AND table_name = 'runtime_search_documents' "
                         + "AND index_type = 'FULLTEXT'",
                 Integer.class);
         return count != null && count >= 3;

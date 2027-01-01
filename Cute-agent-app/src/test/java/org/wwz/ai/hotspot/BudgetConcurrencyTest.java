@@ -73,9 +73,9 @@ public class BudgetConcurrencyTest extends HotspotMySqlTestSupport {
 
     @Before
     public void cleanTables() {
-        jdbc.update("DELETE FROM hotspot_receipt_attempt");
-        jdbc.update("DELETE FROM hotspot_receipt");
-        jdbc.update("DELETE FROM hotspot_budget");
+        jdbc.update("DELETE FROM runtime_work_items");
+        jdbc.update("DELETE FROM runtime_llm_calls");
+        jdbc.update("DELETE FROM feed_budgets");
     }
 
     @Test
@@ -114,7 +114,7 @@ public class BudgetConcurrencyTest extends HotspotMySqlTestSupport {
             }
             Assert.assertEquals(3, allowed);
             Assert.assertEquals(9, exhausted);
-            Assert.assertEquals(3, count("SELECT COUNT(*) FROM hotspot_receipt_attempt"));
+            Assert.assertEquals(3, count("SELECT COUNT(*) FROM runtime_work_items WHERE work_class = 'receipt_attempt'"));
         } finally {
             pool.shutdownNow();
         }
@@ -162,7 +162,7 @@ public class BudgetConcurrencyTest extends HotspotMySqlTestSupport {
         fixture.receipts.fail(second, "explicit failure");
 
         assertExhausted(() -> fixture.receipts.begin(request("retry-key")));
-        Assert.assertEquals(2, count("SELECT COUNT(*) FROM hotspot_receipt_attempt"));
+        Assert.assertEquals(2, count("SELECT COUNT(*) FROM runtime_work_items WHERE work_class = 'receipt_attempt'"));
     }
 
     private static Fixture fixture(int minute, int hour, int day) {
@@ -188,9 +188,9 @@ public class BudgetConcurrencyTest extends HotspotMySqlTestSupport {
 
     private static void insertAttempt(String service, Instant startedAt) {
         jdbc.update("""
-                INSERT INTO hotspot_receipt_attempt
-                    (receipt_id, attempt, service, origin, status, started_at)
-                VALUES (?, 1, ?, 'live', 'failed', ?)
+                INSERT INTO runtime_work_items
+                    (work_class, receipt_id, attempt, service, origin, status, started_at)
+                VALUES ('receipt_attempt', ?, 1, ?, 'live', 'failed', ?)
                 """, RECEIPT_IDS.incrementAndGet(), service,
                 LocalDateTime.ofInstant(startedAt, ZoneOffset.UTC));
     }

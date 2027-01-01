@@ -155,9 +155,9 @@ public class IdempotencyTest extends HotspotMySqlTestSupport {
 
     @Before
     public void cleanTables() {
-        for (String table : List.of("hotspot_receipt_attempt", "hotspot_receipt",
-                "hotspot_budget", "hotspot_job", "hotspot_ingest_event",
-                "hotspot_embedding", "hotspot_grouping_decision",
+        for (String table : List.of("runtime_work_items", "runtime_llm_calls",
+                "feed_budgets", "runtime_work_items", "hotspot_ingest_event",
+                "memory_embeddings", "hotspot_grouping_decision",
                 "hotspot_story_signal", "hotspot_fact_article", "hotspot_publication",
                 "hotspot_analysis", "hotspot_article_revision",
                 "hotspot_article_discovery", "hotspot_article", "hotspot_fact",
@@ -178,7 +178,7 @@ public class IdempotencyTest extends HotspotMySqlTestSupport {
         Assert.assertEquals(1, count("SELECT COUNT(*) FROM hotspot_article"));
         Assert.assertEquals(1, count("SELECT COUNT(*) FROM hotspot_article_revision"));
         Assert.assertEquals(1, count("SELECT COUNT(*) FROM hotspot_article_discovery"));
-        Assert.assertEquals(1, count("SELECT COUNT(*) FROM hotspot_job"));
+        Assert.assertEquals(1, count("SELECT COUNT(*) FROM runtime_work_items WHERE queue IS NOT NULL"));
         Assert.assertEquals(2, count("SELECT COUNT(*) FROM hotspot_ingest_event WHERE status = 'ok'"));
     }
 
@@ -194,9 +194,9 @@ public class IdempotencyTest extends HotspotMySqlTestSupport {
         queue.enqueue("content.extract-body", "article:a-1:1:extract",
                 Map.of("articleId", "changed"), 99, 9, now);
 
-        Assert.assertEquals(1, count("SELECT COUNT(*) FROM hotspot_job"));
+        Assert.assertEquals(1, count("SELECT COUNT(*) FROM runtime_work_items WHERE queue IS NOT NULL"));
         Map<String, Object> row = jdbc.queryForMap(
-                "SELECT status, attempts, locked_by, payload FROM hotspot_job WHERE id = ?",
+                "SELECT status, attempts, locked_by, payload FROM runtime_work_items WHERE legacy_id = ?",
                 claimed.getId());
         Assert.assertEquals("running", row.get("status"));
         Assert.assertEquals(1, ((Number) row.get("attempts")).intValue());
@@ -226,7 +226,7 @@ public class IdempotencyTest extends HotspotMySqlTestSupport {
         Assert.assertEquals(1, count("SELECT COUNT(*) FROM hotspot_story"));
         Assert.assertEquals(1, count("SELECT COUNT(*) FROM hotspot_fact_article"));
         Assert.assertEquals(1, count("SELECT COUNT(*) FROM hotspot_story_signal"));
-        Assert.assertEquals(1, count("SELECT COUNT(*) FROM hotspot_embedding"));
+        Assert.assertEquals(1, count("SELECT COUNT(*) FROM memory_embeddings WHERE kind IS NOT NULL"));
         Map<String, Object> grouping = jdbc.queryForMap(
                 "SELECT fact_id, story_id FROM hotspot_publication WHERE article_id = 'a-1'");
         Assert.assertEquals(factId.longValue(), ((Number) grouping.get("fact_id")).longValue());
@@ -255,10 +255,10 @@ public class IdempotencyTest extends HotspotMySqlTestSupport {
         Assert.assertTrue(second.isReplayed());
         Assert.assertEquals(first.getContent(), second.getContent());
         Assert.assertEquals(1, calls.get());
-        Assert.assertEquals(1, count("SELECT COUNT(*) FROM hotspot_receipt"));
-        Assert.assertEquals(1, count("SELECT COUNT(*) FROM hotspot_receipt_attempt"));
+        Assert.assertEquals(1, count("SELECT COUNT(*) FROM runtime_llm_calls WHERE logical_key IS NOT NULL"));
+        Assert.assertEquals(1, count("SELECT COUNT(*) FROM runtime_work_items WHERE work_class = 'receipt_attempt'"));
         Assert.assertEquals(ReceiptStatus.COMPLETED.value(), jdbc.queryForObject(
-                "SELECT status FROM hotspot_receipt WHERE logical_key = 'paid:idempotent'",
+                "SELECT status FROM runtime_llm_calls WHERE logical_key = 'paid:idempotent'",
                 String.class));
     }
 

@@ -1098,8 +1098,8 @@ public class HotspotPublicQueryRepositoryAdapter implements HotspotPublicQueryRe
                            OR EXISTS (SELECT 1 FROM hotspot_analysis an
                                       WHERE an.article_id = latest.article_id
                                         AND JSON_UNQUOTE(JSON_EXTRACT(an.output, '$.suppressOriginal')) = 'true')
-                           OR EXISTS (SELECT 1 FROM hotspot_audit_log al
-                                      WHERE al.subject = CONCAT('content:', latest.article_id)
+                           OR EXISTS (SELECT 1 FROM runtime_events al
+                                      WHERE al.event_kind = 'audit' AND al.subject = CONCAT('content:', latest.article_id)
                                         AND JSON_UNQUOTE(JSON_EXTRACT(al.`after`, '$.suppressOriginal')) = 'true')
                          THEN cur.payload
                          ELSE latest.payload
@@ -1158,19 +1158,24 @@ public class HotspotPublicQueryRepositoryAdapter implements HotspotPublicQueryRe
     @Override
     public String selectedLedgerEpoch() {
         List<String> rows = jdbc.query(
-                "SELECT JSON_UNQUOTE(JSON_EXTRACT(`value`, '$.epoch')) FROM hotspot_setting"
-                        + " WHERE `key` = 'selected_ledger_epoch'",
+                "SELECT JSON_UNQUOTE(JSON_EXTRACT(`value`, '$.epoch')) FROM user_preferences"
+                        + " WHERE preference_scope = 'hotspot_setting'"
+                        + " AND `key` = 'selected_ledger_epoch'",
                 (rs, rowNum) -> rs.getString(1));
         if (!rows.isEmpty() && rows.get(0) != null && !rows.get(0).isBlank()) {
             return rows.get(0);
         }
         String epoch = Long.toUnsignedString(java.util.concurrent.ThreadLocalRandom.current().nextLong(), 36)
                 .substring(0, 6);
-        jdbc.update("INSERT IGNORE INTO hotspot_setting (`key`, `value`) VALUES"
-                + " ('selected_ledger_epoch', JSON_OBJECT('epoch', ?))", epoch);
+        jdbc.update("INSERT IGNORE INTO user_preferences "
+                + "(preference_id, owner_user_id, preference_key, preference_value_json, "
+                + "preference_scope, `key`, `value`) VALUES (UUID(), NULL, 'selected_ledger_epoch', "
+                + "JSON_OBJECT('epoch', ?), 'hotspot_setting', 'selected_ledger_epoch', "
+                + "JSON_OBJECT('epoch', ?))", epoch, epoch);
         List<String> again = jdbc.query(
-                "SELECT JSON_UNQUOTE(JSON_EXTRACT(`value`, '$.epoch')) FROM hotspot_setting"
-                        + " WHERE `key` = 'selected_ledger_epoch'",
+                "SELECT JSON_UNQUOTE(JSON_EXTRACT(`value`, '$.epoch')) FROM user_preferences"
+                        + " WHERE preference_scope = 'hotspot_setting'"
+                        + " AND `key` = 'selected_ledger_epoch'",
                 (rs, rowNum) -> rs.getString(1));
         return again.isEmpty() ? epoch : again.get(0);
     }
@@ -1233,7 +1238,7 @@ public class HotspotPublicQueryRepositoryAdapter implements HotspotPublicQueryRe
     @Override
     public long currentCacheVersion(String scope) {
         List<Long> rows = jdbc.query(
-                "SELECT version FROM hotspot_cache_version WHERE scope = ?",
+                "SELECT version FROM runtime_derived_versions WHERE scope = ?",
                 (rs, rowNum) -> rs.getLong(1), scope);
         return rows.isEmpty() ? 0L : rows.get(0);
     }

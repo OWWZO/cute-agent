@@ -201,17 +201,32 @@ description: "Task list for 全库数据骨架对齐 Muse 式分域重构（spec
 
 **Independent Test**: 热点抓取、分析、发布、投递、重试、告警全走通用机制，任务状态统一视图可见。退出：热点私有基础设施表停写并删除。
 
-- [ ] T073 [P] [US6] 在 Cute-agent-app/src/main/resources/db/migrations/ 新增迁移建 scheduler_jobs、scheduler_job_runs、scheduler_cron_mutations、scheduler_scheduled_resume_registrations、scheduler_scheduled_resume_state、scheduler_terminal_signals、scheduler_delivery_targets、user_preferences、feed_budgets、runtime_derived_versions。验证：开发库建表成功。
-- [ ] T074 [US6] 热点 job、job_run、fetch_run 迁 scheduler 与 work items，涉及 Cute-agent-domain/ 热点领域与 Cute-agent-infrastructure/。验证：抓取与分析任务在统一视图可见。
-- [ ] T075 [US6] delivery、lease、receipt、attempt 迁 outbox 与 work lease，涉及 Cute-agent-infrastructure/ 投递链路。验证：投递重试与死信行为正确。
-- [ ] T076 [US6] search_document、embedding 迁通用搜索，setting 迁 preferences，audit_log 迁 events，cache_version 迁派生版本，涉及 Cute-agent-infrastructure/。验证：热点搜索与设置读写正确，审计在 events 可查。
-- [ ] T077 [US6] 翻译执行与反馈提交状态改 work item 与 outbox，涉及 Cute-agent-domain/ 热点领域。验证：翻译与反馈真实流程通过。
-- [ ] T078 [US6] 删除热点私有基础设施旧表与旧代码，涉及迁移与 Cute-agent-infrastructure/。验证：grep 私有基础设施表名零命中。
-- [ ] T079 [US6] HTTP 路由适配：/api/hotspot/admin/operations、/api/hotspot/admin/sources、/api/hotspot/ingest、/external/webhooks、/internal/events 改通用机制语义，涉及 Cute-agent-trigger/ 与 ui/src/。验证：热点运维界面真实流程通过。
-- [ ] T080 [US6] 补 scheduler 与投递测试：租约、重试、终态防重复，涉及各模块 src/test/。验证：测试全绿。
-- [ ] T081 [US6] 第 7 批真实浏览器验收：ego lite 开 localhost 标签页、Muse 浏览器扩展接管，代入用户走本批完整流程（热点抓取、分析、发布、投递、重试、告警全走通用机制，任务状态统一视图可见。退出：热点私有基础设施表停写并删除。），问题逐条记录修复后复验。验证：验收清单逐项通过并留记录。
-- [ ] T082 [US6] 第 7 批退出条件核对：对照 plan.md 第 7 批退出条件与 spec FR/SC 逐项核对，未过项清零才进下一批。验证：核对清单全勾。
-- [ ] T083 [US6] 第 7 批提交：Conventional Commits、中文说明、王身份 OWWZO 加 Co-authored-by Muse、直接提交 master、不 push，无关未提交改动不卷入。验证：git log 与 git status 核对，远端未同步。
+> 第 7 批实施记录（feat/034-batch7，基准 feat/034-batch6 0869e0ae5）：legacy 数值主键 +
+> canonical UUID 并存、现行功能字段暂留扩展列（沿前几批先例）；job/translation_attempt/
+> receipt_attempt/delivery_lease/feedback_submission_state 并入 runtime_work_items
+> （work_class 区分，state/attempt_count/lease 同步），job_run/fetch_run 并入
+> scheduler_job_runs（run_kind 派生），delivery 并入 runtime_outbox，receipt 并入
+> runtime_llm_calls，search_document 并入 runtime_search_documents（标题/摘要/正文
+> ngram 索引保留），embedding 并入 memory_embeddings + 模型登记，setting/
+> discovery_push_state 并入 user_preferences（scope 区分），audit_log 并入
+> runtime_events（event_kind=audit），cache_version 并入 runtime_derived_versions，
+> budget 并入 feed_budgets，notify_target 并入 scheduler_delivery_targets，
+> feedback/ban 并入 feed_interactions/feed_interaction_restrictions；scheduler_jobs
+> 以队列/定时任务名种子登记，cron_mutations/resume 两表只建结构，terminal_signals
+> 建表待终态通知接线；热点全局数据 owner 为空为系统，信源配置保留待第8批，
+> 文章向前抓不回填；T081/T082 待集中验收。
+
+- [x] T073 [P] [US6] 在 Cute-agent-app/src/main/resources/db/migrations/ 新增迁移建 scheduler_jobs、scheduler_job_runs、scheduler_cron_mutations、scheduler_scheduled_resume_registrations、scheduler_scheduled_resume_state、scheduler_terminal_signals、scheduler_delivery_targets、user_preferences、feed_budgets、runtime_derived_versions。验证：开发库建表成功。
+- [x] T074 [US6] 热点 job、job_run、fetch_run 迁 scheduler 与 work items，涉及 Cute-agent-domain/ 热点领域与 Cute-agent-infrastructure/。验证：抓取与分析任务在统一视图可见。
+- [x] T075 [US6] delivery、lease、receipt、attempt 迁 outbox 与 work lease，涉及 Cute-agent-infrastructure/ 投递链路。验证：投递重试与死信行为正确。
+- [x] T076 [US6] search_document、embedding 迁通用搜索，setting 迁 preferences，audit_log 迁 events，cache_version 迁派生版本，涉及 Cute-agent-infrastructure/。验证：热点搜索与设置读写正确，审计在 events 可查。
+- [x] T077 [US6] 翻译执行与反馈提交状态改 work item 与 outbox，涉及 Cute-agent-domain/ 热点领域。验证：翻译与反馈真实流程通过。
+- [x] T078 [US6] 删除热点私有基础设施旧表与旧代码，涉及迁移与 Cute-agent-infrastructure/。验证：grep 私有基础设施表名零命中。
+- [x] T079 [US6] HTTP 路由适配：/api/hotspot/admin/operations、/api/hotspot/admin/sources、/api/hotspot/ingest、/external/webhooks、/internal/events 改通用机制语义，涉及 Cute-agent-trigger/ 与 ui/src/。验证：热点运维界面真实流程通过。
+- [x] T080 [US6] 补 scheduler 与投递测试：租约、重试、终态防重复，涉及各模块 src/test/。验证：测试全绿。
+- [ ] T081 （待集中验收，本批不勾）[US6] 第 7 批真实浏览器验收：ego lite 开 localhost 标签页、Muse 浏览器扩展接管，代入用户走本批完整流程（热点抓取、分析、发布、投递、重试、告警全走通用机制，任务状态统一视图可见。退出：热点私有基础设施表停写并删除。），问题逐条记录修复后复验。验证：验收清单逐项通过并留记录。
+- [ ] T082 （待集中验收，本批不勾）[US6] 第 7 批退出条件核对：对照 plan.md 第 7 批退出条件与 spec FR/SC 逐项核对，未过项清零才进下一批。验证：核对清单全勾。
+- [x] T083 [US6] 第 7 批提交：Conventional Commits、中文说明、王身份 OWWZO 加 Co-authored-by Muse、提交叠放分支 feat/034-batch7、不合 master、不 push（王定节奏），无关未提交改动不卷入。验证：git log 与 git status 核对，远端未同步。
 
 ---
 
