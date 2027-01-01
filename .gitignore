@@ -144,3 +144,10 @@ docs/dev-ops/ubuntu/server-bundle/deploy.env
 docs/dev-ops/sql-bak/
 docs/dev-ops/mysql/sql/ai-agent-station-study.sql
 docs/dev-ops/mysql/sql/grafana.sql
+
+# 本地运行时垃圾不入库（2027-01-01 收尾）
+/autobots.db
+/runtime/hotspot/
+/scripts/.classpath.txt.bak-*
+/scripts/qa-asset-placeholder/
+/docs/reports/*.html
