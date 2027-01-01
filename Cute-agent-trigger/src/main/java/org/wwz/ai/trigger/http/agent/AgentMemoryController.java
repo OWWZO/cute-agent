@@ -68,8 +68,13 @@ public class AgentMemoryController {
         if (port == null) {
             return unavailable();
         }
+        // 编辑面不传 lines 时全量返回，杜绝默认 200 行截断后保存丢尾；
+        // 显式传 lines 才按行段读（与 Agent 工具面语义一致）。
+        if (lines == null) {
+            return ResponseEntity.ok(ok(port.getFull(UserRequestContext.requireUserId(), path)));
+        }
         return ResponseEntity.ok(ok(port.get(UserRequestContext.requireUserId(), path,
-                from == null ? 1 : from, lines == null ? 0 : lines)));
+                from == null ? 1 : from, lines)));
     }
 
     @PostMapping("/file")

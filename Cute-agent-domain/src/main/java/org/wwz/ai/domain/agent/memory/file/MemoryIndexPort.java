@@ -29,8 +29,11 @@ public interface MemoryIndexPort {
     /** 两层搜索：提炼结论在前、对话原文在后；原文只含用户输入与 Agent 最终回复。 */
     Map<String, Object> search(String ownerUserId, List<String> queries, int maxResults, double minScore);
 
-    /** 读记忆文件行段；路径穿越/越界拒绝。 */
+    /** 读记忆文件行段；路径穿越/越界拒绝。Agent 工具面默认 200 行。 */
     Map<String, Object> get(String ownerUserId, String path, int from, int lines);
+
+    /** 全量读记忆文件（编辑面专用）：不截断，保存回写不会丢尾。 */
+    Map<String, Object> getFull(String ownerUserId, String path);
 
     /** 溯源：claim ID、memory:// URI 或 MEMORY.md#L7。 */
     Map<String, Object> explain(String ownerUserId, String target);

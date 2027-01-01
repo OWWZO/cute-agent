@@ -20,6 +20,20 @@ async function api<T>(path: string, init?: RequestInit): Promise<T> {
   }) as Promise<T>;
 }
 
+/** 加载是否不完整：显式 truncated 或行段未覆盖全文都算截断，禁止保存回写。 */
+export function isTruncatedMemoryLoad(data: {
+  truncated?: boolean;
+  to?: number;
+  total_lines?: number;
+}): boolean {
+  return (
+    data.truncated === true ||
+    (typeof data.to === "number" &&
+      typeof data.total_lines === "number" &&
+      data.to < data.total_lines)
+  );
+}
+
 export default function MemoryPage() {
   const [files, setFiles] = useState<MemoryFile[]>([]);
   const [path, setPath] = useState("MEMORY.md");
@@ -30,6 +44,7 @@ export default function MemoryPage() {
   const [forgetQuery, setForgetQuery] = useState("");
   const [plan, setPlan] = useState<Record<string, unknown> | null>(null);
   const [message, setMessage] = useState("");
+  const [loadedTruncated, setLoadedTruncated] = useState(false);
 
   const loadFiles = useCallback(async () => {
     const data = await api<{ files: MemoryFile[] }>("/api/agent/memory/files");
@@ -38,10 +53,20 @@ export default function MemoryPage() {
 
   const loadFile = useCallback(async (p: string) => {
     setPath(p);
-    const data = await api<{ content: string }>(
-      `/api/agent/memory/file?path=${encodeURIComponent(p)}`,
-    );
+    // 不传 lines：后端全量返回。truncated/to 校验是第二道闸，
+    // 加载不完整时禁止保存，防止截断内容回写丢尾。
+    const data = await api<{
+      content: string;
+      truncated?: boolean;
+      to?: number;
+      total_lines?: number;
+    }>(`/api/agent/memory/file?path=${encodeURIComponent(p)}`);
+    const truncated = isTruncatedMemoryLoad(data);
+    setLoadedTruncated(truncated);
     setContent(data.content ?? "");
+    if (truncated) {
+      setMessage("文件加载不完整（已截断），为防丢尾已禁止保存，请刷新重试");
+    }
   }, []);
 
   useEffect(() => {
@@ -49,6 +74,10 @@ export default function MemoryPage() {
   }, [loadFiles, loadFile]);
 
   const save = async () => {
+    if (loadedTruncated) {
+      setMessage("文件加载不完整（已截断），为防丢尾已禁止保存，请刷新重试");
+      return;
+    }
     await api("/api/agent/memory/file", {
       method: "POST",
       body: JSON.stringify({ path, content }),

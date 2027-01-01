@@ -618,10 +618,38 @@ public class JdbcMemoryIndexService implements MemoryIndexPort {
         result.put("from", start);
         result.put("to", end);
         result.put("total_lines", all.length);
+        result.put("truncated", end < all.length);
         result.put("content", segment.toString());
         return result;
     }
 
+    @Override
+    public Map<String, Object> getFull(String ownerUserId, String path) {
+        String normalized = MemoryPaths.normalize(path);
+        if (normalized == null) {
+            throw new IllegalArgumentException(
+                    "path not allowed: only MEMORY.md and memory/**/*.md");
+        }
+        String content = readFile(ownerUserId, normalized);
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("path", normalized);
+        if (content == null) {
+            result.put("exists", false);
+            result.put("content", "");
+            result.put("total_lines", 0);
+            result.put("truncated", false);
+            return result;
+        }
+        // 编辑面全量：原文精确返回，不做行段截断，保存回写不丢尾。
+        result.put("exists", true);
+        result.put("from", 1);
+        int totalLines = content.replace("\r\n", "\n").split("\n", -1).length;
+        result.put("to", totalLines);
+        result.put("total_lines", totalLines);
+        result.put("truncated", false);
+        result.put("content", content);
+        return result;
+    }
     @Override
     public Map<String, Object> explain(String ownerUserId, String target) {
         if (target == null || target.isBlank()) {
