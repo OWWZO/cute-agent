@@ -89,8 +89,4 @@
         SELECT LAST_INSERT_ID()
     </select>
 
-    <insert id="insertOutbox">
-        INSERT INTO runtime_outbox (outbox_id, owner_user_id, event_seq, projection_kind, state, attempt_count, created_at)
-        VALUES (#{outboxId}, #{ownerUserId}, #{eventSeq}, #{projectionKind}, 'pending', 0, NOW(3))
-    </insert>
 </mapper>

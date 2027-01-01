@@ -5,7 +5,7 @@ import org.apache.ibatis.annotations.Param;
 
 /**
  * spec 034 第 1 批骨架 DAO：agent_agents / sessions 身份同步与
- * runtime_requests / runtime_events / agent_runtime_state / runtime_outbox 写入。
+ * runtime_requests / runtime_events / agent_runtime_state 写入。
  * 消息与上下文条目由上下文链 DAO 单写。owner 条件写死在 mapper SQL。
  */
 @Mapper
@@ -76,10 +76,6 @@ public interface ISkeletonLedgerDao {
 
     long queryLastInsertId();
 
-    int insertOutbox(@Param("outboxId") String outboxId,
-                     @Param("ownerUserId") String ownerUserId,
-                     @Param("eventSeq") long eventSeq,
-                     @Param("projectionKind") String projectionKind);
 
     /** 跨 owner 查询必须返回空：按 owner 查 agent（攻击用例）。 */
     String queryAgentIdByOwnerAndSession(@Param("ownerUserId") String ownerUserId,

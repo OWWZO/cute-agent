@@ -12,8 +12,9 @@ import java.util.UUID;
 
 /**
  * spec 034 第 1 批骨架写入：会话身份（sessions + agent_agents）与执行链路
- * canonical 记录（runtime_requests / runtime_events / agent_runtime_state /
- * runtime_outbox）。消息正文与上下文条目由上下文链单写（第 2 批），
+ * canonical 记录（runtime_requests / runtime_events / agent_runtime_state）。
+ * timeline 读模型已按 spec 删除、events 即真相源，不再产生无消费者的
+ * timeline outbox 事件。消息正文与上下文条目由上下文链单写（第 2 批），
  * 骨架不再复制 user/final 正文、不再分配 context seq。
  *
  * <p>与旧账本（dialogue_run / llm_invocation / tool_invocation）同事务写入；
@@ -65,7 +66,7 @@ public class SkeletonLedgerService {
         skeletonDao.updateAgentStatus(sessionId, statusOf(runStatus));
     }
 
-    /** run 启动：request + 事件 + outbox，同事务。用户消息正文由上下文链追加。 */
+    /** run 启动：request + 事件，同事务。用户消息正文由上下文链追加。 */
     @Transactional
     public void onRunStart(DialogueRun run) {
         if (skeletonDao == null || run == null || run.getSessionId() == null) {
@@ -84,10 +85,9 @@ public class SkeletonLedgerService {
         long eventSeq = appendEvent(owner, "message", "user_message", run.getSessionId(), agentId,
                 requestId, null, "user", "run-start:" + run.getRunUid());
         skeletonDao.advanceEventWatermark(agentId, eventSeq);
-        skeletonDao.insertOutbox(UUID.randomUUID().toString(), owner, eventSeq, "timeline");
     }
 
-    /** run 结束：事件 + outbox + agent 状态。最终回复正文由上下文链追加。 */
+    /** run 结束：事件 + agent 状态。最终回复正文由上下文链追加。 */
     @Transactional
     public void onRunFinish(DialogueRun run) {
         if (skeletonDao == null || run == null || run.getSessionId() == null) {
@@ -103,7 +103,6 @@ public class SkeletonLedgerService {
         long eventSeq = appendEvent(owner, "message", "assistant_final", run.getSessionId(), agentId,
                 requestId, null, "assistant", "run-finish:" + run.getRunUid());
         skeletonDao.advanceEventWatermark(agentId, eventSeq);
-        skeletonDao.insertOutbox(UUID.randomUUID().toString(), owner, eventSeq, "timeline");
         if (run.getStatus() != null) {
             skeletonDao.updateAgentStatus(run.getSessionId(), statusOf(run.getStatus()));
         }
@@ -126,7 +125,6 @@ public class SkeletonLedgerService {
         long eventSeq = appendEvent(owner, eventKind, itemKind, sessionId, agentId,
                 requestId, null, "tool".equals(eventKind) ? "tool" : "assistant", idempotencyKey);
         skeletonDao.advanceEventWatermark(agentId, eventSeq);
-        skeletonDao.insertOutbox(UUID.randomUUID().toString(), owner, eventSeq, "timeline");
     }
 
     private long appendEvent(String owner, String kind, String name, String sessionId, String agentId,
