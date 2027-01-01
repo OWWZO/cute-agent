@@ -1332,7 +1332,7 @@ describe("ZCode 对齐 · 专用工具卡", () => {
     expect(collapsed).toContain(
       "聚合检索「中国人平均每天工作时间 韩国人 日本人 对比 2024 2025」"
     );
-    expect(collapsed).toContain("14.0s");
+    expect(collapsed).toContain("14.0 秒");
     expect(collapsed).not.toContain("web-search-results");
     expect(collapsed).not.toContain("xiaohongshu.com");
 
@@ -1435,7 +1435,7 @@ describe("ZCode 对齐 · 专用工具卡", () => {
     );
     expect(html).toContain("阅读");
     expect(html).toContain("sgpjbg.com");
-    expect(html).toContain("5.8s");
+    expect(html).toContain("5.8 秒");
     expect(html).toContain('href="https://www.sgpjbg.com/baogao/123.html"');
     expect(html).toContain('target="_blank"');
     expect(html).toContain('rel="noopener noreferrer"');
