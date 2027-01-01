@@ -300,7 +300,7 @@ public class HotspotAdminRepositoryAdapter implements HotspotAdminPort, HotspotA
                     WHERE s.participation_mode = 'editorial'
                       AND a.discovered_at > UTC_TIMESTAMP(3) - INTERVAL 1 DAY) AS last_discovered_at,
                   (EXISTS (SELECT 1 FROM scheduler_job_runs f
-                             JOIN hotspot_source s ON s.id = f.source_id
+                             JOIN hotspot_source s ON s.id COLLATE utf8mb4_unicode_ci = f.source_id
                             WHERE f.run_kind = 'fetch' AND s.participation_mode = 'editorial' AND f.status = 'ok'
                               AND f.started_at > ?)
                    OR EXISTS (SELECT 1 FROM hotspot_source s

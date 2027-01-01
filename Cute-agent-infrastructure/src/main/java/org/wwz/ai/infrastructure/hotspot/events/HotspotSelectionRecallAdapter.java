@@ -36,7 +36,7 @@ public class HotspotSelectionRecallAdapter implements HotspotSelectionRecallPort
             LEFT JOIN hotspot_analysis an ON an.id = p.analysis_id
             LEFT JOIN hotspot_fact f ON f.id = p.fact_id
             LEFT JOIN memory_embeddings e
-                   ON e.kind = 'article' AND e.ref_id = p.article_id AND e.model = 'default'
+                   ON e.kind = 'article' AND e.ref_id = p.article_id COLLATE utf8mb4_unicode_ci AND e.model = 'default'
             """;
 
     private final JdbcTemplate jdbc;

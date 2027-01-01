@@ -250,7 +250,7 @@ public class HotspotContentRepositoryAdapter
                 SELECT a.id FROM hotspot_article a
                 JOIN hotspot_publication p ON p.article_id = a.id
                 LEFT JOIN hotspot_translation t ON t.article_id = a.id AND t.lang = 'zh'
-                LEFT JOIN runtime_work_items ta ON ta.work_class = 'translation' AND ta.article_id = a.id
+                LEFT JOIN runtime_work_items ta ON ta.work_class = 'translation' AND ta.article_id = a.id COLLATE utf8mb4_unicode_ci
                 WHERE p.selected = 1 AND p.visibility = 'public'
                   AND (a.language IS NULL OR LOWER(a.language) NOT LIKE 'zh%')
                   AND (t.article_id IS NULL OR t.complete = 0)

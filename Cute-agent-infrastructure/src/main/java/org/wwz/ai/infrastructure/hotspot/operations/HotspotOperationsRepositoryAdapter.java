@@ -83,7 +83,7 @@ public class HotspotOperationsRepositoryAdapter implements HotspotOperationsRepo
                 SELECT s.id, s.name, s.enabled, s.participation_mode, s.uses,
                        a.actor, a.reason, a.created_at, a.`before`, a.`after`
                 FROM runtime_events a
-                JOIN hotspot_source s ON a.subject = CONCAT('source:', s.id)
+                JOIN hotspot_source s ON a.subject = CONCAT('source:', s.id) COLLATE utf8mb4_unicode_ci
                 WHERE a.event_kind = 'audit' AND a.action = 'source.update' AND a.created_at >= ?
                 ORDER BY a.created_at, a.event_seq
                 """, (rs, rowNum) -> {
