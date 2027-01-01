@@ -188,8 +188,9 @@ description: "Task list for 全库数据骨架对齐 Muse 式分域重构（spec
 - [x] T067 [US6] 精品会话迁 spaces_shares、feed_units、feed_surface_state，封面改 resource 引用，涉及迁移、Cute-agent-domain/ 与 ui/src/。验证：精品会话分享真实流程通过。
 - [x] T068 [US6] HTTP 路由适配：/api/auth、/api/v1/admin/ai-client-api、/api/v1/admin/ai-client-model、/api/v1/admin/ai-client-tool-mcp、/api/v1/admin/mcp、/api/v1/admin/skills、/api/v1/admin/sub-agent-definitions、/api/v1/catalog、/api/agent/featured-conversations、/api/v1/admin/featured-conversations、/data 改新契约，涉及 Cute-agent-trigger/ 与 ui/src/。验证：登录、配置、问数、精品界面真实流程通过。
 - [x] T069 [US6] 补 identity 与 provider 测试：哈希迁移、密钥引用、探测 work item，涉及各模块 src/test/。验证：测试全绿，明文密钥数为 0。
-- [ ] T070 （待集中验收，本批不勾）[US6] 第 6 批真实浏览器验收：ego lite 开 localhost 标签页、Muse 浏览器扩展接管，代入用户走本批完整流程（登录、模型配置、MCP 工具、数据问数、精品会话分享真实流程全过；落盘无明文密钥。退出：基础域收编完成，明文密钥数为 0。），问题逐条记录修复后复验。验证：验收清单逐项通过并留记录。
-- [ ] T071 （待集中验收，本批不勾）[US6] 第 6 批退出条件核对：对照 plan.md 第 6 批退出条件与 spec FR/SC 逐项核对，未过项清零才进下一批。验证：核对清单全勾。
+- [x] T070[US6] 第 6 批真实浏览器验收：ego lite 开 localhost 标签页、Muse 浏览器扩展接管，代入用户走本批完整流程（登录、模型配置、MCP 工具、数据问数、精品会话分享真实流程全过；落盘无明文密钥。退出：基础域收编完成，明文密钥数为 0。），问题逐条记录修复后复验。验证：验收清单逐项通过并留记录。
+- [x] T071[US6] 第 6 批退出条件核对：对照 plan.md 第 6 批退出条件与 spec FR/SC 逐项核对，未过项清零才进下一批。验证：核对清单全勾。
+> T070/T071 集中验收（2027-01-01 合并 master 054200d27 后 ego lite 真实流程）：备份后迁移（identity_users 89、credentials 163、sessions 310、providers 5、provider_models 11、tool_servers 8、data_models 2、data_fields 27、feed_units/spaces_shares/feed_surface_state 各 17、sales_data 示例导入 9959，旧表清零）；注册第二账号、root 旧密码登录、模型配置页触发 5 个 provider 密钥重加密为 aes-gcm:v1（legacy 明文 0，主密钥 CUTE_SECRET_MASTER_KEY 已写入用户环境变量）、MCP 列表 8 条与增删、数据问数按 category 汇总与 DB 直查一致、精品列表 17 条与新发布会话详情、第二账号会话隔离与模型只读均通过。验收修复：迁移 4 处 JOIN 排序规则冲突（9932fd445）、主密钥系统属性置空显式禁用以隔离环境变量（e6446fc7a）、根 pom 登记 AutoService 处理器修复 clean 后问数数据源失效（3a617134d）。遗留偏差：存量 17 条精品会话历史已随第 1 批会话丢弃而 contentAvailable=false（新发布详情正常）；8 条 gpt-4o-mini 模型 api_id=1001 为迁移前孤儿；MCP 测试配置 transport_config 内含测试 Bearer 头（非 provider 密钥）；管理台响应仍回填明文 Key 供编辑（实施记录已登记，未做掩码）。
 - [x] T072 [US6] 第 6 批提交：Conventional Commits、中文说明、王身份 OWWZO 加 Co-authored-by Muse、提交叠放分支 feat/034-batch6、不合 master、不 push（王定节奏），无关未提交改动不卷入。验证：git log 与 git status 核对，远端未同步。
 
 ---
