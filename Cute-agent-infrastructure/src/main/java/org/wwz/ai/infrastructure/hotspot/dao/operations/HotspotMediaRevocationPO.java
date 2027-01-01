@@ -7,7 +7,7 @@ import lombok.Data;
 import java.time.LocalDateTime;
 
 @Data
-@TableName("hotspot_media_revocation")
+@TableName("feed_media_state")
 public class HotspotMediaRevocationPO {
     @TableId
     private String urlHash;

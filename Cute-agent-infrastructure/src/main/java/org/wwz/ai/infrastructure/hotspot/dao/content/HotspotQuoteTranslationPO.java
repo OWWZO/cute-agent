@@ -7,8 +7,13 @@ import lombok.Data;
 import java.time.LocalDateTime;
 
 @Data
-@TableName("hotspot_quote_translation")
+@TableName("feed_content_variants")
 public class HotspotQuoteTranslationPO {
+    private String sourceKind;
+    private String sourceKey;
+    private String locale;
+    private String variantKind = "quote_translation";
+    private String variantText;
     @TableId
     private String tweetId;
     private String textHash;

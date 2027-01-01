@@ -84,9 +84,9 @@ public class PublicReadingFlowTest extends HotspotMySqlTestSupport {
 
     @Before
     public void setUp() {
-        for (String table : List.of("runtime_search_documents", "hotspot_report",
-                "hotspot_hot_ranking", "hotspot_publication", "hotspot_fact",
-                "hotspot_fact_article", "hotspot_story", "hotspot_article", "hotspot_source")) {
+        for (String table : List.of("runtime_search_documents", "feed_reports",
+                "feed_rankings", "feed_publications", "feed_facts",
+                "feed_fact_articles", "feed_stories", "feed_articles", "ingest_sources")) {
             jdbc.update("DELETE FROM " + table);
         }
         Instant now = Instant.now();
@@ -109,7 +109,7 @@ public class PublicReadingFlowTest extends HotspotMySqlTestSupport {
                 "OpenAI 发布 GPT-5.2", "摘要一", "推荐理由一", "ai-models", 86,
                 now.minus(Duration.ofHours(1)), 10L, 20L, "full", true, true,
                 "https://source.test/item-1");
-        jdbc.update("UPDATE hotspot_publication SET tags = ? WHERE article_id = ?",
+        jdbc.update("UPDATE feed_publications SET tags = ? WHERE article_id = ?",
                 "[\"openai\",\"entity:openai\"]", "item-1");
         db.insertPublication("item-2", "source-2", "public", true, true,
                 "Anthropic 更新模型", "摘要二", "推荐理由二", "ai-models", 80,
@@ -243,9 +243,9 @@ public class PublicReadingFlowTest extends HotspotMySqlTestSupport {
 
     @Test
     public void anonymousReaderSeesEmptyStatesBeforeAnyContentIsPublished() throws Exception {
-        for (String table : List.of("runtime_search_documents", "hotspot_report",
-                "hotspot_hot_ranking", "hotspot_publication", "hotspot_fact",
-                "hotspot_fact_article", "hotspot_story", "hotspot_article", "hotspot_source")) {
+        for (String table : List.of("runtime_search_documents", "feed_reports",
+                "feed_rankings", "feed_publications", "feed_facts",
+                "feed_fact_articles", "feed_stories", "feed_articles", "ingest_sources")) {
             jdbc.update("DELETE FROM " + table);
         }
 

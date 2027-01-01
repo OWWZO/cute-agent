@@ -80,7 +80,7 @@ public class OperationsRecoveryTest extends HotspotMySqlTestSupport {
     @Before
     public void cleanTables() {
         for (String table : List.of("user_preferences", "runtime_work_items",
-                "runtime_outbox", "scheduler_delivery_targets", "hotspot_ingest_event",
+                "runtime_outbox", "scheduler_delivery_targets", "ingest_events",
                 "user_preferences", "runtime_events")) {
             jdbc.update("DELETE FROM " + table);
         }
@@ -120,9 +120,9 @@ public class OperationsRecoveryTest extends HotspotMySqlTestSupport {
     @Test
     public void cleanupRemovesRowsPastRetention() {
         Instant now = Instant.parse("2026-12-23T03:15:00Z");
-        jdbc.update("INSERT INTO hotspot_ingest_event (client, kind, status, created_at) "
+        jdbc.update("INSERT INTO ingest_events (client, kind, status, created_at) "
                 + "VALUES ('c','items','ok',?)", utc(now.minus(Duration.ofDays(91))));
-        jdbc.update("INSERT INTO hotspot_ingest_event (client, kind, status, created_at) "
+        jdbc.update("INSERT INTO ingest_events (client, kind, status, created_at) "
                 + "VALUES ('c','items','ok',?)", utc(now.minus(Duration.ofDays(10))));
         HotspotProperties properties = new HotspotProperties();
         Path media = Path.of(System.getProperty("java.io.tmpdir"), "hotspot-ops-media");
@@ -132,7 +132,7 @@ public class OperationsRecoveryTest extends HotspotMySqlTestSupport {
 
         Map<String, Integer> result = service.cleanup(now);
 
-        Assert.assertEquals(1, count("SELECT COUNT(*) FROM hotspot_ingest_event"));
+        Assert.assertEquals(1, count("SELECT COUNT(*) FROM ingest_events"));
         Assert.assertEquals(1, result.get("deletedIngestEvents").intValue());
         Assert.assertTrue(admin.findSetting(HotspotCleanupService.LAST_KEY).isPresent());
     }

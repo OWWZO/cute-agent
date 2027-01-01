@@ -665,7 +665,7 @@ export function MorePage() {
           {l("隐私说明", "Privacy")}
         </Link>
         <a
-          href="/api/hotspot/feed.xml"
+          href="/api/feed/feed.xml"
           target="_blank"
           rel="noopener noreferrer"
           className="inline-flex items-center gap-0.5 hover:text-action"

@@ -34,7 +34,7 @@ public class HotspotEnglishCopyRepositoryAdapter implements HotspotEnglishCopyRe
         }
         String marks = String.join(",", Collections.nCopies(zhTexts.size(), "?"));
         Map<String, String> out = new LinkedHashMap<>();
-        jdbc.query("SELECT zh, en FROM hotspot_english_copy WHERE zh IN (" + marks
+        jdbc.query("SELECT zh, en FROM feed_content_variants WHERE zh IN (" + marks
                         + ") AND en IS NOT NULL",
                 rs -> {
                     String zh = rs.getString("zh");
@@ -49,39 +49,43 @@ public class HotspotEnglishCopyRepositoryAdapter implements HotspotEnglishCopyRe
     @Override
     public void save(String zh, String en, String kind) {
         jdbc.update("""
-                INSERT INTO hotspot_english_copy (zh_hash, zh, kind, en, failures, updated_at)
-                VALUES (?,?,?,?,0,UTC_TIMESTAMP(3))
-                ON DUPLICATE KEY UPDATE en=VALUES(en), failures=0, updated_at=UTC_TIMESTAMP(3)
-                """, hash(zh), zh, kind == null ? "text" : kind, en);
+                INSERT INTO feed_content_variants
+                    (source_kind, source_key, locale, variant_kind, variant_text,
+                     zh_hash, zh, kind, en, failures, updated_at)
+                VALUES ('text', ?, 'en', 'english_copy', ?, ?, ?, ?, ?, 0, UTC_TIMESTAMP(3))
+                ON DUPLICATE KEY UPDATE en=VALUES(en), failures=0, updated_at=UTC_TIMESTAMP(3),
+                    variant_text=VALUES(variant_text)
+                """, hash(zh), en, hash(zh), zh, kind == null ? "text" : kind, en);
     }
 
     @Override
     public void recordFailure(String zh, String kind) {
         jdbc.update("""
-                INSERT INTO hotspot_english_copy (zh_hash, zh, kind, failures, updated_at)
-                VALUES (?,?,?,1,UTC_TIMESTAMP(3))
+                INSERT INTO feed_content_variants
+                    (source_kind, source_key, locale, variant_kind, zh_hash, zh, kind, failures, updated_at)
+                VALUES ('text', ?, 'en', 'english_copy', ?, ?, ?, 1, UTC_TIMESTAMP(3))
                 ON DUPLICATE KEY UPDATE failures=failures+1, updated_at=UTC_TIMESTAMP(3)
-                """, hash(zh), zh, kind == null ? "text" : kind);
+                """, hash(zh), hash(zh), zh, kind == null ? "text" : kind);
     }
 
     @Override
     public List<Untranslated> listUntranslatedPublicTexts(int limit) {
         return jdbc.query("""
                 SELECT DISTINCT t.zh, t.kind FROM (
-                  SELECT title AS zh, 'headline' AS kind FROM hotspot_publication
+                  SELECT title AS zh, 'headline' AS kind FROM feed_publications
                   WHERE selected = 1 AND visibility = 'public' AND title <> ''
                   UNION
-                  SELECT summary AS zh, 'text' AS kind FROM hotspot_publication
+                  SELECT summary AS zh, 'text' AS kind FROM feed_publications
                   WHERE selected = 1 AND visibility = 'public'
                     AND summary IS NOT NULL AND summary <> ''
                   UNION
-                  SELECT reason AS zh, 'text' AS kind FROM hotspot_publication
+                  SELECT reason AS zh, 'text' AS kind FROM feed_publications
                   WHERE selected = 1 AND visibility = 'public'
                     AND reason IS NOT NULL AND reason <> ''
                 ) t
-                WHERE NOT EXISTS (SELECT 1 FROM hotspot_english_copy c
+                WHERE NOT EXISTS (SELECT 1 FROM feed_content_variants c
                                   WHERE c.zh = t.zh AND c.en IS NOT NULL)
-                  AND NOT EXISTS (SELECT 1 FROM hotspot_english_copy c
+                  AND NOT EXISTS (SELECT 1 FROM feed_content_variants c
                                   WHERE c.zh = t.zh AND c.failures >= 3)
                 ORDER BY t.kind, t.zh
                 LIMIT ?

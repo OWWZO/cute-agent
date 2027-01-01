@@ -55,10 +55,10 @@ public class CleanupRetentionTest extends HotspotMySqlTestSupport {
     @Before
     public void cleanTables() {
         for (String table : java.util.List.of("scheduler_job_runs", "scheduler_job_runs",
-                "hotspot_ingest_event", "hotspot_story_heat_hourly", "hotspot_grouping_decision",
+                "ingest_events", "feed_story_heat_hourly", "feed_grouping_decisions",
                 "memory_embeddings", "runtime_outbox", "runtime_work_items",
                 "feed_interactions", "feed_interaction_restrictions", "runtime_work_items",
-                "hotspot_media_revocation", "runtime_llm_calls")) {
+                "feed_media_state", "runtime_llm_calls")) {
             jdbc.update("DELETE FROM " + table);
         }
     }
@@ -99,13 +99,13 @@ public class CleanupRetentionTest extends HotspotMySqlTestSupport {
         jdbc.update("INSERT INTO scheduler_job_runs (source_id, started_at, status) VALUES ('s2', ?, 'ok')",
                 utc(now.minus(Duration.ofDays(40))));
 
-        jdbc.update("INSERT INTO hotspot_ingest_event (client, kind, status, created_at) VALUES ('c','items','ok',?)",
+        jdbc.update("INSERT INTO ingest_events (client, kind, status, created_at) VALUES ('c','items','ok',?)",
                 utc(now.minus(Duration.ofDays(91))));
-        jdbc.update("INSERT INTO hotspot_ingest_event (client, kind, status, created_at) VALUES ('c','items','ok',?)",
+        jdbc.update("INSERT INTO ingest_events (client, kind, status, created_at) VALUES ('c','items','ok',?)",
                 utc(now.minus(Duration.ofDays(89))));
-        jdbc.update("INSERT INTO hotspot_story_heat_hourly (story_id, `hour`, heat) VALUES (1, ?, 1)",
+        jdbc.update("INSERT INTO feed_story_heat_hourly (story_id, `hour`, heat) VALUES (1, ?, 1)",
                 utc(now.minus(Duration.ofDays(31))));
-        jdbc.update("INSERT INTO hotspot_grouping_decision (article_id, verdict, created_at) VALUES ('a','NEW_FACT',?)",
+        jdbc.update("INSERT INTO feed_grouping_decisions (article_id, verdict, created_at) VALUES ('a','NEW_FACT',?)",
                 utc(now.minus(Duration.ofDays(91))));
         jdbc.update("""
                 INSERT INTO memory_embeddings (kind, ref_id, model, text_hash, created_at)
@@ -128,7 +128,7 @@ public class CleanupRetentionTest extends HotspotMySqlTestSupport {
                 utc(now.minus(Duration.ofDays(1))));
         jdbc.update("INSERT INTO runtime_work_items (work_class, source_hash, expires_at) VALUES ('feedback_submission','b2', ?)",
                 utc(now.minus(Duration.ofDays(1))));
-        jdbc.update("INSERT INTO hotspot_media_revocation (url_hash, expires_at) VALUES ('m1', ?)",
+        jdbc.update("INSERT INTO feed_media_state (url_hash, expires_at) VALUES ('m1', ?)",
                 utc(now.minus(Duration.ofDays(1))));
 
         jdbc.update("""
@@ -157,9 +157,9 @@ public class CleanupRetentionTest extends HotspotMySqlTestSupport {
         Assert.assertEquals(2, count("SELECT COUNT(*) FROM scheduler_job_runs WHERE run_kind = 'job'"));
         Assert.assertEquals(1, count("SELECT COUNT(*) FROM scheduler_job_runs WHERE run_kind = 'fetch' AND source_id='s1'"));
         Assert.assertEquals(1, count("SELECT COUNT(*) FROM scheduler_job_runs WHERE run_kind = 'fetch' AND source_id='s2'"));
-        Assert.assertEquals(1, count("SELECT COUNT(*) FROM hotspot_ingest_event"));
-        Assert.assertEquals(0, count("SELECT COUNT(*) FROM hotspot_story_heat_hourly"));
-        Assert.assertEquals(0, count("SELECT COUNT(*) FROM hotspot_grouping_decision"));
+        Assert.assertEquals(1, count("SELECT COUNT(*) FROM ingest_events"));
+        Assert.assertEquals(0, count("SELECT COUNT(*) FROM feed_story_heat_hourly"));
+        Assert.assertEquals(0, count("SELECT COUNT(*) FROM feed_grouping_decisions"));
         Assert.assertEquals(1, count("SELECT COUNT(*) FROM memory_embeddings WHERE kind IS NOT NULL"));
         Assert.assertTrue(jdbc.queryForObject(
                 "SELECT payload FROM runtime_outbox WHERE dedupe_key='d1'", String.class)
@@ -167,7 +167,7 @@ public class CleanupRetentionTest extends HotspotMySqlTestSupport {
         Assert.assertEquals(0, count("SELECT COUNT(*) FROM runtime_work_items WHERE work_class = 'delivery_lease'"));
         Assert.assertEquals(0, count("SELECT COUNT(*) FROM feed_interaction_restrictions WHERE restriction_kind = 'feedback_ban'"));
         Assert.assertEquals(0, count("SELECT COUNT(*) FROM runtime_work_items WHERE work_class = 'feedback_submission'"));
-        Assert.assertEquals(0, count("SELECT COUNT(*) FROM hotspot_media_revocation"));
+        Assert.assertEquals(0, count("SELECT COUNT(*) FROM feed_media_state"));
         Assert.assertNull(jdbc.queryForObject(
                 "SELECT screenshot_key FROM feed_interactions WHERE source_hash='h1'", String.class));
         Assert.assertFalse(Files.exists(oldScreenshot));

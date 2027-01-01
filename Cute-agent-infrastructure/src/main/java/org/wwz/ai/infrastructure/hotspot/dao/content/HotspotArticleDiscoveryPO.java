@@ -6,7 +6,7 @@ import lombok.Data;
 import java.time.LocalDateTime;
 
 @Data
-@TableName("hotspot_article_discovery")
+@TableName("ingest_discoveries")
 public class HotspotArticleDiscoveryPO {
     private String articleId;
     private String sourceId;

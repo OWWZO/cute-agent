@@ -19,7 +19,7 @@ import java.util.List;
 import java.util.Map;
 
 @RestController
-@RequestMapping("/api/hotspot/admin")
+@RequestMapping({"/api/hotspot/admin", "/api/feed/admin"})
 public class HotspotAdminSettingsController {
 
     private final HotspotAdminSettingsService service;

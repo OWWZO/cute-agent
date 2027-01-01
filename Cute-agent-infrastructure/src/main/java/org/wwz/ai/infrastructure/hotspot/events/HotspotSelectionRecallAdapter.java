@@ -30,11 +30,11 @@ public class HotspotSelectionRecallAdapter implements HotspotSelectionRecallPort
             """;
 
     private static final String REPORT_JOINS = """
-            FROM hotspot_publication p
-            JOIN hotspot_article a ON a.id = p.article_id
-            JOIN hotspot_source s ON s.id = p.source_id
-            LEFT JOIN hotspot_analysis an ON an.id = p.analysis_id
-            LEFT JOIN hotspot_fact f ON f.id = p.fact_id
+            FROM feed_publications p
+            JOIN feed_articles a ON a.id = p.article_id
+            JOIN ingest_sources s ON s.id = p.source_id
+            LEFT JOIN feed_analyses an ON an.id = p.analysis_id
+            LEFT JOIN feed_facts f ON f.id = p.fact_id
             LEFT JOIN memory_embeddings e
                    ON e.kind = 'article' AND e.ref_id = p.article_id AND e.model = 'default'
             """;
@@ -48,7 +48,7 @@ public class HotspotSelectionRecallAdapter implements HotspotSelectionRecallPort
     @Override
     public boolean factHasCard(long factId, String excludeArticleId, Instant now) {
         List<Integer> rows = jdbc.query("""
-                SELECT 1 FROM hotspot_publication
+                SELECT 1 FROM feed_publications
                 WHERE fact_id = ? AND article_id <> ?
                   AND selected = 1 AND visibility = 'public'
                   AND (visible_after IS NULL OR visible_after <= ?)

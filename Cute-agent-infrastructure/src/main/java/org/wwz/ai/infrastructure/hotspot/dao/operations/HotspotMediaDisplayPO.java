@@ -4,7 +4,7 @@ import com.baomidou.mybatisplus.annotation.TableName;
 import lombok.Data;
 
 @Data
-@TableName("hotspot_media_display")
+@TableName("media_items")
 public class HotspotMediaDisplayPO {
     private String urlHash;
     private String articleId;

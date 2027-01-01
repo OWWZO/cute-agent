@@ -107,8 +107,8 @@ public class HotspotPublicQueryRepositoryAdapter implements HotspotPublicQueryRe
             return searchRepository.count(query);
         }
         List<Object> args = new ArrayList<>();
-        StringBuilder sql = new StringBuilder("SELECT COUNT(*) FROM hotspot_publication p");
-        sql.append(" JOIN hotspot_source s ON s.id = p.source_id WHERE ");
+        StringBuilder sql = new StringBuilder("SELECT COUNT(*) FROM feed_publications p");
+        sql.append(" JOIN ingest_sources s ON s.id = p.source_id WHERE ");
         sql.append(publicScope(query, args));
         appendFilters(query, sql, args);
         if (!query.isSitePool()) {
@@ -125,8 +125,8 @@ public class HotspotPublicQueryRepositoryAdapter implements HotspotPublicQueryRe
     @Override
     public long countTodayPublicItems(ItemQuery query) {
         List<Object> args = new ArrayList<>();
-        StringBuilder sql = new StringBuilder("SELECT COUNT(*) FROM hotspot_publication p");
-        sql.append(" JOIN hotspot_source s ON s.id = p.source_id WHERE ");
+        StringBuilder sql = new StringBuilder("SELECT COUNT(*) FROM feed_publications p");
+        sql.append(" JOIN ingest_sources s ON s.id = p.source_id WHERE ");
         sql.append(publicScope(query, args));
         appendFilters(query, sql, args);
         ZoneId beijing = ZoneId.of("Asia/Shanghai");
@@ -142,7 +142,7 @@ public class HotspotPublicQueryRepositoryAdapter implements HotspotPublicQueryRe
     @Override
     public Instant maxPublicUpdatedAt() {
         Object value = jdbc.queryForObject(
-                "SELECT MAX(updated_at) FROM hotspot_publication WHERE eligible = 1", Object.class);
+                "SELECT MAX(updated_at) FROM feed_publications WHERE eligible = 1", Object.class);
         return HotspotPublicSql.instant(value);
     }
 
@@ -282,18 +282,18 @@ public class HotspotPublicQueryRepositoryAdapter implements HotspotPublicQueryRe
                 WITH base AS (
                   SELECT p.article_id, p.fact_id AS base_fact_id, p.sort_at, p.timeline_at, p.discovered_at,
                     CASE WHEN p.fact_id IS NOT NULL
-                      AND EXISTS (SELECT 1 FROM hotspot_fact_article fa
+                      AND EXISTS (SELECT 1 FROM feed_fact_articles fa
                                   WHERE fa.fact_id = p.fact_id AND fa.article_id = p.article_id
                                     AND fa.role <> 'mention')
-                      AND NOT EXISTS (SELECT 1 FROM hotspot_analysis ca
+                      AND NOT EXISTS (SELECT 1 FROM feed_analyses ca
                                       WHERE ca.id = p.analysis_id
                                         AND JSON_UNQUOTE(JSON_EXTRACT(ca.output, '$.scope')) = 'composite')
                     THEN p.fact_id END AS fact_id,
-                    EXISTS (SELECT 1 FROM hotspot_analysis ca
+                    EXISTS (SELECT 1 FROM feed_analyses ca
                             WHERE ca.id = p.analysis_id
                               AND JSON_UNQUOTE(JSON_EXTRACT(ca.output, '$.scope')) = 'composite') AS digest
-                  FROM hotspot_publication p
-                  JOIN hotspot_source s ON s.id = p.source_id
+                  FROM feed_publications p
+                  JOIN ingest_sources s ON s.id = p.source_id
                   WHERE p.visibility = 'public' AND p.selected = 1 AND p.visible_after <= ?
                 """ + filters + """
 
@@ -307,14 +307,14 @@ public class HotspotPublicQueryRepositoryAdapter implements HotspotPublicQueryRe
                     CASE WHEN f.story_id IS NULL THEN CONCAT('f', c.fact_id)
                          ELSE CONCAT('s', f.story_id, ':',
                            DATE_FORMAT(CONVERT_TZ(c.anchor_at, '+00:00', '+08:00'), '%Y-%m-%d')) END AS gk
-                  FROM fact_cards c JOIN hotspot_fact f ON f.id = c.fact_id
+                  FROM fact_cards c JOIN feed_facts f ON f.id = c.fact_id
                 ),
                 loose AS (
                   SELECT b.article_id, COALESCE(b.sort_at, b.timeline_at, b.discovered_at) AS anchor_at,
                     CASE WHEN b.digest THEN CONCAT('s', (
                       SELECT CASE WHEN COUNT(DISTINCT df.story_id) = 1 AND COUNT(*) = COUNT(df.story_id)
                                   THEN MIN(df.story_id) END
-                      FROM hotspot_fact_article dfa JOIN hotspot_fact df ON df.id = dfa.fact_id
+                      FROM feed_fact_articles dfa JOIN feed_facts df ON df.id = dfa.fact_id
                       WHERE dfa.article_id = b.article_id), ':',
                       DATE_FORMAT(CONVERT_TZ(COALESCE(b.sort_at, b.timeline_at, b.discovered_at),
                         '+00:00', '+08:00'), '%Y-%m-%d')) END AS host
@@ -352,10 +352,10 @@ public class HotspotPublicQueryRepositoryAdapter implements HotspotPublicQueryRe
         StringBuilder sql = new StringBuilder(HotspotPublicSql.ITEM_COLUMNS)
                 .append(" WHERE p.fact_id IN (").append(placeholders).append(")")
                 .append(" AND p.visibility = 'public' AND p.selected = 1 AND p.visible_after <= ?")
-                .append(" AND EXISTS (SELECT 1 FROM hotspot_fact_article fa")
+                .append(" AND EXISTS (SELECT 1 FROM feed_fact_articles fa")
                 .append(" WHERE fa.fact_id = p.fact_id AND fa.article_id = p.article_id")
                 .append(" AND fa.role <> 'mention')")
-                .append(" AND NOT EXISTS (SELECT 1 FROM hotspot_analysis ca")
+                .append(" AND NOT EXISTS (SELECT 1 FROM feed_analyses ca")
                 .append(" WHERE ca.id = p.analysis_id")
                 .append(" AND JSON_UNQUOTE(JSON_EXTRACT(ca.output, '$.scope')) = 'composite')");
         args.add(HotspotPublicSql.utc(query.getNow()));
@@ -374,13 +374,13 @@ public class HotspotPublicQueryRepositoryAdapter implements HotspotPublicQueryRe
         String placeholders = String.join(",", java.util.Collections.nCopies(factIds.size(), "?"));
         StringBuilder sql = new StringBuilder("""
                 SELECT DISTINCT f.id AS fact_id, p.article_id, p.source_id, p.timeline_at
-                FROM hotspot_fact f
-                JOIN hotspot_fact_article fa ON fa.fact_id = f.id
-                JOIN hotspot_publication p ON p.article_id = fa.article_id
-                JOIN hotspot_source s ON s.id = p.source_id
+                FROM feed_facts f
+                JOIN feed_fact_articles fa ON fa.fact_id = f.id
+                JOIN feed_publications p ON p.article_id = fa.article_id
+                JOIN ingest_sources s ON s.id = p.source_id
                 WHERE f.id IN (""").append(placeholders).append(")")
                 .append(" AND fa.role <> 'mention'")
-                .append(" AND NOT EXISTS (SELECT 1 FROM hotspot_analysis ca")
+                .append(" AND NOT EXISTS (SELECT 1 FROM feed_analyses ca")
                 .append(" WHERE ca.id = p.analysis_id")
                 .append(" AND JSON_UNQUOTE(JSON_EXTRACT(ca.output, '$.scope')) = 'composite')")
                 .append(" AND p.visibility = 'public' AND p.eligible = 1")
@@ -409,20 +409,20 @@ public class HotspotPublicQueryRepositoryAdapter implements HotspotPublicQueryRe
         if (publicId == null || publicId.isBlank() || publicId.length() > 128) {
             return Optional.empty();
         }
-        List<Long> direct = jdbc.query("SELECT id FROM hotspot_story WHERE public_id = ?",
+        List<Long> direct = jdbc.query("SELECT id FROM feed_stories WHERE public_id = ?",
                 (rs, rowNum) -> rs.getLong(1), publicId);
         Long storyId;
         if (!direct.isEmpty()) {
             storyId = direct.get(0);
         } else {
-            List<Long> aliases = jdbc.query("SELECT story_id FROM hotspot_story_alias WHERE public_id = ?",
+            List<Long> aliases = jdbc.query("SELECT story_id FROM feed_story_aliases WHERE public_id = ?",
                     (rs, rowNum) -> rs.getLong(1), publicId);
             if (aliases.isEmpty()) {
                 return Optional.of(StoryLookup.builder().kind(StoryLookup.Kind.NOT_FOUND).build());
             }
             storyId = aliases.get(0);
         }
-        List<Story> stories = jdbc.query("SELECT * FROM hotspot_story WHERE id = ?",
+        List<Story> stories = jdbc.query("SELECT * FROM feed_stories WHERE id = ?",
                 (rs, rowNum) -> mapStory(rs), storyId);
         if (stories.isEmpty()) {
             return Optional.of(StoryLookup.builder().kind(StoryLookup.Kind.NOT_FOUND).build());
@@ -437,7 +437,7 @@ public class HotspotPublicQueryRepositoryAdapter implements HotspotPublicQueryRe
         }
         Long targetId = current.getMergedInto();
         for (int depth = 0; depth < 16 && targetId != null; depth++) {
-            List<Story> next = jdbc.query("SELECT * FROM hotspot_story WHERE id = ?",
+            List<Story> next = jdbc.query("SELECT * FROM feed_stories WHERE id = ?",
                     (rs, rowNum) -> mapStory(rs), targetId);
             if (next.isEmpty()) {
                 return Optional.of(StoryLookup.builder().kind(StoryLookup.Kind.NOT_FOUND).build());
@@ -458,7 +458,7 @@ public class HotspotPublicQueryRepositoryAdapter implements HotspotPublicQueryRe
 
     @Override
     public Optional<Story> findStory(long storyId) {
-        List<Story> rows = jdbc.query("SELECT * FROM hotspot_story WHERE id = ?",
+        List<Story> rows = jdbc.query("SELECT * FROM feed_stories WHERE id = ?",
                 (rs, rowNum) -> mapStory(rs), storyId);
         return rows.isEmpty() ? Optional.empty() : Optional.of(rows.get(0));
     }
@@ -466,8 +466,8 @@ public class HotspotPublicQueryRepositoryAdapter implements HotspotPublicQueryRe
     @Override
     public List<PublicItem> listStoryReports(long storyId) {
         List<PublicItem> rows = jdbc.query(HotspotPublicSql.ITEM_COLUMNS + """
-                JOIN hotspot_fact_article story_fa ON story_fa.article_id = p.article_id
-                JOIN hotspot_fact story_f ON story_f.id = story_fa.fact_id
+                JOIN feed_fact_articles story_fa ON story_fa.article_id = p.article_id
+                JOIN feed_facts story_f ON story_f.id = story_fa.fact_id
                 WHERE story_f.story_id = ?
                   AND p.visibility = 'public' AND s.participation_mode = 'editorial'
                   AND (p.selected = 0 OR p.visible_after <= NOW(3))
@@ -504,11 +504,11 @@ public class HotspotPublicQueryRepositoryAdapter implements HotspotPublicQueryRe
                   AND p.visibility = 'public' AND p.selected = 1
                   AND p.visible_after <= ?
                   AND EXISTS (
-                      SELECT 1 FROM hotspot_fact_article fa
+                      SELECT 1 FROM feed_fact_articles fa
                       WHERE fa.fact_id = p.fact_id AND fa.article_id = p.article_id
                         AND fa.role <> 'mention'
                   )
-                  AND NOT EXISTS (SELECT 1 FROM hotspot_analysis ca
+                  AND NOT EXISTS (SELECT 1 FROM feed_analyses ca
                                   WHERE ca.id = p.analysis_id
                                     AND JSON_UNQUOTE(JSON_EXTRACT(ca.output, '$.scope')) = 'composite')
                 ORDER BY p.timeline_at DESC, p.article_id DESC
@@ -525,8 +525,8 @@ public class HotspotPublicQueryRepositoryAdapter implements HotspotPublicQueryRe
     public List<StoryLinkRecord> listStoryLinks(long storyId) {
         return jdbc.query("""
                 SELECT l.other_id, st.public_id, st.title, l.relation
-                FROM hotspot_story_link l
-                JOIN hotspot_story st ON st.id = l.other_id
+                FROM feed_story_links l
+                JOIN feed_stories st ON st.id = l.other_id
                 WHERE l.story_id = ? AND st.merged_into IS NULL
                 ORDER BY st.latest_at DESC, st.id DESC
                 LIMIT 8
@@ -540,9 +540,9 @@ public class HotspotPublicQueryRepositoryAdapter implements HotspotPublicQueryRe
         return jdbc.query("""
                 WITH judged AS (
                   SELECT DISTINCT l.other_id, d.id AS decision_id, d.article_id, d.fact_id
-                  FROM hotspot_story_link l
-                  JOIN hotspot_fact own ON own.story_id IN (l.story_id, l.other_id)
-                  JOIN hotspot_grouping_decision d ON d.fact_id = own.id
+                  FROM feed_story_links l
+                  JOIN feed_facts own ON own.story_id IN (l.story_id, l.other_id)
+                  JOIN feed_grouping_decisions d ON d.fact_id = own.id
                   JOIN JSON_TABLE(
                     CASE WHEN JSON_TYPE(d.candidates) = 'ARRAY' THEN d.candidates ELSE JSON_ARRAY() END,
                     '$[*]' COLUMNS (
@@ -551,7 +551,7 @@ public class HotspotPublicQueryRepositoryAdapter implements HotspotPublicQueryRe
                       confidence DOUBLE PATH '$.confidence'
                     )
                   ) candidate_json ON TRUE
-                  JOIN hotspot_fact candidate ON candidate.id = candidate_json.fact_id
+                  JOIN feed_facts candidate ON candidate.id = candidate_json.fact_id
                   WHERE l.story_id = ?
                     AND d.verdict IN ('same-fact', 'same-card', 'same-url',
                                       'new-fact-in-story', 'new-story')
@@ -562,7 +562,7 @@ public class HotspotPublicQueryRepositoryAdapter implements HotspotPublicQueryRe
                 ),
                 latest AS (
                   SELECT d.article_id, MAX(d.id) AS decision_id
-                  FROM hotspot_grouping_decision d
+                  FROM feed_grouping_decisions d
                   WHERE d.article_id IN (SELECT article_id FROM judged)
                     AND d.verdict <> 'kept'
                   GROUP BY d.article_id
@@ -574,33 +574,33 @@ public class HotspotPublicQueryRepositoryAdapter implements HotspotPublicQueryRe
                       AND s.participation_mode = 'editorial'
                       AND (p.selected = 0 OR p.visible_after <= ?)
                       AND COALESCE((SELECT JSON_UNQUOTE(JSON_EXTRACT(la.output, '$.scope'))
-                                    FROM hotspot_analysis la
+                                    FROM feed_analyses la
                                     WHERE la.article_id = j.article_id
                                     ORDER BY la.input_revision DESC, la.id DESC LIMIT 1), '') <> 'composite'
-                      AND EXISTS (SELECT 1 FROM hotspot_fact_article fa
+                      AND EXISTS (SELECT 1 FROM feed_fact_articles fa
                                   WHERE fa.article_id = j.article_id AND fa.fact_id = j.fact_id
                                     AND fa.role IN ('primary', 'report'))
                       THEN 1 ELSE 0 END) AS valid
                   FROM judged j
                   JOIN latest ON latest.article_id = j.article_id
-                  LEFT JOIN hotspot_publication p ON p.article_id = j.article_id
-                  LEFT JOIN hotspot_source s ON s.id = p.source_id
+                  LEFT JOIN feed_publications p ON p.article_id = j.article_id
+                  LEFT JOIN ingest_sources s ON s.id = p.source_id
                   GROUP BY j.other_id, j.article_id
                 )
                 SELECT l.other_id, st.public_id, st.title, l.relation
-                FROM hotspot_story_link l
-                JOIN hotspot_story st ON st.id = l.other_id AND st.merged_into IS NULL
+                FROM feed_story_links l
+                JOIN feed_stories st ON st.id = l.other_id AND st.merged_into IS NULL
                 LEFT JOIN evidence ev ON ev.other_id = l.other_id
                 WHERE l.story_id = ?
                   AND EXISTS (
-                    SELECT 1 FROM hotspot_fact f
-                    JOIN hotspot_fact_article fa ON fa.fact_id = f.id
-                    JOIN hotspot_publication p ON p.article_id = fa.article_id
-                    JOIN hotspot_source s ON s.id = p.source_id
+                    SELECT 1 FROM feed_facts f
+                    JOIN feed_fact_articles fa ON fa.fact_id = f.id
+                    JOIN feed_publications p ON p.article_id = fa.article_id
+                    JOIN ingest_sources s ON s.id = p.source_id
                     WHERE f.story_id = st.id AND fa.role <> 'mention'
                       AND p.visibility = 'public' AND s.participation_mode = 'editorial'
                       AND (p.selected = 0 OR p.visible_after <= ?)
-                      AND NOT EXISTS (SELECT 1 FROM hotspot_analysis ca
+                      AND NOT EXISTS (SELECT 1 FROM feed_analyses ca
                                       WHERE ca.id = p.analysis_id
                                         AND JSON_UNQUOTE(JSON_EXTRACT(ca.output, '$.scope')) = 'composite')
                   )
@@ -632,24 +632,24 @@ public class HotspotPublicQueryRepositoryAdapter implements HotspotPublicQueryRe
                   s.id AS source_id,
                   ss.observed_at,
                   s.created_at AS source_since
-                FROM hotspot_story_signal ss
-                JOIN hotspot_article a ON a.id = ss.article_id
-                JOIN hotspot_source s ON s.id = a.source_id
-                LEFT JOIN hotspot_publication p ON p.article_id = ss.article_id
+                FROM feed_story_signals ss
+                JOIN feed_articles a ON a.id = ss.article_id
+                JOIN ingest_sources s ON s.id = a.source_id
+                LEFT JOIN feed_publications p ON p.article_id = ss.article_id
                 WHERE ss.story_id = ? AND ss.observed_at <= ?
                   AND s.participation_mode <> 'isolated'
                   AND COALESCE(p.visibility, 'public') <> 'withdrawn'
-                  AND NOT EXISTS (SELECT 1 FROM hotspot_editorial_override eo
+                  AND NOT EXISTS (SELECT 1 FROM feed_editorial_overrides eo
                                   WHERE eo.article_id = ss.article_id AND eo.visibility = 'withdrawn')
-                  AND NOT EXISTS (SELECT 1 FROM hotspot_grouping_override go
+                  AND NOT EXISTS (SELECT 1 FROM feed_grouping_overrides go
                                   WHERE go.article_id = ss.article_id AND go.mode = 'standalone')
                   AND (s.participation_mode <> 'editorial' OR EXISTS (
-                        SELECT 1 FROM hotspot_fact_article fa
-                        JOIN hotspot_fact f ON f.id = fa.fact_id
-                        JOIN hotspot_publication p2 ON p2.article_id = fa.article_id
+                        SELECT 1 FROM feed_fact_articles fa
+                        JOIN feed_facts f ON f.id = fa.fact_id
+                        JOIN feed_publications p2 ON p2.article_id = fa.article_id
                         WHERE fa.article_id = ss.article_id AND f.story_id = ss.story_id
                           AND fa.role <> 'mention'
-                          AND NOT EXISTS (SELECT 1 FROM hotspot_analysis ca
+                          AND NOT EXISTS (SELECT 1 FROM feed_analyses ca
                                           WHERE ca.id = p2.analysis_id
                                             AND JSON_UNQUOTE(JSON_EXTRACT(ca.output, '$.scope')) = 'composite')
                   ))
@@ -666,7 +666,7 @@ public class HotspotPublicQueryRepositoryAdapter implements HotspotPublicQueryRe
     public List<StoryHeatRow> listStoryHeatHours(long storyId, Instant from, Instant to) {
         return jdbc.query("""
                 SELECT `hour`, heat, participants
-                FROM hotspot_story_heat_hourly
+                FROM feed_story_heat_hourly
                 WHERE story_id = ? AND complete = 1 AND `hour` > ? AND `hour` <= ?
                 ORDER BY `hour` ASC
                 """, (rs, rowNum) -> new StoryHeatRow(
@@ -679,7 +679,7 @@ public class HotspotPublicQueryRepositoryAdapter implements HotspotPublicQueryRe
     public List<SourceClock> listSourceClocks() {
         return jdbc.query("""
                 SELECT id, last_ok_at, interval_minutes
-                FROM hotspot_source
+                FROM ingest_sources
                 WHERE enabled = 1 AND kind IN ('rss', 'web_list', 'json_list', 'x_search')
                 """, (rs, rowNum) -> new SourceClock(
                 rs.getString("id"), HotspotPublicSql.instant(rs.getObject("last_ok_at")),
@@ -697,19 +697,19 @@ public class HotspotPublicQueryRepositoryAdapter implements HotspotPublicQueryRe
                 SELECT ss.story_id, s.id AS source_id, s.name,
                   CASE WHEN s.icon_url IS NOT NULL THEN s.icon_url ELSE (
                     SELECT JSON_UNQUOTE(JSON_EXTRACT(a.x_post, '$.avatarUrl'))
-                    FROM hotspot_story_signal ss2
-                    JOIN hotspot_article a ON a.id = ss2.article_id
+                    FROM feed_story_signals ss2
+                    JOIN feed_articles a ON a.id = ss2.article_id
                     WHERE ss2.story_id = ss.story_id AND ss2.source_id = s.id
                       AND a.x_post IS NOT NULL
                       AND JSON_CONTAINS_PATH(a.x_post, 'one', '$.avatarUrl')
-                      AND NOT EXISTS (SELECT 1 FROM hotspot_publication p
+                      AND NOT EXISTS (SELECT 1 FROM feed_publications p
                                       WHERE p.article_id = a.id
                                         AND (p.suppress_original = 1 OR p.visibility <> 'public'))
                     ORDER BY a.discovered_at DESC, a.id DESC LIMIT 1
                   ) END AS icon
                 FROM (SELECT DISTINCT story_id, source_id
-                      FROM hotspot_story_signal WHERE story_id IN (%s)) ss
-                JOIN hotspot_source s ON s.id = ss.source_id
+                      FROM feed_story_signals WHERE story_id IN (%s)) ss
+                JOIN ingest_sources s ON s.id = ss.source_id
                 """.formatted(placeholders), (rs, rowNum) -> new StoryParticipantFace(
                 rs.getLong("story_id"), rs.getString("source_id"),
                 rs.getString("name"), rs.getString("icon")), args.toArray());
@@ -719,7 +719,7 @@ public class HotspotPublicQueryRepositoryAdapter implements HotspotPublicQueryRe
     public Optional<StoryDigestSnapshot> findStoryDigest(long storyId, int digestVersion) {
         List<StoryDigestSnapshot> rows = jdbc.query("""
                 SELECT version, digest, article_ids, inputs_hash
-                FROM hotspot_story_digest
+                FROM feed_story_digests
                 WHERE story_id = ? AND (version = ? OR ? = 0)
                 ORDER BY version DESC LIMIT 1
                 """, (rs, rowNum) -> new StoryDigestSnapshot(
@@ -745,11 +745,11 @@ public class HotspotPublicQueryRepositoryAdapter implements HotspotPublicQueryRe
         sql.append(") AND p.visibility = 'public' AND p.eligible = 1"
                 + " AND (p.selected = 0 OR p.visible_after <= ?)");
         args.add(HotspotPublicSql.utc(query.getNow()));
-        sql.append(" AND NOT EXISTS (SELECT 1 FROM hotspot_analysis ca"
+        sql.append(" AND NOT EXISTS (SELECT 1 FROM feed_analyses ca"
                 + " WHERE ca.id = p.analysis_id"
                 + " AND JSON_UNQUOTE(JSON_EXTRACT(ca.output, '$.scope')) = 'composite')");
         sql.append(" AND EXISTS ("
-                + "SELECT 1 FROM hotspot_fact_article fa WHERE fa.fact_id = p.fact_id"
+                + "SELECT 1 FROM feed_fact_articles fa WHERE fa.fact_id = p.fact_id"
                 + " AND fa.article_id = p.article_id AND fa.role <> 'mention')");
         appendFilters(query, sql, args);
         sql.append(" ORDER BY p.timeline_at DESC, p.article_id ASC LIMIT ?");
@@ -764,7 +764,7 @@ public class HotspotPublicQueryRepositoryAdapter implements HotspotPublicQueryRe
             return Optional.empty();
         }
         List<Long> rows = jdbc.query(
-                "SELECT id FROM hotspot_fact WHERE public_id = ?",
+                "SELECT id FROM feed_facts WHERE public_id = ?",
                 (rs, rowNum) -> rs.getLong(1), publicFactId);
         return rows.isEmpty() ? Optional.empty() : Optional.of(rows.get(0));
     }
@@ -788,22 +788,22 @@ public class HotspotPublicQueryRepositoryAdapter implements HotspotPublicQueryRe
                        members.first_report_at,
                        COALESCE(members.latest_at, st.latest_at) AS latest_at,
                        members.report_count, members.source_count
-                FROM hotspot_story st
+                FROM feed_stories st
                 JOIN (
                     SELECT f.story_id,
                            COUNT(DISTINCT p.article_id) AS report_count,
                            COUNT(DISTINCT p.source_id) AS source_count,
                            MIN(CASE WHEN fa.role <> 'mention'
                                      AND NOT EXISTS (
-                                         SELECT 1 FROM hotspot_analysis ca
+                                         SELECT 1 FROM feed_analyses ca
                                          WHERE ca.id = p.analysis_id
                                            AND JSON_UNQUOTE(JSON_EXTRACT(ca.output, '$.scope')) = 'composite')
                                     THEN COALESCE(p.published_at, p.discovered_at) END) AS first_report_at,
                            MAX(COALESCE(p.published_at, p.discovered_at)) AS latest_at
-                    FROM hotspot_fact f
-                    JOIN hotspot_fact_article fa ON fa.fact_id = f.id
-                    JOIN hotspot_publication p ON p.article_id = fa.article_id
-                    JOIN hotspot_source s ON s.id = p.source_id
+                    FROM feed_facts f
+                    JOIN feed_fact_articles fa ON fa.fact_id = f.id
+                    JOIN feed_publications p ON p.article_id = fa.article_id
+                    JOIN ingest_sources s ON s.id = p.source_id
                     WHERE p.visibility = 'public' AND s.participation_mode = 'editorial'
                       AND (p.selected = 0 OR p.visible_after <= NOW(3))
                     GROUP BY f.story_id
@@ -811,13 +811,13 @@ public class HotspotPublicQueryRepositoryAdapter implements HotspotPublicQueryRe
                 WHERE st.merged_into IS NULL
                   AND members.source_count >= 2
                   AND EXISTS (
-                      SELECT 1 FROM hotspot_fact f2
-                      JOIN hotspot_fact_article fa2 ON fa2.fact_id = f2.id
-                      JOIN hotspot_publication p2 ON p2.article_id = fa2.article_id
-                      JOIN hotspot_source s2 ON s2.id = p2.source_id
+                      SELECT 1 FROM feed_facts f2
+                      JOIN feed_fact_articles fa2 ON fa2.fact_id = f2.id
+                      JOIN feed_publications p2 ON p2.article_id = fa2.article_id
+                      JOIN ingest_sources s2 ON s2.id = p2.source_id
                       WHERE f2.story_id = st.id AND fa2.role <> 'mention'
                         AND NOT EXISTS (
-                            SELECT 1 FROM hotspot_analysis ca2
+                            SELECT 1 FROM feed_analyses ca2
                             WHERE ca2.id = p2.analysis_id
                               AND JSON_UNQUOTE(JSON_EXTRACT(ca2.output, '$.scope')) = 'composite')
                         AND p2.visibility = 'public' AND p2.eligible = 1
@@ -836,26 +836,26 @@ public class HotspotPublicQueryRepositoryAdapter implements HotspotPublicQueryRe
     public long countPublicStories() {
         Long count = jdbc.queryForObject("""
                 SELECT COUNT(*)
-                FROM hotspot_story st
+                FROM feed_stories st
                 JOIN (
                     SELECT f.story_id, COUNT(DISTINCT p.source_id) AS source_count
-                    FROM hotspot_fact f
-                    JOIN hotspot_fact_article fa ON fa.fact_id = f.id
-                    JOIN hotspot_publication p ON p.article_id = fa.article_id
-                    JOIN hotspot_source s ON s.id = p.source_id
+                    FROM feed_facts f
+                    JOIN feed_fact_articles fa ON fa.fact_id = f.id
+                    JOIN feed_publications p ON p.article_id = fa.article_id
+                    JOIN ingest_sources s ON s.id = p.source_id
                     WHERE p.visibility = 'public' AND s.participation_mode = 'editorial'
                       AND (p.selected = 0 OR p.visible_after <= NOW(3))
                     GROUP BY f.story_id
                 ) members ON members.story_id = st.id
                 WHERE st.merged_into IS NULL AND members.source_count >= 2
                   AND EXISTS (
-                      SELECT 1 FROM hotspot_fact f2
-                      JOIN hotspot_fact_article fa2 ON fa2.fact_id = f2.id
-                      JOIN hotspot_publication p2 ON p2.article_id = fa2.article_id
-                      JOIN hotspot_source s2 ON s2.id = p2.source_id
+                      SELECT 1 FROM feed_facts f2
+                      JOIN feed_fact_articles fa2 ON fa2.fact_id = f2.id
+                      JOIN feed_publications p2 ON p2.article_id = fa2.article_id
+                      JOIN ingest_sources s2 ON s2.id = p2.source_id
                       WHERE f2.story_id = st.id AND fa2.role <> 'mention'
                         AND NOT EXISTS (
-                            SELECT 1 FROM hotspot_analysis ca2
+                            SELECT 1 FROM feed_analyses ca2
                             WHERE ca2.id = p2.analysis_id
                               AND JSON_UNQUOTE(JSON_EXTRACT(ca2.output, '$.scope')) = 'composite')
                         AND p2.visibility = 'public' AND p2.eligible = 1
@@ -877,21 +877,21 @@ public class HotspotPublicQueryRepositoryAdapter implements HotspotPublicQueryRe
                 SELECT st.public_id, p.article_id, st.title AS story_title, p.url,
                        s.name AS source_name,
                        (SELECT MAX(COALESCE(p3.published_at, p3.discovered_at))
-                        FROM hotspot_fact f3
-                        JOIN hotspot_fact_article fa3 ON fa3.fact_id = f3.id
-                        JOIN hotspot_publication p3 ON p3.article_id = fa3.article_id
-                        JOIN hotspot_source s3 ON s3.id = p3.source_id
+                        FROM feed_facts f3
+                        JOIN feed_fact_articles fa3 ON fa3.fact_id = f3.id
+                        JOIN feed_publications p3 ON p3.article_id = fa3.article_id
+                        JOIN ingest_sources s3 ON s3.id = p3.source_id
                         WHERE f3.story_id = st.id AND fa3.role <> 'mention'
-                          AND NOT EXISTS (SELECT 1 FROM hotspot_analysis ca3
+                          AND NOT EXISTS (SELECT 1 FROM feed_analyses ca3
                                           WHERE ca3.id = p3.analysis_id
                                             AND JSON_UNQUOTE(JSON_EXTRACT(ca3.output, '$.scope')) = 'composite')
                           AND p3.visibility = 'public' AND p3.eligible = 1
                           AND (p3.selected = 0 OR p3.visible_after <= ?)) AS latest_at
-                FROM hotspot_fact f
-                JOIN hotspot_story st ON st.id = f.story_id
-                JOIN hotspot_fact_article fa ON fa.fact_id = f.id
-                JOIN hotspot_publication p ON p.article_id = fa.article_id
-                JOIN hotspot_source s ON s.id = p.source_id
+                FROM feed_facts f
+                JOIN feed_stories st ON st.id = f.story_id
+                JOIN feed_fact_articles fa ON fa.fact_id = f.id
+                JOIN feed_publications p ON p.article_id = fa.article_id
+                JOIN ingest_sources s ON s.id = p.source_id
                 WHERE st.merged_into IS NULL
                   AND st.public_id IN (""");
         args.add(HotspotPublicSql.utc(now));
@@ -905,7 +905,7 @@ public class HotspotPublicQueryRepositoryAdapter implements HotspotPublicQueryRe
             args.add(representativeItemIds.get(i));
         }
         sql.append(") AND fa.role <> 'mention'"
-                + " AND NOT EXISTS (SELECT 1 FROM hotspot_analysis ca"
+                + " AND NOT EXISTS (SELECT 1 FROM feed_analyses ca"
                 + " WHERE ca.id = p.analysis_id"
                 + " AND JSON_UNQUOTE(JSON_EXTRACT(ca.output, '$.scope')) = 'composite')"
                 + " AND p.visibility = 'public' AND p.eligible = 1"
@@ -934,7 +934,7 @@ public class HotspotPublicQueryRepositoryAdapter implements HotspotPublicQueryRe
         List<Object> args = new ArrayList<>();
         StringBuilder sql = new StringBuilder("""
                 SELECT p.fact_id, p.article_id, p.title
-                FROM hotspot_publication p
+                FROM feed_publications p
                 WHERE p.fact_id IN (""");
         for (int i = 0; i < factIds.size(); i++) {
             sql.append(i == 0 ? "?" : ",?");
@@ -955,9 +955,9 @@ public class HotspotPublicQueryRepositoryAdapter implements HotspotPublicQueryRe
     public List<ItemRelatedStory> listItemRelatedStories(String articleId) {
         return jdbc.query("""
                 SELECT DISTINCT st.public_id, st.title
-                FROM hotspot_fact_article fa
-                JOIN hotspot_fact f ON f.id = fa.fact_id
-                JOIN hotspot_story st ON st.id = f.story_id
+                FROM feed_fact_articles fa
+                JOIN feed_facts f ON f.id = fa.fact_id
+                JOIN feed_stories st ON st.id = f.story_id
                 WHERE fa.article_id = ? AND fa.role <> 'mention'
                   AND st.merged_into IS NULL
                 ORDER BY st.public_id ASC
@@ -969,14 +969,14 @@ public class HotspotPublicQueryRepositoryAdapter implements HotspotPublicQueryRe
     @Override
     public long countEnabledSources() {
         Long count = jdbc.queryForObject(
-                "SELECT COUNT(*) FROM hotspot_source WHERE enabled = 1", Long.class);
+                "SELECT COUNT(*) FROM ingest_sources WHERE enabled = 1", Long.class);
         return count == null ? 0L : count;
     }
 
     @Override
     public Map<String, Integer> countEnabledSourcesByKind() {
         Map<String, Integer> out = new java.util.LinkedHashMap<>();
-        jdbc.query("SELECT kind, COUNT(*) AS n FROM hotspot_source WHERE enabled = 1"
+        jdbc.query("SELECT kind, COUNT(*) AS n FROM ingest_sources WHERE enabled = 1"
                         + " GROUP BY kind ORDER BY kind",
                 rs -> {
                     out.put(rs.getString("kind"), rs.getInt("n"));
@@ -988,7 +988,7 @@ public class HotspotPublicQueryRepositoryAdapter implements HotspotPublicQueryRe
     public List<SourceSummary> listEnabledSources(int limit) {
         return jdbc.query("""
                 SELECT id, name, kind, tier, participation_mode
-                FROM hotspot_source WHERE enabled = 1
+                FROM ingest_sources WHERE enabled = 1
                 ORDER BY tier ASC, name ASC LIMIT ?
                 """, (rs, rowNum) -> new SourceSummary(
                 rs.getString("id"), rs.getString("name"), rs.getString("kind"),
@@ -998,25 +998,25 @@ public class HotspotPublicQueryRepositoryAdapter implements HotspotPublicQueryRe
     @Override
     public long countDailies() {
         Long count = jdbc.queryForObject(
-                "SELECT COUNT(*) FROM hotspot_report WHERE kind = 'daily'", Long.class);
+                "SELECT COUNT(*) FROM feed_reports WHERE kind = 'daily'", Long.class);
         return count == null ? 0L : count;
     }
 
     @Override
     public List<Report> listReports(ReportKind kind, int limit) {
-        return jdbc.query("SELECT * FROM hotspot_report WHERE kind = ? ORDER BY `key` DESC LIMIT ?",
+        return jdbc.query("SELECT * FROM feed_reports WHERE kind = ? ORDER BY `key` DESC LIMIT ?",
                 (rs, rowNum) -> mapReport(rs), kind.value(), limit);
     }
 
     @Override
     public List<Report> listReportsAscending(ReportKind kind) {
-        return jdbc.query("SELECT * FROM hotspot_report WHERE kind = ? ORDER BY `key` ASC",
+        return jdbc.query("SELECT * FROM feed_reports WHERE kind = ? ORDER BY `key` ASC",
                 (rs, rowNum) -> mapReport(rs), kind.value());
     }
 
     @Override
     public Optional<Report> findReport(ReportKind kind, String key) {
-        List<Report> rows = jdbc.query("SELECT * FROM hotspot_report WHERE kind = ? AND `key` = ?",
+        List<Report> rows = jdbc.query("SELECT * FROM feed_reports WHERE kind = ? AND `key` = ?",
                 (rs, rowNum) -> mapReport(rs), kind.value(), key);
         return rows.isEmpty() ? Optional.empty() : Optional.of(rows.get(0));
     }
@@ -1024,16 +1024,16 @@ public class HotspotPublicQueryRepositoryAdapter implements HotspotPublicQueryRe
     @Override
     public long countReportsUpTo(ReportKind kind, String key) {
         Long count = jdbc.queryForObject(
-                "SELECT COUNT(*) FROM hotspot_report WHERE kind = ? AND `key` <= ?",
+                "SELECT COUNT(*) FROM feed_reports WHERE kind = ? AND `key` <= ?",
                 Long.class, kind.value(), key);
         return count == null ? 0L : count;
     }
 
     @Override
     public ReportNeighbors findReportNeighbors(ReportKind kind, String key) {
-        String prev = firstString("SELECT `key` FROM hotspot_report WHERE kind = ? AND `key` < ?"
+        String prev = firstString("SELECT `key` FROM feed_reports WHERE kind = ? AND `key` < ?"
                 + " ORDER BY `key` DESC LIMIT 1", kind.value(), key);
-        String next = firstString("SELECT `key` FROM hotspot_report WHERE kind = ? AND `key` > ?"
+        String next = firstString("SELECT `key` FROM feed_reports WHERE kind = ? AND `key` > ?"
                 + " ORDER BY `key` ASC LIMIT 1", kind.value(), key);
         return new ReportNeighbors(prev, next);
     }
@@ -1046,7 +1046,7 @@ public class HotspotPublicQueryRepositoryAdapter implements HotspotPublicQueryRe
     @Override
     public Optional<Report> findLatestReport(ReportKind kind) {
         List<Report> rows = jdbc.query(
-                "SELECT * FROM hotspot_report WHERE kind = ? ORDER BY `key` DESC LIMIT 1",
+                "SELECT * FROM feed_reports WHERE kind = ? ORDER BY `key` DESC LIMIT 1",
                 (rs, rowNum) -> mapReport(rs), kind.value());
         return rows.isEmpty() ? Optional.empty() : Optional.of(rows.get(0));
     }
@@ -1055,7 +1055,7 @@ public class HotspotPublicQueryRepositoryAdapter implements HotspotPublicQueryRe
     public Optional<HotRankingRecord> findLatestHotRanking() {
         List<HotRankingRecord> rows = jdbc.query("""
                 SELECT id, computed_at, rule_version, entries, evidence
-                FROM hotspot_hot_ranking WHERE published = 1
+                FROM feed_rankings WHERE published = 1
                 ORDER BY computed_at DESC, id DESC LIMIT 1
                 """, (rs, rowNum) -> new HotRankingRecord(
                 rs.getLong("id"), HotspotPublicSql.instant(rs.getObject("computed_at")),
@@ -1069,7 +1069,7 @@ public class HotspotPublicQueryRepositoryAdapter implements HotspotPublicQueryRe
         List<Object> args = new ArrayList<>();
         StringBuilder sql = new StringBuilder(HotspotPublicSql.ITEM_COLUMNS);
         sql.append("""
-                JOIN hotspot_selected_state ss ON ss.article_id = p.article_id AND ss.in_set = 1
+                JOIN feed_surface_state ss ON ss.article_id = p.article_id AND ss.in_set = 1
                 WHERE p.visibility = 'public' AND p.selected = 1 AND p.seat = 1
                   AND p.visible_after <= ?
                 """);
@@ -1092,10 +1092,10 @@ public class HotspotPublicQueryRepositoryAdapter implements HotspotPublicQueryRe
                 SELECT latest.article_id,
                        CASE
                          WHEN p.suppress_original = 1
-                           OR EXISTS (SELECT 1 FROM hotspot_selected_ledger rem
+                           OR EXISTS (SELECT 1 FROM feed_selection_events rem
                                       WHERE rem.article_id = latest.article_id
                                         AND rem.seq > latest.seq AND rem.op = 'remove')
-                           OR EXISTS (SELECT 1 FROM hotspot_analysis an
+                           OR EXISTS (SELECT 1 FROM feed_analyses an
                                       WHERE an.article_id = latest.article_id
                                         AND JSON_UNQUOTE(JSON_EXTRACT(an.output, '$.suppressOriginal')) = 'true')
                            OR EXISTS (SELECT 1 FROM runtime_events al
@@ -1109,18 +1109,18 @@ public class HotspotPublicQueryRepositoryAdapter implements HotspotPublicQueryRe
                     FROM (
                         SELECT l.article_id, l.seq, l.op, l.payload,
                                ROW_NUMBER() OVER (PARTITION BY l.article_id ORDER BY l.seq DESC) AS rn
-                        FROM hotspot_selected_ledger l
+                        FROM feed_selection_events l
                         WHERE l.seq <= ? AND l.article_id > ?
                     ) ranked
                     WHERE rn = 1
                 ) latest
-                JOIN hotspot_selected_state st
+                JOIN feed_surface_state st
                   ON st.article_id = latest.article_id AND st.in_set = 1
-                JOIN hotspot_publication p
+                JOIN feed_publications p
                   ON p.article_id = latest.article_id
                  AND p.visibility = 'public' AND p.selected = 1 AND p.seat = 1
                  AND p.visible_after <= ?
-                JOIN hotspot_selected_ledger cur
+                JOIN feed_selection_events cur
                   ON cur.seq = st.last_seq AND cur.op = 'upsert'
                 WHERE latest.op = 'upsert'
                 ORDER BY latest.article_id ASC
@@ -1135,12 +1135,12 @@ public class HotspotPublicQueryRepositoryAdapter implements HotspotPublicQueryRe
     public Optional<String> findCurrentSelectedPayload(String articleId, Instant now) {
         List<String> rows = jdbc.query("""
                 SELECT l.payload
-                FROM hotspot_selected_state st
-                JOIN hotspot_publication p
+                FROM feed_surface_state st
+                JOIN feed_publications p
                   ON p.article_id = st.article_id
                  AND p.visibility = 'public' AND p.selected = 1 AND p.seat = 1
                  AND p.visible_after <= ?
-                JOIN hotspot_selected_ledger l
+                JOIN feed_selection_events l
                   ON l.seq = st.last_seq AND l.op = 'upsert'
                 WHERE st.article_id = ? AND st.in_set = 1
                 """, (rs, rowNum) -> rs.getString("payload"),
@@ -1150,7 +1150,7 @@ public class HotspotPublicQueryRepositoryAdapter implements HotspotPublicQueryRe
 
     @Override
     public long maxSelectedLedgerSeq() {
-        Long value = jdbc.queryForObject("SELECT COALESCE(MAX(seq), 0) FROM hotspot_selected_ledger",
+        Long value = jdbc.queryForObject("SELECT COALESCE(MAX(seq), 0) FROM feed_selection_events",
                 Long.class);
         return value == null ? 0L : value;
     }
@@ -1184,7 +1184,7 @@ public class HotspotPublicQueryRepositoryAdapter implements HotspotPublicQueryRe
     public List<SelectedLedgerRow> listSelectedLedgerAfter(long seq, int limit) {
         return jdbc.query("""
                 SELECT seq, article_id, op, changed_at, payload
-                FROM hotspot_selected_ledger WHERE seq > ? ORDER BY seq ASC LIMIT ?
+                FROM feed_selection_events WHERE seq > ? ORDER BY seq ASC LIMIT ?
                 """, (rs, rowNum) -> new SelectedLedgerRow(
                 rs.getLong("seq"), rs.getString("article_id"), rs.getString("op"),
                 HotspotPublicSql.instant(rs.getObject("changed_at")), rs.getString("payload")),
@@ -1195,7 +1195,7 @@ public class HotspotPublicQueryRepositoryAdapter implements HotspotPublicQueryRe
     public Optional<SelectedStateRow> findSelectedState(String articleId) {
         List<SelectedStateRow> rows = jdbc.query("""
                 SELECT article_id, in_set, payload_hash, last_seq
-                FROM hotspot_selected_state WHERE article_id = ?
+                FROM feed_surface_state WHERE article_id = ?
                 """, (rs, rowNum) -> new SelectedStateRow(
                 rs.getString("article_id"), rs.getBoolean("in_set"),
                 rs.getString("payload_hash"), rs.getLong("last_seq")), articleId);
@@ -1206,11 +1206,11 @@ public class HotspotPublicQueryRepositoryAdapter implements HotspotPublicQueryRe
     @Transactional(transactionManager = "hotspotTransactionManager", rollbackFor = Exception.class)
     public long appendSelectedLedger(String articleId, String op, String payload, Instant changedAt) {
         List<Long> latest = jdbc.query(
-                "SELECT seq FROM hotspot_selected_ledger ORDER BY seq DESC LIMIT 1 FOR UPDATE",
+                "SELECT seq FROM feed_selection_events ORDER BY seq DESC LIMIT 1 FOR UPDATE",
                 (rs, rowNum) -> rs.getLong(1));
         long seq = latest.isEmpty() ? 1L : latest.get(0) + 1L;
         jdbc.update("""
-                INSERT INTO hotspot_selected_ledger (seq, article_id, op, changed_at, payload)
+                INSERT INTO feed_selection_events (seq, article_id, op, changed_at, payload)
                 VALUES (?, ?, ?, ?, ?)
                 """, seq, articleId, op,
                 HotspotPublicSql.utc(changedAt == null ? Instant.now() : changedAt), payload);
@@ -1220,7 +1220,7 @@ public class HotspotPublicQueryRepositoryAdapter implements HotspotPublicQueryRe
     @Override
     public void redactSelectedLedgerPayloads(String articleId, String payload, long beforeSeq) {
         jdbc.update("""
-                UPDATE hotspot_selected_ledger SET payload = ?
+                UPDATE feed_selection_events SET payload = ?
                 WHERE article_id = ? AND op = 'upsert' AND seq < ?
                 """, payload, articleId, beforeSeq);
     }
@@ -1228,11 +1228,15 @@ public class HotspotPublicQueryRepositoryAdapter implements HotspotPublicQueryRe
     @Override
     public void upsertSelectedState(String articleId, boolean inSet, String payloadHash, long lastSeq) {
         jdbc.update("""
-                INSERT INTO hotspot_selected_state (article_id, in_set, payload_hash, last_seq)
-                VALUES (?, ?, ?, ?)
+                INSERT INTO feed_surface_state
+                    (surface_key, item_key, state_json, sort_no, article_id, in_set, payload_hash, last_seq)
+                VALUES ('hotspot_selected', ?, JSON_OBJECT('inSet', ?, 'payloadHash', ?, 'lastSeq', ?),
+                        0, ?, ?, ?, ?)
                 ON DUPLICATE KEY UPDATE in_set = VALUES(in_set),
-                    payload_hash = VALUES(payload_hash), last_seq = VALUES(last_seq)
-                """, articleId, inSet, payloadHash, lastSeq);
+                    payload_hash = VALUES(payload_hash), last_seq = VALUES(last_seq),
+                    state_json = VALUES(state_json)
+                """, articleId, inSet, payloadHash, lastSeq,
+                articleId, inSet, payloadHash, lastSeq);
     }
 
     @Override

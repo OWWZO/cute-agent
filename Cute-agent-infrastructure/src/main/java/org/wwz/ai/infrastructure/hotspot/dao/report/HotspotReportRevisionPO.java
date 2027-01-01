@@ -8,7 +8,7 @@ import org.wwz.ai.infrastructure.hotspot.dao.typehandler.JsonValueTypeHandler;
 import java.time.LocalDateTime;
 
 @Data
-@TableName(value = "hotspot_report_revision", autoResultMap = true)
+@TableName(value = "feed_report_revisions", autoResultMap = true)
 public class HotspotReportRevisionPO {
     private Long reportId;
     private Integer revision;

@@ -8,7 +8,7 @@ import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
 @Data
-@TableName("hotspot_story_heat_hourly")
+@TableName("feed_story_heat_hourly")
 public class HotspotStoryHeatHourlyPO {
     private Long storyId;
     @TableField("`hour`")

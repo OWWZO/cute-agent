@@ -6,7 +6,7 @@ import lombok.Data;
 import java.time.LocalDateTime;
 
 @Data
-@TableName("hotspot_article_revision")
+@TableName("feed_article_revisions")
 public class HotspotArticleRevisionPO {
     private String articleId;
     private Integer revision;

@@ -79,7 +79,7 @@ public class HotspotEventRepositoryAdapter implements HotspotEventRepository {
         return jdbc.query("""
                 SELECT id, public_id, story_id, title, subject, action, object, conditions,
                        occurred_at, manual, created_at, updated_at
-                FROM hotspot_fact WHERE created_at>=? OR updated_at>=? ORDER BY id
+                FROM feed_facts WHERE created_at>=? OR updated_at>=? ORDER BY id
                 """, (rs, rowNum) -> mapFact(rs), utc(since), utc(since));
     }
 
@@ -88,7 +88,7 @@ public class HotspotEventRepositoryAdapter implements HotspotEventRepository {
         var rows = jdbc.query("""
                 SELECT id, public_id, story_id, title, subject, action, object, conditions,
                        occurred_at, manual, created_at, updated_at
-                FROM hotspot_fact WHERE id=?
+                FROM feed_facts WHERE id=?
                 """, (rs, rowNum) -> mapFact(rs), factId);
         return rows.isEmpty() ? Optional.empty() : Optional.of(rows.get(0));
     }
@@ -96,7 +96,7 @@ public class HotspotEventRepositoryAdapter implements HotspotEventRepository {
     @Override
     public long insertFact(FactRecord fact) {
         return insertAndReturnId("""
-                INSERT INTO hotspot_fact
+                INSERT INTO feed_facts
                     (public_id, story_id, title, subject, action, object, conditions, occurred_at, manual, created_at, updated_at)
                 VALUES (?,?,?,?,?,?,?,?,?,?,?)
                 """, fact.publicId(), fact.storyId(), fact.title(), fact.subject(), fact.action(),
@@ -108,7 +108,7 @@ public class HotspotEventRepositoryAdapter implements HotspotEventRepository {
     @Override
     public void updateFact(FactRecord fact) {
         jdbc.update("""
-                UPDATE hotspot_fact SET story_id=?, title=?, subject=?, action=?, object=?,
+                UPDATE feed_facts SET story_id=?, title=?, subject=?, action=?, object=?,
                     conditions=?, occurred_at=?, manual=?, updated_at=? WHERE id=?
                 """, fact.storyId(), fact.title(), fact.subject(), fact.action(), fact.object(),
                 fact.conditions(), utc(fact.occurredAt()), fact.manual(),
@@ -124,7 +124,7 @@ public class HotspotEventRepositoryAdapter implements HotspotEventRepository {
         List<Object> args = new ArrayList<>(factIds);
         return jdbc.query("""
                 SELECT fact_id, article_id, role, evidence, manual, created_at
-                FROM hotspot_fact_article WHERE fact_id IN (%s) ORDER BY fact_id, article_id
+                FROM feed_fact_articles WHERE fact_id IN (%s) ORDER BY fact_id, article_id
                 """.formatted(marks), (rs, rowNum) -> mapFactArticle(rs), args.toArray());
     }
 
@@ -132,13 +132,13 @@ public class HotspotEventRepositoryAdapter implements HotspotEventRepository {
     public List<FactArticleRecord> listFactArticlesByArticle(String articleId) {
         return jdbc.query("""
                 SELECT fact_id, article_id, role, evidence, manual, created_at
-                FROM hotspot_fact_article WHERE article_id=? ORDER BY manual DESC, created_at
+                FROM feed_fact_articles WHERE article_id=? ORDER BY manual DESC, created_at
                 """, (rs, rowNum) -> mapFactArticle(rs), articleId);
     }
 
     @Override
     public List<Long> listFactIdsByStory(long storyId) {
-        return jdbc.query("SELECT id FROM hotspot_fact WHERE story_id=? ORDER BY id",
+        return jdbc.query("SELECT id FROM feed_facts WHERE story_id=? ORDER BY id",
                 (rs, rowNum) -> rs.getLong(1), storyId);
     }
 
@@ -146,7 +146,7 @@ public class HotspotEventRepositoryAdapter implements HotspotEventRepository {
     public Optional<FactArticleRecord> findManualMembership(String articleId) {
         var rows = jdbc.query("""
                 SELECT fact_id, article_id, role, evidence, manual, created_at
-                FROM hotspot_fact_article WHERE article_id=? AND manual=1 ORDER BY created_at LIMIT 1
+                FROM feed_fact_articles WHERE article_id=? AND manual=1 ORDER BY created_at LIMIT 1
                 """, (rs, rowNum) -> mapFactArticle(rs), articleId);
         return rows.isEmpty() ? Optional.empty() : Optional.of(rows.get(0));
     }
@@ -154,7 +154,7 @@ public class HotspotEventRepositoryAdapter implements HotspotEventRepository {
     @Override
     public void insertFactArticle(FactArticleRecord membership) {
         jdbc.update("""
-                INSERT INTO hotspot_fact_article (fact_id, article_id, role, evidence, manual, created_at)
+                INSERT INTO feed_fact_articles (fact_id, article_id, role, evidence, manual, created_at)
                 VALUES (?,?,?,?,?,?)
                 ON DUPLICATE KEY UPDATE role=VALUES(role), evidence=VALUES(evidence), manual=VALUES(manual)
                 """, membership.factId(), membership.articleId(), membership.role(),
@@ -164,27 +164,27 @@ public class HotspotEventRepositoryAdapter implements HotspotEventRepository {
 
     @Override
     public void deleteAutomaticMembership(String articleId) {
-        jdbc.update("DELETE FROM hotspot_fact_article WHERE article_id=? AND manual=0", articleId);
+        jdbc.update("DELETE FROM feed_fact_articles WHERE article_id=? AND manual=0", articleId);
     }
 
     @Override
     public void deleteFactArticle(long factId, String articleId) {
-        jdbc.update("DELETE FROM hotspot_fact_article WHERE fact_id=? AND article_id=?", factId, articleId);
+        jdbc.update("DELETE FROM feed_fact_articles WHERE fact_id=? AND article_id=?", factId, articleId);
     }
 
     @Override
     public Optional<Story> findStoryById(long storyId) {
-        var rows = jdbc.query("SELECT * FROM hotspot_story WHERE id=?", (rs, rowNum) -> mapStory(rs), storyId);
+        var rows = jdbc.query("SELECT * FROM feed_stories WHERE id=?", (rs, rowNum) -> mapStory(rs), storyId);
         return rows.isEmpty() ? Optional.empty() : Optional.of(rows.get(0));
     }
 
     @Override
     public Optional<Story> findStoryByPublicId(String publicId) {
-        var rows = jdbc.query("SELECT * FROM hotspot_story WHERE public_id=?", (rs, rowNum) -> mapStory(rs), publicId);
+        var rows = jdbc.query("SELECT * FROM feed_stories WHERE public_id=?", (rs, rowNum) -> mapStory(rs), publicId);
         if (!rows.isEmpty()) {
             return Optional.of(rows.get(0));
         }
-        var aliases = jdbc.query("SELECT story_id FROM hotspot_story_alias WHERE public_id=?",
+        var aliases = jdbc.query("SELECT story_id FROM feed_story_aliases WHERE public_id=?",
                 (rs, rowNum) -> rs.getLong(1), publicId);
         return aliases.isEmpty() ? Optional.empty() : findStoryById(aliases.get(0));
     }
@@ -192,14 +192,14 @@ public class HotspotEventRepositoryAdapter implements HotspotEventRepository {
     @Override
     public Optional<Story> findStoryByFactId(long factId) {
         var rows = jdbc.query("""
-                SELECT s.* FROM hotspot_story s JOIN hotspot_fact f ON f.story_id=s.id WHERE f.id=?
+                SELECT s.* FROM feed_stories s JOIN feed_facts f ON f.story_id=s.id WHERE f.id=?
                 """, (rs, rowNum) -> mapStory(rs), factId);
         return rows.isEmpty() ? Optional.empty() : Optional.of(rows.get(0));
     }
 
     @Override
     public List<Story> listActiveStories() {
-        return jdbc.query("SELECT * FROM hotspot_story WHERE merged_into IS NULL ORDER BY latest_at DESC",
+        return jdbc.query("SELECT * FROM feed_stories WHERE merged_into IS NULL ORDER BY latest_at DESC",
                 (rs, rowNum) -> mapStory(rs));
     }
 
@@ -223,18 +223,18 @@ public class HotspotEventRepositoryAdapter implements HotspotEventRepository {
                             ELSE JSON_EXTRACT(an.output, '$.fact') END AS structured_fact,
                        fa.role AS fact_role,
                        st.id AS story_id, st.public_id AS story_public_id, st.title AS story_title
-                FROM hotspot_publication p
-                JOIN hotspot_source s ON s.id = p.source_id
-                LEFT JOIN hotspot_article a ON a.id = p.article_id
-                JOIN hotspot_fact f ON f.id = p.fact_id
-                JOIN hotspot_fact_article fa ON fa.fact_id = f.id AND fa.article_id = p.article_id
-                LEFT JOIN hotspot_story st ON st.id = f.story_id
-                LEFT JOIN hotspot_analysis an ON an.id = p.analysis_id
+                FROM feed_publications p
+                JOIN ingest_sources s ON s.id = p.source_id
+                LEFT JOIN feed_articles a ON a.id = p.article_id
+                JOIN feed_facts f ON f.id = p.fact_id
+                JOIN feed_fact_articles fa ON fa.fact_id = f.id AND fa.article_id = p.article_id
+                LEFT JOIN feed_stories st ON st.id = f.story_id
+                LEFT JOIN feed_analyses an ON an.id = p.analysis_id
                 WHERE f.story_id = ?
                   AND p.visibility = 'public' AND p.eligible = 1
                   AND (p.selected = 0 OR p.visible_after <= NOW(3))
                   AND fa.role <> 'mention'
-                  AND NOT EXISTS (SELECT 1 FROM hotspot_analysis ca
+                  AND NOT EXISTS (SELECT 1 FROM feed_analyses ca
                                   WHERE ca.id = p.analysis_id
                                     AND JSON_UNQUOTE(JSON_EXTRACT(ca.output, '$.scope')) = 'composite')
                 ORDER BY p.article_id ASC,
@@ -257,10 +257,10 @@ public class HotspotEventRepositoryAdapter implements HotspotEventRepository {
         List<Object> args = new ArrayList<>(articleIds);
         return jdbc.query("""
                 SELECT p.article_id, f.public_id AS fact_public_id,
-                       COALESCE((SELECT st.id FROM hotspot_story st
+                       COALESCE((SELECT st.id FROM feed_stories st
                            WHERE st.id = f.story_id AND st.merged_into IS NULL), f.story_id) AS story_id
-                FROM hotspot_publication p
-                LEFT JOIN hotspot_fact f ON f.id = p.fact_id
+                FROM feed_publications p
+                LEFT JOIN feed_facts f ON f.id = p.fact_id
                 WHERE p.article_id IN (%s)
                 """.formatted(marks), (rs, rowNum) -> new StoryRef(rs.getString("article_id"),
                 rs.getString("fact_public_id"), (Long) rs.getObject("story_id")), args.toArray());
@@ -269,7 +269,7 @@ public class HotspotEventRepositoryAdapter implements HotspotEventRepository {
     @Override
     public long insertStory(Story story) {
         return insertAndReturnId("""
-                INSERT INTO hotspot_story
+                INSERT INTO feed_stories
                     (public_id, title, first_report_at, latest_at, digest, digest_updated_at,
                      digest_version, summary, merged_into, version, origin, created_at, updated_at)
                 VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)
@@ -285,7 +285,7 @@ public class HotspotEventRepositoryAdapter implements HotspotEventRepository {
     @Override
     public void updateStory(Story story) {
         jdbc.update("""
-                UPDATE hotspot_story SET title=?, first_report_at=?, latest_at=?, digest=?,
+                UPDATE feed_stories SET title=?, first_report_at=?, latest_at=?, digest=?,
                     digest_updated_at=?, digest_version=?, summary=?, merged_into=?, version=?,
                     origin=?, updated_at=? WHERE id=?
                 """, story.getTitle(), utc(story.getFirstReportAt()), utc(story.getLatestAt()),
@@ -301,16 +301,16 @@ public class HotspotEventRepositoryAdapter implements HotspotEventRepository {
             return false;
         }
         jdbc.queryForList(
-                "SELECT id FROM hotspot_fact WHERE story_id IN (?,?) ORDER BY id FOR UPDATE",
+                "SELECT id FROM feed_facts WHERE story_id IN (?,?) ORDER BY id FOR UPDATE",
                 oldStoryId, newStoryId);
         List<String> storyArticles = jdbc.query("""
-                SELECT DISTINCT fa.article_id FROM hotspot_fact_article fa
-                JOIN hotspot_fact f ON f.id = fa.fact_id
+                SELECT DISTINCT fa.article_id FROM feed_fact_articles fa
+                JOIN feed_facts f ON f.id = fa.fact_id
                 WHERE f.story_id IN (?,?) ORDER BY fa.article_id
                 """, (rs, rowNum) -> rs.getString(1), oldStoryId, newStoryId);
         lockArticles(storyArticles);
         List<Map<String, Object>> rows = jdbc.queryForList(
-                "SELECT id, public_id, merged_into, origin FROM hotspot_story WHERE id IN (?,?) ORDER BY id FOR UPDATE",
+                "SELECT id, public_id, merged_into, origin FROM feed_stories WHERE id IN (?,?) ORDER BY id FOR UPDATE",
                 oldStoryId, newStoryId);
         Map<String, Object> from = rows.stream()
                 .filter(row -> ((Number) row.get("id")).longValue() == oldStoryId).findFirst().orElse(null);
@@ -325,23 +325,23 @@ public class HotspotEventRepositoryAdapter implements HotspotEventRepository {
         }
         String fromPublicId = String.valueOf(from.get("public_id"));
         List<String> flattened = jdbc.query(
-                "SELECT public_id FROM hotspot_story WHERE merged_into=?", (rs, rowNum) -> rs.getString(1), oldStoryId);
-        jdbc.update("UPDATE hotspot_fact SET story_id=?, updated_at=NOW(3) WHERE story_id=?",
+                "SELECT public_id FROM feed_stories WHERE merged_into=?", (rs, rowNum) -> rs.getString(1), oldStoryId);
+        jdbc.update("UPDATE feed_facts SET story_id=?, updated_at=NOW(3) WHERE story_id=?",
                 newStoryId, oldStoryId);
         jdbc.update("""
-                INSERT IGNORE INTO hotspot_story_signal
+                INSERT IGNORE INTO feed_story_signals
                     (story_id, article_id, participant_key, source_id, kind, observed_at)
                 SELECT ?, article_id, participant_key, source_id, kind, observed_at
-                FROM hotspot_story_signal WHERE story_id = ?
+                FROM feed_story_signals WHERE story_id = ?
                 """, newStoryId, oldStoryId);
-        jdbc.update("DELETE FROM hotspot_story_signal WHERE story_id=?", oldStoryId);
-        jdbc.update("UPDATE hotspot_story SET merged_into=?, version=version+1, updated_at=NOW(3) WHERE id=?",
+        jdbc.update("DELETE FROM feed_story_signals WHERE story_id=?", oldStoryId);
+        jdbc.update("UPDATE feed_stories SET merged_into=?, version=version+1, updated_at=NOW(3) WHERE id=?",
                 newStoryId, oldStoryId);
-        jdbc.update("UPDATE hotspot_story SET merged_into=?, updated_at=NOW(3) WHERE merged_into=?",
+        jdbc.update("UPDATE feed_stories SET merged_into=?, updated_at=NOW(3) WHERE merged_into=?",
                 newStoryId, oldStoryId);
         jdbc.update("""
-                UPDATE hotspot_story s
-                JOIN hotspot_story f ON f.id = ?
+                UPDATE feed_stories s
+                JOIN feed_stories f ON f.id = ?
                 SET s.version = s.version + 1,
                     s.updated_at = NOW(3),
                     s.latest_at = GREATEST(s.latest_at, f.latest_at),
@@ -349,14 +349,14 @@ public class HotspotEventRepositoryAdapter implements HotspotEventRepository {
                                                  s.first_report_at, f.first_report_at)
                 WHERE s.id = ?
                 """, oldStoryId, newStoryId);
-        jdbc.update("UPDATE hotspot_story_alias SET story_id=? WHERE story_id=?", newStoryId, oldStoryId);
+        jdbc.update("UPDATE feed_story_aliases SET story_id=? WHERE story_id=?", newStoryId, oldStoryId);
         jdbc.update("""
-                INSERT INTO hotspot_story_alias (public_id, story_id, created_at)
+                INSERT INTO feed_story_aliases (public_id, story_id, created_at)
                 VALUES (?,?,NOW(3)) ON DUPLICATE KEY UPDATE story_id=VALUES(story_id)
                 """, fromPublicId, newStoryId);
         for (String publicId : flattened) {
             jdbc.update("""
-                    INSERT INTO hotspot_story_alias (public_id, story_id, created_at)
+                    INSERT INTO feed_story_aliases (public_id, story_id, created_at)
                     VALUES (?,?,NOW(3)) ON DUPLICATE KEY UPDATE story_id=VALUES(story_id)
                     """, publicId, newStoryId);
         }
@@ -366,8 +366,8 @@ public class HotspotEventRepositoryAdapter implements HotspotEventRepository {
     @Override
     public List<String> listStoryArticleIds(long storyId) {
         return jdbc.query("""
-                SELECT DISTINCT fa.article_id FROM hotspot_fact_article fa
-                JOIN hotspot_fact f ON f.id = fa.fact_id
+                SELECT DISTINCT fa.article_id FROM feed_fact_articles fa
+                JOIN feed_facts f ON f.id = fa.fact_id
                 WHERE f.story_id = ? ORDER BY fa.article_id
                 """, (rs, rowNum) -> rs.getString(1), storyId);
     }
@@ -375,7 +375,7 @@ public class HotspotEventRepositoryAdapter implements HotspotEventRepository {
     @Override
     public List<String> listArticleIdsByFact(long factId) {
         return jdbc.query("""
-                SELECT DISTINCT article_id FROM hotspot_fact_article
+                SELECT DISTINCT article_id FROM feed_fact_articles
                 WHERE fact_id = ? ORDER BY article_id
                 """, (rs, rowNum) -> rs.getString(1), factId);
     }
@@ -383,7 +383,7 @@ public class HotspotEventRepositoryAdapter implements HotspotEventRepository {
     @Override
     public void saveStoryAlias(String publicId, long storyId) {
         jdbc.update("""
-                INSERT INTO hotspot_story_alias (public_id, story_id, created_at)
+                INSERT INTO feed_story_aliases (public_id, story_id, created_at)
                 VALUES (?,?,NOW(3)) ON DUPLICATE KEY UPDATE story_id=VALUES(story_id)
                 """, publicId, storyId);
     }
@@ -395,7 +395,7 @@ public class HotspotEventRepositoryAdapter implements HotspotEventRepository {
             return false;
         }
         List<Map<String, Object>> facts = jdbc.queryForList(
-                "SELECT id, story_id FROM hotspot_fact WHERE id IN (?,?) ORDER BY id FOR UPDATE",
+                "SELECT id, story_id FROM feed_facts WHERE id IN (?,?) ORDER BY id FOR UPDATE",
                 fromFactId, intoFactId);
         Map<String, Object> from = facts.stream()
                 .filter(row -> ((Number) row.get("id")).longValue() == fromFactId).findFirst().orElse(null);
@@ -409,19 +409,19 @@ public class HotspotEventRepositoryAdapter implements HotspotEventRepository {
             return false;
         }
         lockArticles(jdbc.query(
-                "SELECT article_id FROM hotspot_fact_article WHERE fact_id=? ORDER BY article_id",
+                "SELECT article_id FROM feed_fact_articles WHERE fact_id=? ORDER BY article_id",
                 (rs, rowNum) -> rs.getString(1), fromFactId));
         Integer placed = jdbc.queryForObject(
-                "SELECT COUNT(*) FROM hotspot_fact_article WHERE fact_id=? AND manual=1",
+                "SELECT COUNT(*) FROM feed_fact_articles WHERE fact_id=? AND manual=1",
                 Integer.class, fromFactId);
         if (placed != null && placed > 0) {
             return false;
         }
         List<Map<String, Object>> members = jdbc.queryForList(
-                "SELECT article_id, role, evidence, created_at FROM hotspot_fact_article WHERE fact_id=? ORDER BY article_id",
+                "SELECT article_id, role, evidence, created_at FROM feed_fact_articles WHERE fact_id=? ORDER BY article_id",
                 fromFactId);
         Integer primaryCount = jdbc.queryForObject(
-                "SELECT COUNT(*) FROM hotspot_fact_article WHERE fact_id=? AND role='primary'",
+                "SELECT COUNT(*) FROM feed_fact_articles WHERE fact_id=? AND role='primary'",
                 Integer.class, intoFactId);
         boolean intoHasPrimary = primaryCount != null && primaryCount > 0;
         List<String> movedIds = new ArrayList<>();
@@ -435,11 +435,11 @@ public class HotspotEventRepositoryAdapter implements HotspotEventRepository {
             }
             String newRole = "primary".equalsIgnoreCase(role) && intoHasPrimary ? "report" : role;
             List<Map<String, Object>> existing = jdbc.queryForList(
-                    "SELECT role FROM hotspot_fact_article WHERE fact_id=? AND article_id=?",
+                    "SELECT role FROM feed_fact_articles WHERE fact_id=? AND article_id=?",
                     intoFactId, articleId);
             if (existing.isEmpty()) {
                 jdbc.update("""
-                        INSERT INTO hotspot_fact_article
+                        INSERT INTO feed_fact_articles
                             (fact_id, article_id, role, evidence, manual, created_at)
                         VALUES (?,?,?,?,0,?)
                         """, intoFactId, articleId, newRole, member.get("evidence"), member.get("created_at"));
@@ -449,7 +449,7 @@ public class HotspotEventRepositoryAdapter implements HotspotEventRepository {
             } else if ("mention".equalsIgnoreCase(String.valueOf(existing.get(0).get("role")))
                     && !"mention".equalsIgnoreCase(newRole)) {
                 jdbc.update("""
-                        UPDATE hotspot_fact_article
+                        UPDATE feed_fact_articles
                         SET role=?, evidence=COALESCE(evidence, ?)
                         WHERE fact_id=? AND article_id=?
                         """, newRole, member.get("evidence"), intoFactId, articleId);
@@ -458,20 +458,20 @@ public class HotspotEventRepositoryAdapter implements HotspotEventRepository {
                 }
             }
         }
-        jdbc.update("DELETE FROM hotspot_fact_article WHERE fact_id=?", fromFactId);
+        jdbc.update("DELETE FROM feed_fact_articles WHERE fact_id=?", fromFactId);
         if (!movedIds.isEmpty()) {
             String marks = marks(movedIds.size());
             List<Object> args = new ArrayList<>(movedIds);
             args.add(fromFactId);
             List<Map<String, Object>> latest = jdbc.queryForList("""
-                    SELECT d.id FROM hotspot_grouping_decision d
-                    JOIN (SELECT article_id, MAX(id) AS id FROM hotspot_grouping_decision
+                    SELECT d.id FROM feed_grouping_decisions d
+                    JOIN (SELECT article_id, MAX(id) AS id FROM feed_grouping_decisions
                           WHERE article_id IN (%s) AND verdict <> 'kept' GROUP BY article_id) latest
                       ON latest.id = d.id
                     WHERE d.fact_id = ?
                     """.formatted(marks), args.toArray());
             for (Map<String, Object> row : latest) {
-                jdbc.update("UPDATE hotspot_grouping_decision SET fact_id=?, story_id=? WHERE id=?",
+                jdbc.update("UPDATE feed_grouping_decisions SET fact_id=?, story_id=? WHERE id=?",
                         intoFactId, intoStory, ((Number) row.get("id")).longValue());
             }
         }
@@ -479,16 +479,16 @@ public class HotspotEventRepositoryAdapter implements HotspotEventRepository {
                 SELECT t.id, t.article_id FROM (
                     SELECT d.id, d.article_id, d.fact_id,
                            ROW_NUMBER() OVER (PARTITION BY d.article_id ORDER BY d.id DESC) rn
-                    FROM hotspot_grouping_decision d
+                    FROM feed_grouping_decisions d
                     WHERE d.verdict IN ('signal','signal-native')
-                      AND d.article_id IN (SELECT d2.article_id FROM hotspot_grouping_decision d2
+                      AND d.article_id IN (SELECT d2.article_id FROM feed_grouping_decisions d2
                                            WHERE d2.fact_id=? AND d2.verdict IN ('signal','signal-native'))
-                      AND NOT EXISTS (SELECT 1 FROM hotspot_fact_article m
+                      AND NOT EXISTS (SELECT 1 FROM feed_fact_articles m
                                       WHERE m.article_id=d.article_id AND m.manual=1)
                 ) t WHERE t.rn=1 AND t.fact_id=?
                 """, fromFactId, fromFactId);
         for (Map<String, Object> post : posts) {
-            jdbc.update("UPDATE hotspot_grouping_decision SET fact_id=?, story_id=? WHERE id=?",
+            jdbc.update("UPDATE feed_grouping_decisions SET fact_id=?, story_id=? WHERE id=?",
                     intoFactId, intoStory, ((Number) post.get("id")).longValue());
         }
         if (fromStory != null && !fromStory.equals(intoStory)) {
@@ -506,37 +506,37 @@ public class HotspotEventRepositoryAdapter implements HotspotEventRepository {
                 insertArgs.add(fromStory);
                 insertArgs.addAll(evidence);
                 jdbc.update("""
-                        INSERT IGNORE INTO hotspot_story_signal
+                        INSERT IGNORE INTO feed_story_signals
                             (story_id, article_id, participant_key, source_id, kind, observed_at)
                         SELECT ?, article_id, participant_key, source_id, kind, observed_at
-                        FROM hotspot_story_signal WHERE story_id=? AND article_id IN (%s)
+                        FROM feed_story_signals WHERE story_id=? AND article_id IN (%s)
                         """.formatted(marks), insertArgs.toArray());
                 List<Object> deleteArgs = new ArrayList<>();
                 deleteArgs.add(fromStory);
                 deleteArgs.addAll(evidence);
-                jdbc.update("DELETE FROM hotspot_story_signal WHERE story_id=? AND article_id IN (%s)"
+                jdbc.update("DELETE FROM feed_story_signals WHERE story_id=? AND article_id IN (%s)"
                         .formatted(marks), deleteArgs.toArray());
             }
             Map<String, Object> bounds = jdbc.queryForMap("""
                     SELECT MIN(observed_at) AS mn, MAX(observed_at) AS mx
-                    FROM hotspot_story_signal WHERE story_id=?
+                    FROM feed_story_signals WHERE story_id=?
                     """, intoStory);
             Object mn = bounds.get("mn");
             Object mx = bounds.get("mx");
             jdbc.update("""
-                    UPDATE hotspot_story
+                    UPDATE feed_stories
                     SET updated_at = NOW(3),
                         latest_at = GREATEST(latest_at, COALESCE(?, latest_at)),
                         first_report_at = COALESCE(LEAST(first_report_at, ?), first_report_at, ?)
                     WHERE id = ?
                     """, mx, mn, mn, intoStory);
             Integer left = jdbc.queryForObject("""
-                    SELECT COUNT(*) FROM hotspot_fact f
-                    JOIN hotspot_fact_article fa ON fa.fact_id = f.id
+                    SELECT COUNT(*) FROM feed_facts f
+                    JOIN feed_fact_articles fa ON fa.fact_id = f.id
                     WHERE f.story_id=? AND fa.role IN ('primary','report')
                     """, Integer.class, fromStory);
             if (left != null && left > 0) {
-                jdbc.update("UPDATE hotspot_fact SET story_id=?, updated_at=NOW(3) WHERE id=?",
+                jdbc.update("UPDATE feed_facts SET story_id=?, updated_at=NOW(3) WHERE id=?",
                         intoStory, fromFactId);
             } else {
                 mergeStory(fromStory, intoStory, reason, grouping);
@@ -548,28 +548,28 @@ public class HotspotEventRepositoryAdapter implements HotspotEventRepository {
     @Override
     public void saveStoryLink(long storyId, long otherId, String relation) {
         jdbc.update("""
-                INSERT INTO hotspot_story_link (story_id, other_id, relation, created_at)
+                INSERT INTO feed_story_links (story_id, other_id, relation, created_at)
                 VALUES (?,?,?,NOW(3)) ON DUPLICATE KEY UPDATE relation=VALUES(relation)
                 """, storyId, otherId, relation);
     }
 
     @Override
     public List<StoryLinkRecord> listStoryLinks(long storyId) {
-        return jdbc.query("SELECT story_id, other_id, relation FROM hotspot_story_link WHERE story_id=? ORDER BY other_id",
+        return jdbc.query("SELECT story_id, other_id, relation FROM feed_story_links WHERE story_id=? ORDER BY other_id",
                 (rs, rowNum) -> new StoryLinkRecord(rs.getLong("story_id"), rs.getLong("other_id"),
                         rs.getString("relation")), storyId);
     }
 
     @Override
     public void clearStoryLinks(String relation) {
-        jdbc.update("DELETE FROM hotspot_story_link WHERE relation=?", relation);
+        jdbc.update("DELETE FROM feed_story_links WHERE relation=?", relation);
     }
 
     @Override
     public List<BridgeDecisionRecord> listBridgeDecisions(Instant since) {
         return jdbc.query("""
                 SELECT article_id, fact_id, story_id, verdict, candidates, created_at
-                FROM hotspot_grouping_decision
+                FROM feed_grouping_decisions
                 WHERE created_at >= ?
                   AND verdict <> 'kept'
                 ORDER BY id
@@ -584,10 +584,10 @@ public class HotspotEventRepositoryAdapter implements HotspotEventRepository {
         Boolean valid = jdbc.queryForObject("""
                 SELECT NOT (
                   COALESCE((SELECT JSON_UNQUOTE(JSON_EXTRACT(la.output, '$.scope'))
-                            FROM hotspot_analysis la WHERE la.article_id = ?
+                            FROM feed_analyses la WHERE la.article_id = ?
                             ORDER BY la.input_revision DESC, la.id DESC LIMIT 1), '') = 'composite'
                 ) AND NOT EXISTS (
-                  SELECT 1 FROM hotspot_publication p
+                  SELECT 1 FROM feed_publications p
                   WHERE p.article_id = ? AND p.visibility = 'withdrawn'
                 )
                 """, Boolean.class, articleId, articleId);
@@ -598,14 +598,14 @@ public class HotspotEventRepositoryAdapter implements HotspotEventRepository {
     public List<Long> listRoundupStartedStoryIds() {
         return jdbc.query("""
                 SELECT DISTINCT rf.story_id
-                FROM hotspot_fact rf
-                JOIN hotspot_fact_article r ON r.fact_id = rf.id
-                JOIN hotspot_grouping_decision d ON d.article_id = r.article_id AND d.verdict = 'roundup'
+                FROM feed_facts rf
+                JOIN feed_fact_articles r ON r.fact_id = rf.id
+                JOIN feed_grouping_decisions d ON d.article_id = r.article_id AND d.verdict = 'roundup'
                 WHERE rf.story_id IS NOT NULL AND r.role <> 'mention'
                   AND COALESCE((SELECT JSON_UNQUOTE(JSON_EXTRACT(la.output, '$.scope'))
-                                FROM hotspot_analysis la WHERE la.article_id = r.article_id
+                                FROM feed_analyses la WHERE la.article_id = r.article_id
                                 ORDER BY la.input_revision DESC, la.id DESC LIMIT 1), '') <> 'composite'
-                  AND NOT EXISTS (SELECT 1 FROM hotspot_publication gp
+                  AND NOT EXISTS (SELECT 1 FROM feed_publications gp
                                   WHERE gp.article_id = r.article_id AND gp.visibility = 'withdrawn')
                 """, (rs, rowNum) -> rs.getLong(1));
     }
@@ -613,7 +613,7 @@ public class HotspotEventRepositoryAdapter implements HotspotEventRepository {
     @Override
     public Optional<GroupingOverrideRecord> findGroupingOverride(String articleId) {
         var rows = jdbc.query("""
-                SELECT article_id, mode, reason, actor, created_at FROM hotspot_grouping_override WHERE article_id=?
+                SELECT article_id, mode, reason, actor, created_at FROM feed_grouping_overrides WHERE article_id=?
                 """, (rs, rowNum) -> new GroupingOverrideRecord(rs.getString("article_id"),
                 rs.getString("mode"), rs.getString("reason"), rs.getString("actor"),
                 instant(rs.getObject("created_at"))), articleId);
@@ -623,7 +623,7 @@ public class HotspotEventRepositoryAdapter implements HotspotEventRepository {
     @Override
     public void saveGroupingDecision(GroupingDecisionRecord decision) {
         jdbc.update("""
-                INSERT INTO hotspot_grouping_decision
+                INSERT INTO feed_grouping_decisions
                     (article_id, fact_id, story_id, verdict, candidates, receipt_id, created_at)
                 VALUES (?,?,?,?,?,?,?)
                 """, decision.articleId(), decision.factId(), decision.storyId(), decision.verdict(),
@@ -634,7 +634,7 @@ public class HotspotEventRepositoryAdapter implements HotspotEventRepository {
     @Override
     public List<Long> listDecisionStoryIds(String articleId) {
         return jdbc.query("""
-                SELECT DISTINCT story_id FROM hotspot_grouping_decision
+                SELECT DISTINCT story_id FROM feed_grouping_decisions
                 WHERE article_id=? AND story_id IS NOT NULL ORDER BY story_id
                 """, (rs, rowNum) -> rs.getLong(1), articleId);
     }
@@ -643,11 +643,11 @@ public class HotspotEventRepositoryAdapter implements HotspotEventRepository {
     public int countStoryEvidence(long storyId) {
         Integer count = jdbc.queryForObject("""
                 SELECT COUNT(DISTINCT fa.article_id)
-                FROM hotspot_fact f
-                JOIN hotspot_fact_article fa ON fa.fact_id = f.id
-                LEFT JOIN hotspot_publication p ON p.article_id = fa.article_id
-                LEFT JOIN hotspot_source s ON s.id = COALESCE(p.source_id,
-                    (SELECT a.source_id FROM hotspot_article a WHERE a.id = fa.article_id))
+                FROM feed_facts f
+                JOIN feed_fact_articles fa ON fa.fact_id = f.id
+                LEFT JOIN feed_publications p ON p.article_id = fa.article_id
+                LEFT JOIN ingest_sources s ON s.id = COALESCE(p.source_id,
+                    (SELECT a.source_id FROM feed_articles a WHERE a.id = fa.article_id))
                 WHERE f.story_id = ? AND fa.role IN ('primary', 'report')
                   AND COALESCE(p.visibility, 'public') <> 'withdrawn'
                   AND COALESCE(p.eligible, 1) = 1
@@ -660,7 +660,7 @@ public class HotspotEventRepositoryAdapter implements HotspotEventRepository {
     @Override
     public void saveGroupingOverride(String articleId, String mode, String reason, String actor) {
         jdbc.update("""
-                INSERT INTO hotspot_grouping_override (article_id, mode, reason, actor, created_at)
+                INSERT INTO feed_grouping_overrides (article_id, mode, reason, actor, created_at)
                 VALUES (?,?,?,?,NOW(3)) ON DUPLICATE KEY UPDATE mode=VALUES(mode),
                     reason=VALUES(reason), actor=VALUES(actor), created_at=NOW(3)
                 """, articleId, mode, reason, actor);
@@ -668,13 +668,13 @@ public class HotspotEventRepositoryAdapter implements HotspotEventRepository {
 
     @Override
     public void deleteGroupingOverride(String articleId) {
-        jdbc.update("DELETE FROM hotspot_grouping_override WHERE article_id=?", articleId);
+        jdbc.update("DELETE FROM feed_grouping_overrides WHERE article_id=?", articleId);
     }
 
     @Override
     public void saveStorySignal(StorySignalRecord signal) {
         jdbc.update("""
-                INSERT INTO hotspot_story_signal
+                INSERT INTO feed_story_signals
                     (story_id, article_id, participant_key, source_id, kind, observed_at)
                 VALUES (?,?,?,?,?,?)
                 ON DUPLICATE KEY UPDATE participant_key=VALUES(participant_key),
@@ -685,12 +685,12 @@ public class HotspotEventRepositoryAdapter implements HotspotEventRepository {
 
     @Override
     public void deleteStorySignalsByArticle(String articleId) {
-        jdbc.update("DELETE FROM hotspot_story_signal WHERE article_id=?", articleId);
+        jdbc.update("DELETE FROM feed_story_signals WHERE article_id=?", articleId);
     }
 
     @Override
     public void deleteStorySignalsByArticleExceptStory(String articleId, long storyId) {
-        jdbc.update("DELETE FROM hotspot_story_signal WHERE article_id=? AND story_id<>?",
+        jdbc.update("DELETE FROM feed_story_signals WHERE article_id=? AND story_id<>?",
                 articleId, storyId);
     }
 
@@ -708,22 +708,22 @@ public class HotspotEventRepositoryAdapter implements HotspotEventRepository {
                   s.id AS source_id,
                   CASE WHEN s.participation_mode = 'editorial' THEN 'editorial' ELSE 'signal' END AS kind,
                   ss.observed_at, s.created_at AS source_since
-                FROM hotspot_story_signal ss
-                JOIN hotspot_article a ON a.id = ss.article_id
-                JOIN hotspot_source s ON s.id = a.source_id
-                LEFT JOIN hotspot_publication p ON p.article_id = ss.article_id
+                FROM feed_story_signals ss
+                JOIN feed_articles a ON a.id = ss.article_id
+                JOIN ingest_sources s ON s.id = a.source_id
+                LEFT JOIN feed_publications p ON p.article_id = ss.article_id
                 WHERE ss.observed_at > ? AND s.participation_mode <> 'isolated'
                   AND COALESCE(p.visibility, 'public') <> 'withdrawn'
-                  AND NOT EXISTS (SELECT 1 FROM hotspot_editorial_override eo
+                  AND NOT EXISTS (SELECT 1 FROM feed_editorial_overrides eo
                                   WHERE eo.article_id = ss.article_id AND eo.visibility = 'withdrawn')
-                  AND NOT EXISTS (SELECT 1 FROM hotspot_grouping_override go
+                  AND NOT EXISTS (SELECT 1 FROM feed_grouping_overrides go
                                   WHERE go.article_id = ss.article_id AND go.mode = 'standalone')
                   AND (s.participation_mode <> 'editorial' OR EXISTS (
-                        SELECT 1 FROM hotspot_fact_article fa JOIN hotspot_fact f ON f.id = fa.fact_id
-                        JOIN hotspot_publication p2 ON p2.article_id = fa.article_id
+                        SELECT 1 FROM feed_fact_articles fa JOIN feed_facts f ON f.id = fa.fact_id
+                        JOIN feed_publications p2 ON p2.article_id = fa.article_id
                         WHERE fa.article_id = ss.article_id AND fa.role <> 'mention'
                           AND f.story_id = ss.story_id
-                          AND NOT EXISTS (SELECT 1 FROM hotspot_analysis ca
+                          AND NOT EXISTS (SELECT 1 FROM feed_analyses ca
                                           WHERE ca.id = p2.analysis_id
                                             AND JSON_UNQUOTE(JSON_EXTRACT(ca.output, '$.scope')) = 'composite')))
                 ORDER BY ss.observed_at
@@ -738,7 +738,7 @@ public class HotspotEventRepositoryAdapter implements HotspotEventRepository {
     public List<SourceClock> listSourceClocks() {
         return jdbc.query("""
                 SELECT id, last_ok_at, interval_minutes
-                FROM hotspot_source
+                FROM ingest_sources
                 WHERE enabled = 1 AND kind IN ('rss', 'web_list', 'json_list', 'x_search')
                 """, (rs, rowNum) -> new SourceClock(
                 rs.getString("id"), instant(rs.getObject("last_ok_at")),
@@ -748,17 +748,17 @@ public class HotspotEventRepositoryAdapter implements HotspotEventRepository {
     @Override
     public List<String> listUnattachedSignalArticleIds(Instant since, int limit) {
         return jdbc.query("""
-                SELECT a.id FROM hotspot_article a
-                JOIN hotspot_source s ON s.id = a.source_id
+                SELECT a.id FROM feed_articles a
+                JOIN ingest_sources s ON s.id = a.source_id
                 WHERE s.participation_mode = 'hot_signal'
                   AND a.processing_state = 'skipped'
                   AND (a.backfill = 0 OR a.published_at IS NULL
                        OR TIMESTAMPDIFF(SECOND, a.published_at, a.discovered_at) <= 172800)
                   AND a.discovered_at > ?
                   AND COALESCE(a.published_at, a.discovered_at) > ?
-                  AND NOT EXISTS (SELECT 1 FROM hotspot_story_signal ss WHERE ss.article_id = a.id)
-                  AND NOT EXISTS (SELECT 1 FROM hotspot_grouping_override o WHERE o.article_id = a.id)
-                  AND COALESCE((SELECT d.verdict FROM hotspot_grouping_decision d
+                  AND NOT EXISTS (SELECT 1 FROM feed_story_signals ss WHERE ss.article_id = a.id)
+                  AND NOT EXISTS (SELECT 1 FROM feed_grouping_overrides o WHERE o.article_id = a.id)
+                  AND COALESCE((SELECT d.verdict FROM feed_grouping_decisions d
                                 WHERE d.article_id = a.id ORDER BY d.id DESC LIMIT 1),
                                'signal-unmatched') = 'signal-unmatched'
                 ORDER BY a.discovered_at DESC
@@ -774,17 +774,17 @@ public class HotspotEventRepositoryAdapter implements HotspotEventRepository {
         String statusLike = "%/status/" + tweetId + "%";
         String statusesLike = "%/statuses/" + tweetId + "%";
         return jdbc.query("""
-                SELECT a.id FROM hotspot_article a
-                JOIN hotspot_source s ON s.id = a.source_id
+                SELECT a.id FROM feed_articles a
+                JOIN ingest_sources s ON s.id = a.source_id
                 WHERE s.participation_mode = 'hot_signal'
                   AND a.processing_state = 'skipped'
                   AND (a.backfill = 0 OR a.published_at IS NULL
                        OR TIMESTAMPDIFF(SECOND, a.published_at, a.discovered_at) <= 172800)
                   AND a.discovered_at > ?
                   AND COALESCE(a.published_at, a.discovered_at) > ?
-                  AND NOT EXISTS (SELECT 1 FROM hotspot_story_signal ss WHERE ss.article_id = a.id)
-                  AND NOT EXISTS (SELECT 1 FROM hotspot_grouping_override o WHERE o.article_id = a.id)
-                  AND COALESCE((SELECT d.verdict FROM hotspot_grouping_decision d
+                  AND NOT EXISTS (SELECT 1 FROM feed_story_signals ss WHERE ss.article_id = a.id)
+                  AND NOT EXISTS (SELECT 1 FROM feed_grouping_overrides o WHERE o.article_id = a.id)
+                  AND COALESCE((SELECT d.verdict FROM feed_grouping_decisions d
                                 WHERE d.article_id = a.id ORDER BY d.id DESC LIMIT 1),
                                'signal-unmatched') = 'signal-unmatched'
                   AND (
@@ -805,18 +805,18 @@ public class HotspotEventRepositoryAdapter implements HotspotEventRepository {
         }
         List<RelatedFact> rows = jdbc.query("""
                 SELECT fa.fact_id, f.story_id, fa.article_id, f.title AS fact_title
-                FROM hotspot_article b
-                JOIN hotspot_fact_article fa ON fa.article_id = b.id AND fa.role IN ('primary', 'report')
-                JOIN hotspot_fact f ON f.id = fa.fact_id
-                JOIN hotspot_story st ON st.id = f.story_id AND st.merged_into IS NULL
+                FROM feed_articles b
+                JOIN feed_fact_articles fa ON fa.article_id = b.id AND fa.role IN ('primary', 'report')
+                JOIN feed_facts f ON f.id = fa.fact_id
+                JOIN feed_stories st ON st.id = f.story_id AND st.merged_into IS NULL
                 WHERE b.url = ? AND b.id <> ?
-                  AND NOT EXISTS (SELECT 1 FROM hotspot_publication p
+                  AND NOT EXISTS (SELECT 1 FROM feed_publications p
                                   WHERE p.article_id = b.id AND p.visibility = 'withdrawn')
                   AND NOT EXISTS (
-                      SELECT 1 FROM hotspot_analysis a
+                      SELECT 1 FROM feed_analyses a
                       WHERE a.article_id = b.id
                         AND JSON_UNQUOTE(JSON_EXTRACT(a.output, '$.scope')) = 'composite'
-                        AND a.id = (SELECT a2.id FROM hotspot_analysis a2
+                        AND a.id = (SELECT a2.id FROM feed_analyses a2
                                     WHERE a2.article_id = b.id
                                     ORDER BY a2.input_revision DESC, a2.id DESC LIMIT 1)
                   )
@@ -836,18 +836,18 @@ public class HotspotEventRepositoryAdapter implements HotspotEventRepository {
         args.add(excludeArticleId);
         return jdbc.query("""
                 SELECT fa.fact_id, f.story_id, fa.article_id, f.title AS fact_title
-                FROM hotspot_article b
-                JOIN hotspot_fact_article fa ON fa.article_id = b.id AND fa.role IN ('primary', 'report')
-                JOIN hotspot_fact f ON f.id = fa.fact_id
-                JOIN hotspot_story st ON st.id = f.story_id AND st.merged_into IS NULL
+                FROM feed_articles b
+                JOIN feed_fact_articles fa ON fa.article_id = b.id AND fa.role IN ('primary', 'report')
+                JOIN feed_facts f ON f.id = fa.fact_id
+                JOIN feed_stories st ON st.id = f.story_id AND st.merged_into IS NULL
                 WHERE b.identity_key IN (%s) AND b.id <> ?
-                  AND NOT EXISTS (SELECT 1 FROM hotspot_publication p
+                  AND NOT EXISTS (SELECT 1 FROM feed_publications p
                                   WHERE p.article_id = b.id AND p.visibility = 'withdrawn')
                   AND NOT EXISTS (
-                      SELECT 1 FROM hotspot_analysis a
+                      SELECT 1 FROM feed_analyses a
                       WHERE a.article_id = b.id
                         AND JSON_UNQUOTE(JSON_EXTRACT(a.output, '$.scope')) = 'composite'
-                        AND a.id = (SELECT a2.id FROM hotspot_analysis a2
+                        AND a.id = (SELECT a2.id FROM feed_analyses a2
                                     WHERE a2.article_id = b.id
                                     ORDER BY a2.input_revision DESC, a2.id DESC LIMIT 1)
                   )
@@ -857,7 +857,7 @@ public class HotspotEventRepositoryAdapter implements HotspotEventRepository {
 
     @Override
     public List<Long> listStorySignalIds(String articleId) {
-        return jdbc.query("SELECT story_id FROM hotspot_story_signal WHERE article_id = ?",
+        return jdbc.query("SELECT story_id FROM feed_story_signals WHERE article_id = ?",
                 (rs, rowNum) -> rs.getLong(1), articleId);
     }
 
@@ -865,10 +865,10 @@ public class HotspotEventRepositoryAdapter implements HotspotEventRepository {
     public List<SignalAttemptCount> listSignalAttemptCounts() {
         return jdbc.query("""
                 SELECT d.article_id, COUNT(*) AS n
-                FROM hotspot_grouping_decision d
+                FROM feed_grouping_decisions d
                 WHERE d.verdict = 'signal-unmatched' AND d.receipt_id IS NOT NULL
                   AND d.id > COALESCE((
-                      SELECT MAX(o.id) FROM hotspot_grouping_decision o
+                      SELECT MAX(o.id) FROM feed_grouping_decisions o
                       WHERE o.article_id = d.article_id AND o.verdict <> 'signal-unmatched'), 0)
                 GROUP BY d.article_id
                 """, (rs, rowNum) -> new SignalAttemptCount(rs.getString(1), rs.getInt(2)));
@@ -878,14 +878,14 @@ public class HotspotEventRepositoryAdapter implements HotspotEventRepository {
     public List<SignalJudgement> listSignalJudgements(Instant since) {
         return jdbc.query("""
                 SELECT d.article_id, candidate.id AS fact_id, MAX(d.created_at) AS judged_at
-                FROM hotspot_grouping_decision d
+                FROM feed_grouping_decisions d
                 JOIN JSON_TABLE(
                   CASE WHEN JSON_TYPE(d.candidates) = 'ARRAY' THEN d.candidates ELSE JSON_ARRAY() END,
                   '$[*]' COLUMNS (id BIGINT PATH '$.id')
                 ) candidate ON candidate.id IS NOT NULL
                 WHERE d.verdict = 'signal-unmatched'
                   AND d.created_at > ?
-                  AND d.id > COALESCE((SELECT MAX(o.id) FROM hotspot_grouping_decision o
+                  AND d.id > COALESCE((SELECT MAX(o.id) FROM feed_grouping_decisions o
                     WHERE o.article_id = d.article_id AND o.verdict <> 'signal-unmatched'), 0)
                 GROUP BY d.article_id, candidate.id
                 """, (rs, rowNum) -> new SignalJudgement(rs.getString("article_id"),
@@ -906,16 +906,16 @@ public class HotspotEventRepositoryAdapter implements HotspotEventRepository {
                          ROW_NUMBER() OVER (PARTITION BY e.fact_id, (s.tier = 'T1')
                                             ORDER BY e.created_at, e.id) AS nth_of_party,
                          (s.tier = 'T1') AS first_party
-                  FROM hotspot_grouping_decision e
-                  JOIN hotspot_fact_article fa ON fa.fact_id = e.fact_id
+                  FROM feed_grouping_decisions e
+                  JOIN feed_fact_articles fa ON fa.fact_id = e.fact_id
                     AND fa.article_id = e.article_id AND fa.role IN ('primary', 'report')
-                  JOIN hotspot_article a ON a.id = e.article_id
-                  JOIN hotspot_source s ON s.id = a.source_id
+                  JOIN feed_articles a ON a.id = e.article_id
+                  JOIN ingest_sources s ON s.id = a.source_id
                   WHERE e.fact_id IN (%s) AND e.verdict NOT LIKE 'signal%%'
                     AND COALESCE((SELECT JSON_UNQUOTE(JSON_EXTRACT(la.output, '$.scope'))
-                                  FROM hotspot_analysis la WHERE la.article_id = e.article_id
+                                  FROM feed_analyses la WHERE la.article_id = e.article_id
                                   ORDER BY la.input_revision DESC, la.id DESC LIMIT 1), '') <> 'composite'
-                    AND NOT EXISTS (SELECT 1 FROM hotspot_publication gp
+                    AND NOT EXISTS (SELECT 1 FROM feed_publications gp
                                     WHERE gp.article_id = e.article_id AND gp.visibility = 'withdrawn')
                 ) joins
                 WHERE nth_of_source = 1 OR (first_party AND nth_of_party = 1)
@@ -933,7 +933,7 @@ public class HotspotEventRepositoryAdapter implements HotspotEventRepository {
     public Optional<StoryDigestRecord> findLatestStoryDigest(long storyId) {
         var rows = jdbc.query("""
                 SELECT story_id, version, digest, receipt_id, article_ids, inputs_hash, created_at
-                FROM hotspot_story_digest WHERE story_id=? ORDER BY version DESC LIMIT 1
+                FROM feed_story_digests WHERE story_id=? ORDER BY version DESC LIMIT 1
                 """, (rs, rowNum) -> new StoryDigestRecord(rs.getLong("story_id"),
                 rs.getInt("version"), rs.getString("digest"), (Long) rs.getObject("receipt_id"),
                 parseJson(rs.getString("article_ids")), rs.getString("inputs_hash"),
@@ -944,7 +944,7 @@ public class HotspotEventRepositoryAdapter implements HotspotEventRepository {
     @Override
     public void insertStoryDigest(StoryDigestRecord digest) {
         jdbc.update("""
-                INSERT INTO hotspot_story_digest
+                INSERT INTO feed_story_digests
                     (story_id, version, digest, receipt_id, article_ids, inputs_hash, created_at)
                 VALUES (?,?,?,?,?,?,?)
                 """, digest.storyId(), digest.version(), digest.digest(), digest.receiptId(),
@@ -956,7 +956,7 @@ public class HotspotEventRepositoryAdapter implements HotspotEventRepository {
     public void upsertStoryHeatHourly(long storyId, Instant hour, double heat, int participants,
                                       String cohort, boolean complete) {
         jdbc.update("""
-                INSERT INTO hotspot_story_heat_hourly
+                INSERT INTO feed_story_heat_hourly
                     (story_id, `hour`, heat, participants, cohort, complete)
                 VALUES (?,?,?,?,?,?)
                 ON DUPLICATE KEY UPDATE heat=VALUES(heat), participants=VALUES(participants),
@@ -968,7 +968,7 @@ public class HotspotEventRepositoryAdapter implements HotspotEventRepository {
     public void insertHotRanking(Instant computedAt, String ruleVersion, Object entries,
                                  Object evidence, boolean published) {
         jdbc.update("""
-                INSERT INTO hotspot_hot_ranking (computed_at, rule_version, entries, evidence, published)
+                INSERT INTO feed_rankings (computed_at, rule_version, entries, evidence, published)
                 VALUES (?,?,?,?,?)
                 """, utc(computedAt), ruleVersion, json(entries), jsonOrNull(evidence), published);
     }
@@ -977,7 +977,7 @@ public class HotspotEventRepositoryAdapter implements HotspotEventRepository {
     public Optional<HotRankingRecord> findLatestHotRanking() {
         var rows = jdbc.query("""
                 SELECT id, computed_at, rule_version, entries, evidence
-                FROM hotspot_hot_ranking WHERE published=1 ORDER BY computed_at DESC, id DESC LIMIT 1
+                FROM feed_rankings WHERE published=1 ORDER BY computed_at DESC, id DESC LIMIT 1
                 """, (rs, rowNum) -> new HotRankingRecord(rs.getLong("id"),
                 instant(rs.getObject("computed_at")), rs.getString("rule_version"),
                 parseJson(rs.getString("entries")), parseJson(rs.getString("evidence"))));
@@ -986,7 +986,7 @@ public class HotspotEventRepositoryAdapter implements HotspotEventRepository {
 
     @Override
     public void updatePublicationGrouping(String articleId, Long factId, Long storyId) {
-        jdbc.update("UPDATE hotspot_publication SET fact_id=?, story_id=?, updated_at=NOW(3) WHERE article_id=?",
+        jdbc.update("UPDATE feed_publications SET fact_id=?, story_id=?, updated_at=NOW(3) WHERE article_id=?",
                 factId, storyId, articleId);
     }
 
@@ -1089,7 +1089,7 @@ public class HotspotEventRepositoryAdapter implements HotspotEventRepository {
             return;
         }
         String marks = marks(articleIds.size());
-        jdbc.queryForList("SELECT id FROM hotspot_article WHERE id IN (%s) ORDER BY id FOR UPDATE"
+        jdbc.queryForList("SELECT id FROM feed_articles WHERE id IN (%s) ORDER BY id FOR UPDATE"
                 .formatted(marks), articleIds.toArray());
     }
 

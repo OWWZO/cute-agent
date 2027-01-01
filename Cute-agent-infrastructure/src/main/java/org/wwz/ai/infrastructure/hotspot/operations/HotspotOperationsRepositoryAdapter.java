@@ -32,7 +32,7 @@ public class HotspotOperationsRepositoryAdapter implements HotspotOperationsRepo
     @Override
     public SourceHealthSummary sourceHealthSummary(Instant weekSince) {
         List<ModuleSource> modules = jdbc.query("""
-                SELECT uses, health FROM hotspot_source
+                SELECT uses, health FROM ingest_sources
                 WHERE enabled = 1 AND %s
                 ORDER BY id
                 """.formatted(MODULE_ONLY), (rs, rowNum) ->
@@ -45,7 +45,7 @@ public class HotspotOperationsRepositoryAdapter implements HotspotOperationsRepo
                   COALESCE(SUM(enabled = 1 AND health = 'failing'), 0) AS failing,
                   COALESCE(SUM(enabled = 1 AND health = 'degraded'), 0) AS degraded,
                   COALESCE(SUM(created_at >= ?), 0) AS added
-                FROM hotspot_source
+                FROM ingest_sources
                 WHERE NOT (%s)
                 """.formatted(MODULE_ONLY), rs -> {
             counts[0] = rs.getLong("enabled");
@@ -63,12 +63,12 @@ public class HotspotOperationsRepositoryAdapter implements HotspotOperationsRepo
                 SELECT
                   COALESCE(SUM(discovered_at >= ?), 0) AS week,
                   COALESCE(SUM(discovered_at >= ? AND discovered_at < ?), 0) AS prev,
-                  (SELECT COUNT(*) FROM hotspot_publication p
+                  (SELECT COUNT(*) FROM feed_publications p
                    WHERE p.selected = 1 AND p.visibility <> 'withdrawn'
                      AND p.discovered_at >= ?) AS selected
-                FROM hotspot_article
+                FROM feed_articles
                 WHERE discovered_at >= ?
-                  AND source_id NOT IN (SELECT id FROM hotspot_source WHERE %s)
+                  AND source_id NOT IN (SELECT id FROM ingest_sources WHERE %s)
                 """.formatted(MODULE_ONLY), rs -> {
             counts[0] = rs.getLong("week");
             counts[1] = rs.getLong("prev");
@@ -83,7 +83,7 @@ public class HotspotOperationsRepositoryAdapter implements HotspotOperationsRepo
                 SELECT s.id, s.name, s.enabled, s.participation_mode, s.uses,
                        a.actor, a.reason, a.created_at, a.`before`, a.`after`
                 FROM runtime_events a
-                JOIN hotspot_source s ON a.subject = CONCAT('source:', s.id)
+                JOIN ingest_sources s ON a.subject = CONCAT('source:', s.id)
                 WHERE a.event_kind = 'audit' AND a.action = 'source.update' AND a.created_at >= ?
                 ORDER BY a.created_at, a.event_seq
                 """, (rs, rowNum) -> {
@@ -101,7 +101,7 @@ public class HotspotOperationsRepositoryAdapter implements HotspotOperationsRepo
     public List<XRenameCandidate> listXRenameCandidates(Instant quietBefore) {
         return jdbc.query("""
                 SELECT s.id, s.name, s.config, recent.tweet_ids, recent.last_discovered
-                FROM hotspot_source s
+                FROM ingest_sources s
                 JOIN (
                   SELECT source_id, MAX(discovered_at) AS last_discovered,
                          SUBSTRING_INDEX(GROUP_CONCAT(tweet_id ORDER BY discovered_at DESC,
@@ -111,7 +111,7 @@ public class HotspotOperationsRepositoryAdapter implements HotspotOperationsRepo
                            COALESCE(JSON_UNQUOTE(JSON_EXTRACT(x_post, '$.tweetId')),
                                     CASE WHEN identity_key LIKE 'x:%'
                                          THEN SUBSTRING(identity_key, 3) END) AS tweet_id
-                    FROM hotspot_article
+                    FROM feed_articles
                     WHERE x_post IS NOT NULL OR identity_key LIKE 'x:%'
                   ) posts
                   WHERE tweet_id IS NOT NULL AND tweet_id <> ''
@@ -142,20 +142,20 @@ public class HotspotOperationsRepositoryAdapter implements HotspotOperationsRepo
                              String oldHandle) {
         if (xUserId == null || xUserId.isBlank()) {
             jdbc.update("""
-                    UPDATE hotspot_source
+                    UPDATE ingest_sources
                     SET config = JSON_SET(config, '$.query', ?), name = ?, updated_at = UTC_TIMESTAMP(3)
                     WHERE id = ?
                     """, query, name, sourceId);
             return;
         }
         jdbc.update("""
-                UPDATE hotspot_source
+                UPDATE ingest_sources
                 SET config = JSON_SET(config, '$.query', ?, '$.xUserId', ?),
                     name = ?, updated_at = UTC_TIMESTAMP(3)
                 WHERE id = ?
                 """, query, xUserId, name, sourceId);
         jdbc.update("""
-                UPDATE hotspot_article
+                UPDATE feed_articles
                 SET x_post = JSON_SET(x_post, '$.authorUserId', ?)
                 WHERE source_id = ? AND x_post IS NOT NULL
                   AND JSON_UNQUOTE(JSON_EXTRACT(x_post, '$.authorUserId')) IS NULL
@@ -169,7 +169,7 @@ public class HotspotOperationsRepositoryAdapter implements HotspotOperationsRepo
             return;
         }
         jdbc.update("""
-                UPDATE hotspot_source
+                UPDATE ingest_sources
                 SET config = JSON_SET(config, '$.xUserId', ?), updated_at = UTC_TIMESTAMP(3)
                 WHERE id = ? AND JSON_UNQUOTE(JSON_EXTRACT(config, '$.xUserId')) IS NULL
                 """, xUserId, sourceId);

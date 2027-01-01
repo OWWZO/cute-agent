@@ -10,7 +10,7 @@ import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
 @Data
-@TableName(value = "hotspot_analysis", autoResultMap = true)
+@TableName(value = "feed_analyses", autoResultMap = true)
 public class HotspotAnalysisPO {
     @TableId
     private Long id;

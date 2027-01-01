@@ -4,8 +4,13 @@ import com.baomidou.mybatisplus.annotation.TableName;
 import lombok.Data;
 
 @Data
-@TableName("hotspot_translation")
+@TableName("feed_content_variants")
 public class HotspotTranslationPO {
+    private String sourceKind;
+    private String sourceKey;
+    private String locale;
+    private String variantKind = "translation";
+    private String variantText;
     private String articleId;
     private String lang;
     private Integer revision;

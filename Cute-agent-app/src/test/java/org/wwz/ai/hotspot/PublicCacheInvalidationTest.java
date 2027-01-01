@@ -73,9 +73,9 @@ public class PublicCacheInvalidationTest extends HotspotMySqlTestSupport {
 
     @Before
     public void setUp() {
-        for (String table : List.of("hotspot_selected_ledger", "hotspot_selected_state",
-                "hotspot_publication", "hotspot_fact", "hotspot_story",
-                "hotspot_fact_article", "hotspot_article", "hotspot_source")) {
+        for (String table : List.of("feed_selection_events", "feed_surface_state",
+                "feed_publications", "feed_facts", "feed_stories",
+                "feed_fact_articles", "feed_articles", "ingest_sources")) {
             jdbc.update("DELETE FROM " + table);
         }
         Instant now = Instant.now();
@@ -117,7 +117,7 @@ public class PublicCacheInvalidationTest extends HotspotMySqlTestSupport {
 
         Instant firstExpiry = responseCache.get(ITEMS_CACHE_KEY, Instant.now())
                 .orElseThrow().expiresAt();
-        jdbc.update("UPDATE hotspot_publication SET title = ? WHERE article_id = ?",
+        jdbc.update("UPDATE feed_publications SET title = ? WHERE article_id = ?",
                 "直接改库后的标题", "item-1");
         Thread.sleep(1200);
 

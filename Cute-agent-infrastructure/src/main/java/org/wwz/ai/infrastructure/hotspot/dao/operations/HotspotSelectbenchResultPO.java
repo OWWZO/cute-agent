@@ -6,7 +6,7 @@ import lombok.Data;
 import java.math.BigDecimal;
 
 @Data
-@TableName("hotspot_selectbench_result")
+@TableName("eval_results")
 public class HotspotSelectbenchResultPO {
     private Long runId;
     private String model;

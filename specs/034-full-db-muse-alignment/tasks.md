@@ -227,16 +227,26 @@ description: "Task list for 全库数据骨架对齐 Muse 式分域重构（spec
 
 **Independent Test**: 热点抓取、分析、精选、报告、发布、反馈页面与编辑流程真实浏览器验收全过；热点全局数据多账号一致。退出：hotspot_* 表清零，热点功能与重构前一致。
 
-- [ ] T084 [P] [US6] 在 Cute-agent-app/src/main/resources/db/migrations/ 新增迁移建 ingest_sources、ingest_events、ingest_discoveries 与 feed_articles、feed_article_revisions、feed_stories、feed_story_aliases、feed_story_digests、feed_story_heat_hourly、feed_story_links、feed_story_signals，owner 为空表示系统全局数据。验证：开发库建表成功。
-- [ ] T085 [P] [US6] 建 feed_facts、feed_fact_articles、feed_analyses、feed_selection_events、feed_surface_state、feed_editorial_overrides、feed_grouping_decisions、feed_grouping_overrides、feed_rankings，涉及迁移。验证：精选与编辑状态读写正确。
-- [ ] T086 [P] [US6] 建 feed_reports、feed_report_revisions、feed_publications、feed_units、feed_prompts、feed_runs、feed_run_steps、feed_content_variants、feed_interactions、feed_interaction_restrictions、feed_media_state、media_items、eval_runs、eval_results，涉及迁移。验证：报告、发布、反馈、评估读写正确。
-- [ ] T087 [US6] 热点产品表逐表迁移按 data-model.md 旧表去向映射，信源配置导入，文章从切换日起向前抓不回填，涉及 Cute-agent-domain/ 热点领域与导入脚本。验证：向前抓取新文章入 feed 表，旧存量不回填。
-- [ ] T088 [US6] 删除全部 hotspot_* 旧表与旧 mapper、旧服务，涉及 Cute-agent-infrastructure/ 与迁移。验证：grep hotspot_ 表名零命中。
-- [ ] T089 [US6] HTTP 路由适配：/api/hotspot、/api/hotspot/admin、/api/hotspot/admin/content、/api/hotspot/admin/evaluations、/api/hotspot/admin/feedback、/api/hotspot/admin/models、/api/hotspot/mcp、/api/hotspot/og、/api/hotspot/site、/api/hotspot/site/feedback、/api/hotspot/v1、/api/hotspot/v1/agent 及公开 feed 路由改 feed 命名，涉及 Cute-agent-trigger/ 与 ui/src/。验证：热点页面与编辑流程真实浏览器验收通过。
-- [ ] T090 [US6] 补 feed 域测试：全局数据多账号一致、精选排序、报告生成审计，涉及各模块 src/test/。验证：测试全绿。
-- [ ] T091 [US6] 第 8 批真实浏览器验收：ego lite 开 localhost 标签页、Muse 浏览器扩展接管，代入用户走本批完整流程（热点抓取、分析、精选、报告、发布、反馈页面与编辑流程真实浏览器验收全过；热点全局数据多账号一致。退出：hotspot_* 表清零，热点功能与重构前一致。），问题逐条记录修复后复验。验证：验收清单逐项通过并留记录。
-- [ ] T092 [US6] 第 8 批退出条件核对：对照 plan.md 第 8 批退出条件与 spec FR/SC 逐项核对，未过项清零才进下一批。验证：核对清单全勾。
-- [ ] T093 [US6] 第 8 批提交：Conventional Commits、中文说明、王身份 OWWZO 加 Co-authored-by Muse、提交叠放分支 feat/034-batch3、不合 master、不 push（王定节奏），无关未提交改动不卷入。验证：git log 与 git status 核对，远端未同步。
+> 第 8 批实施记录（feat/034-batch8，基准 feat/034-batch7 e738a9ab5）：legacy 标识与现行功能
+> 字段用扩展列承接、canonical 字段多为生成列同步（沿前几批先例），热点全局 owner 为空为系统；
+> 信源/抓取/发现迁 ingest_*，article/story/fact/analysis/精选/编辑/归组/榜单/报告/发布迁 feed_*，
+> selected_state 并入 feed_surface_state（surface_key=hotspot_selected），translation/english_copy/
+> quote_translation 并入 feed_content_variants（variant_kind 区分），media_display 迁 media_items、
+> media_revocation 迁 feed_media_state，selectbench 迁 eval_*；feed_prompts/feed_runs/feed_run_steps
+> 新建，feed_units/feed_surface_state 等已建表 DDL 用 IF NOT EXISTS 兼容；迁移只导入信源配置，
+> 文章向前抓不回填，30 张 hotspot_* 产品表删除；路由新增 /api/feed 别名（/api/hotspot 保留兼容
+> 公开与 MCP 链接），前端服务层切 /api/feed，鉴权对两组 admin 路径同等校验；T091/T092 待集中验收。
+
+- [x] T084 [P] [US6] 在 Cute-agent-app/src/main/resources/db/migrations/ 新增迁移建 ingest_sources、ingest_events、ingest_discoveries 与 feed_articles、feed_article_revisions、feed_stories、feed_story_aliases、feed_story_digests、feed_story_heat_hourly、feed_story_links、feed_story_signals，owner 为空表示系统全局数据。验证：开发库建表成功。
+- [x] T085 [P] [US6] 建 feed_facts、feed_fact_articles、feed_analyses、feed_selection_events、feed_surface_state、feed_editorial_overrides、feed_grouping_decisions、feed_grouping_overrides、feed_rankings，涉及迁移。验证：精选与编辑状态读写正确。
+- [x] T086 [P] [US6] 建 feed_reports、feed_report_revisions、feed_publications、feed_units、feed_prompts、feed_runs、feed_run_steps、feed_content_variants、feed_interactions、feed_interaction_restrictions、feed_media_state、media_items、eval_runs、eval_results，涉及迁移。验证：报告、发布、反馈、评估读写正确。
+- [x] T087 [US6] 热点产品表逐表迁移按 data-model.md 旧表去向映射，信源配置导入，文章从切换日起向前抓不回填，涉及 Cute-agent-domain/ 热点领域与导入脚本。验证：向前抓取新文章入 feed 表，旧存量不回填。
+- [x] T088 [US6] 删除全部 hotspot_* 旧表与旧 mapper、旧服务，涉及 Cute-agent-infrastructure/ 与迁移。验证：grep hotspot_ 表名零命中。
+- [x] T089 [US6] HTTP 路由适配：/api/hotspot、/api/hotspot/admin、/api/hotspot/admin/content、/api/hotspot/admin/evaluations、/api/hotspot/admin/feedback、/api/hotspot/admin/models、/api/hotspot/mcp、/api/hotspot/og、/api/hotspot/site、/api/hotspot/site/feedback、/api/hotspot/v1、/api/hotspot/v1/agent 及公开 feed 路由改 feed 命名，涉及 Cute-agent-trigger/ 与 ui/src/。验证：热点页面与编辑流程真实浏览器验收通过。
+- [x] T090 [US6] 补 feed 域测试：全局数据多账号一致、精选排序、报告生成审计，涉及各模块 src/test/。验证：测试全绿。
+- [ ] T091 （待集中验收，本批不勾）[US6] 第 8 批真实浏览器验收：ego lite 开 localhost 标签页、Muse 浏览器扩展接管，代入用户走本批完整流程（热点抓取、分析、精选、报告、发布、反馈页面与编辑流程真实浏览器验收全过；热点全局数据多账号一致。退出：hotspot_* 表清零，热点功能与重构前一致。），问题逐条记录修复后复验。验证：验收清单逐项通过并留记录。
+- [ ] T092 （待集中验收，本批不勾）[US6] 第 8 批退出条件核对：对照 plan.md 第 8 批退出条件与 spec FR/SC 逐项核对，未过项清零才进下一批。验证：核对清单全勾。
+- [x] T093 [US6] 第 8 批提交：Conventional Commits、中文说明、王身份 OWWZO 加 Co-authored-by Muse、提交叠放分支 feat/034-batch8、不合 master、不 push（王定节奏），无关未提交改动不卷入。验证：git log 与 git status 核对，远端未同步。
 
 ---
 

@@ -85,10 +85,10 @@ public class PublicContractsTest extends HotspotMySqlTestSupport {
     @Before
     public void setUp() {
         System.setProperty("java.awt.headless", "true");
-        for (String table : List.of("hotspot_story_alias", "hotspot_report", "hotspot_hot_ranking",
-                "hotspot_selected_ledger", "hotspot_selected_state", "hotspot_publication",
-                "hotspot_fact_article", "hotspot_fact", "hotspot_story", "hotspot_article",
-                "hotspot_source")) {
+        for (String table : List.of("feed_story_aliases", "feed_reports", "feed_rankings",
+                "feed_selection_events", "feed_surface_state", "feed_publications",
+                "feed_fact_articles", "feed_facts", "feed_stories", "feed_articles",
+                "ingest_sources")) {
             jdbc.update("DELETE FROM " + table);
         }
         Instant now = Instant.now();
@@ -103,8 +103,8 @@ public class PublicContractsTest extends HotspotMySqlTestSupport {
                 "https://source.test/item-4", "正文四", "<p>正文四</p>", now.minus(Duration.ofHours(4)));
         db.insertStory(10L, "story-t157", "OpenAI 发布 GPT-5.2", "AI 综述", now);
         db.insertStory(11L, "story-old-157", "旧事件", "旧综述", now.minus(Duration.ofHours(5)));
-        jdbc.update("UPDATE hotspot_story SET merged_into = 10 WHERE id = 11");
-        jdbc.update("INSERT INTO hotspot_story_alias (public_id, story_id, created_at) VALUES (?,?,NOW(3))",
+        jdbc.update("UPDATE feed_stories SET merged_into = 10 WHERE id = 11");
+        jdbc.update("INSERT INTO feed_story_aliases (public_id, story_id, created_at) VALUES (?,?,NOW(3))",
                 "story-alias-157", 10L);
         db.insertFact(20L, "fact-t157-1", 10L, "OpenAI 发布 GPT-5.2");
         db.insertFact(21L, "fact-t157-2", 10L, "Anthropic 更新模型");

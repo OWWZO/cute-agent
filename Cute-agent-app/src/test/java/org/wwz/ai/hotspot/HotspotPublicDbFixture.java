@@ -20,7 +20,7 @@ public class HotspotPublicDbFixture {
 
     public void insertSource(String id, String name, boolean syndicateFulltext) {
         jdbc.update("""
-                INSERT INTO hotspot_source
+                INSERT INTO ingest_sources
                     (id, name, kind, config, tags, tier, participation_mode,
                      site_fulltext, syndicate_fulltext, enabled, health)
                 VALUES (?, ?, 'rss', '{}', '[]', 'T1', 'editorial', 1, ?, 1, 'ok')
@@ -32,7 +32,7 @@ public class HotspotPublicDbFixture {
         Instant discovered = publishedAt.plusSeconds(60);
         Instant timeline = publishedAt.plusSeconds(120);
         jdbc.update("""
-                INSERT INTO hotspot_article
+                INSERT INTO feed_articles
                     (id, source_id, identity_key, url, title, published_at, discovered_at,
                      timeline_at, body_text, body_html, media, processing_state, grouping_status)
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '[]', 'published', 'done')
@@ -43,7 +43,7 @@ public class HotspotPublicDbFixture {
     public void insertStory(long id, String publicId, String title, String digest,
                             Instant latestAt) {
         jdbc.update("""
-                INSERT INTO hotspot_story
+                INSERT INTO feed_stories
                     (id, public_id, title, first_report_at, latest_at, digest,
                      digest_updated_at, summary, version, origin)
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, 'model')
@@ -53,7 +53,7 @@ public class HotspotPublicDbFixture {
 
     public void insertFact(long id, String publicId, long storyId, String title) {
         jdbc.update("""
-                INSERT INTO hotspot_fact (id, public_id, story_id, title)
+                INSERT INTO feed_facts (id, public_id, story_id, title)
                 VALUES (?, ?, ?, ?)
                 """, id, publicId, storyId, title);
     }
@@ -67,7 +67,7 @@ public class HotspotPublicDbFixture {
         Instant discovered = publishedAt.plusSeconds(60);
         Instant timeline = publishedAt.plusSeconds(120);
         jdbc.update("""
-                INSERT INTO hotspot_publication
+                INSERT INTO feed_publications
                     (article_id, revision, visibility, eligible, selected, seat, title,
                      original_title, summary, reason, category, tags, score, source_id,
                      channel, first_party, url, published_at, discovered_at, timeline_at,
@@ -82,14 +82,14 @@ public class HotspotPublicDbFixture {
                 syndicate ? 1 : 0, indexable ? 1 : 0, storyId, factId, title + " " + summary);
         if (factId != null) {
             jdbc.update("""
-                    INSERT INTO hotspot_fact_article (fact_id, article_id, role, evidence, manual)
+                    INSERT INTO feed_fact_articles (fact_id, article_id, role, evidence, manual)
                     VALUES (?, ?, 'primary', '{}', 0)
                     """, factId, articleId);
         }
     }
 
     public void updateVisibility(String articleId, String visibility, boolean eligible) {
-        jdbc.update("UPDATE hotspot_publication SET visibility = ?, eligible = ?"
+        jdbc.update("UPDATE feed_publications SET visibility = ?, eligible = ?"
                 + " WHERE article_id = ?", visibility, eligible ? 1 : 0, articleId);
     }
 
@@ -97,7 +97,7 @@ public class HotspotPublicDbFixture {
         Instant windowEnd = ReportCalendarSupport.beijingAt(date, 8, 0);
         Instant windowStart = windowEnd.minusSeconds(24 * 3600);
         jdbc.update("""
-                INSERT INTO hotspot_report
+                INSERT INTO feed_reports
                     (kind, `key`, window_start, window_end, content, generated_at, revision)
                 VALUES ('daily', ?, ?, ?, ?, ?, 1)
                 """, date, utc(windowStart), utc(windowEnd), contentJson, utc(generatedAt));
@@ -105,7 +105,7 @@ public class HotspotPublicDbFixture {
 
     public void insertHotRanking(String entriesJson, Instant computedAt) {
         jdbc.update("""
-                INSERT INTO hotspot_hot_ranking
+                INSERT INTO feed_rankings
                     (computed_at, rule_version, entries, evidence, published)
                 VALUES (?, 'rule-v1', ?, '{}', 1)
                 """, utc(computedAt), entriesJson);

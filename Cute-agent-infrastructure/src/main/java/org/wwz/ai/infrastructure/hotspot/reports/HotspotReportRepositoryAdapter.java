@@ -45,21 +45,21 @@ public class HotspotReportRepositoryAdapter implements HotspotReportRepository {
             st.id AS story_id, st.public_id AS story_public_id, st.title AS story_title
             """;
     private static final String ITEM_FROM = """
-            FROM hotspot_publication p
-            JOIN hotspot_source s ON s.id = p.source_id
-            LEFT JOIN hotspot_fact f ON f.id = p.fact_id
+            FROM feed_publications p
+            JOIN ingest_sources s ON s.id = p.source_id
+            LEFT JOIN feed_facts f ON f.id = p.fact_id
               AND EXISTS (
-                  SELECT 1 FROM hotspot_fact_article evidence
+                  SELECT 1 FROM feed_fact_articles evidence
                   WHERE evidence.fact_id = p.fact_id AND evidence.article_id = p.article_id
                     AND evidence.role <> 'mention'
                     AND NOT EXISTS (
-                        SELECT 1 FROM hotspot_analysis composite_an
+                        SELECT 1 FROM feed_analyses composite_an
                         WHERE composite_an.id = p.analysis_id
                           AND JSON_UNQUOTE(JSON_EXTRACT(composite_an.output, '$.scope')) = 'composite'
                     )
               )
-            LEFT JOIN hotspot_fact_article fa ON fa.fact_id = f.id AND fa.article_id = p.article_id
-            LEFT JOIN hotspot_story st ON st.id = COALESCE(f.story_id, p.story_id) AND st.merged_into IS NULL
+            LEFT JOIN feed_fact_articles fa ON fa.fact_id = f.id AND fa.article_id = p.article_id
+            LEFT JOIN feed_stories st ON st.id = COALESCE(f.story_id, p.story_id) AND st.merged_into IS NULL
             """;
 
     private final JdbcTemplate jdbc;
@@ -71,7 +71,7 @@ public class HotspotReportRepositoryAdapter implements HotspotReportRepository {
     @Override
     public Optional<Report> find(ReportKind kind, String key) {
         List<Report> rows = jdbc.query(
-                "SELECT * FROM hotspot_report WHERE kind=? AND `key`=?",
+                "SELECT * FROM feed_reports WHERE kind=? AND `key`=?",
                 (rs, rowNum) -> mapReport(rs), kind.value(), key);
         return rows.isEmpty() ? Optional.empty() : Optional.of(rows.get(0));
     }
@@ -79,14 +79,14 @@ public class HotspotReportRepositoryAdapter implements HotspotReportRepository {
     @Override
     public List<Report> listDailies(String startKey, String endKey) {
         return jdbc.query("""
-                SELECT * FROM hotspot_report
+                SELECT * FROM feed_reports
                 WHERE kind='daily' AND `key`>=? AND `key`<=? ORDER BY `key`
                 """, (rs, rowNum) -> mapReport(rs), startKey, endKey);
     }
 
     @Override
     public List<String> listKeys(ReportKind kind) {
-        return jdbc.query("SELECT `key` FROM hotspot_report WHERE kind=? ORDER BY `key` DESC",
+        return jdbc.query("SELECT `key` FROM feed_reports WHERE kind=? ORDER BY `key` DESC",
                 (rs, rowNum) -> rs.getString(1), kind.value());
     }
 
@@ -144,12 +144,12 @@ public class HotspotReportRepositoryAdapter implements HotspotReportRepository {
         Instant now = Instant.now();
         if (existing.isEmpty()) {
             Integer nextIssue = jdbc.queryForObject(
-                    "SELECT COALESCE(MAX(issue_number), 0) + 1 FROM hotspot_report WHERE kind=?",
+                    "SELECT COALESCE(MAX(issue_number), 0) + 1 FROM feed_reports WHERE kind=?",
                     Integer.class, report.getKind().value());
             int issueNumber = report.getIssueNumber() != null && report.getIssueNumber() > 0
                     ? report.getIssueNumber() : (nextIssue == null ? 1 : nextIssue);
             final String sql = """
-                    INSERT INTO hotspot_report
+                    INSERT INTO feed_reports
                         (kind, `key`, window_start, window_end, content, generated_at, issue_number,
                          revision, created_at, updated_at)
                     VALUES (?,?,?,?,?,?,?,?,?,?)
@@ -187,14 +187,14 @@ public class HotspotReportRepositoryAdapter implements HotspotReportRepository {
         }
         Report current = existing.get();
         jdbc.update("""
-                INSERT INTO hotspot_report_revision (report_id, revision, content, generated_at, reason)
+                INSERT INTO feed_report_revisions (report_id, revision, content, generated_at, reason)
                 VALUES (?,?,?,?,?)
                 ON DUPLICATE KEY UPDATE content=VALUES(content), generated_at=VALUES(generated_at), reason=VALUES(reason)
                 """, current.getId(), current.getRevision(), json(current.getContent()),
                 utc(current.getGeneratedAt()), reason);
         int nextRevision = current.getRevision() + 1;
         jdbc.update("""
-                UPDATE hotspot_report SET window_start=?, window_end=?, content=?, generated_at=?,
+                UPDATE feed_reports SET window_start=?, window_end=?, content=?, generated_at=?,
                     revision=?, updated_at=? WHERE id=?
                 """, utc(report.getWindowStart()), utc(report.getWindowEnd()), json(report.getContent()),
                 utc(now), nextRevision, utc(now), current.getId());
@@ -209,7 +209,7 @@ public class HotspotReportRepositoryAdapter implements HotspotReportRepository {
         }
         String pattern = "%\"itemId\":\"" + escapeLike(articleId) + "\"%";
         return jdbc.query("""
-                SELECT * FROM hotspot_report WHERE content LIKE ? ORDER BY id FOR UPDATE
+                SELECT * FROM feed_reports WHERE content LIKE ? ORDER BY id FOR UPDATE
                 """, (rs, rowNum) -> mapReport(rs), pattern);
     }
 
@@ -219,13 +219,13 @@ public class HotspotReportRepositoryAdapter implements HotspotReportRepository {
         Report current = find(report.getKind(), report.getKey()).orElseThrow();
         Instant now = Instant.now();
         jdbc.update("""
-                INSERT INTO hotspot_report_revision (report_id, revision, content, generated_at, reason)
+                INSERT INTO feed_report_revisions (report_id, revision, content, generated_at, reason)
                 VALUES (?,?,?,?,?)
                 ON DUPLICATE KEY UPDATE content=VALUES(content), generated_at=VALUES(generated_at), reason=VALUES(reason)
                 """, current.getId(), current.getRevision(), json(current.getContent()),
                 utc(current.getGeneratedAt()), reason);
         jdbc.update("""
-                UPDATE hotspot_report SET content=?, revision=?, updated_at=? WHERE id=?
+                UPDATE feed_reports SET content=?, revision=?, updated_at=? WHERE id=?
                 """, json(content), current.getRevision() + 1, utc(now), current.getId());
         incrementCacheVersions();
         return find(report.getKind(), report.getKey()).orElseThrow();
@@ -237,7 +237,7 @@ public class HotspotReportRepositoryAdapter implements HotspotReportRepository {
             return List.of();
         }
         String marks = String.join(",", articleIds.stream().map(id -> "?").toList());
-        return jdbc.query("SELECT article_id, category, tags FROM hotspot_publication WHERE article_id IN (%s)"
+        return jdbc.query("SELECT article_id, category, tags FROM feed_publications WHERE article_id IN (%s)"
                         .formatted(marks),
                 (rs, rowNum) -> new ItemClassification(rs.getString("article_id"),
                         rs.getString("category"), parseJson(rs.getString("tags"))),

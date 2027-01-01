@@ -41,7 +41,8 @@ public abstract class HotspotMySqlTestSupport {
             "db/migrations/20261225_hotspot_admin_infra.sql",
             "db/migrations/20261226_hotspot_publication_time.sql",
             "db/migrations/20261227_hotspot_report_candidates_lock.sql",
-            "db/migrations/20270101_034_batch7_hotspot_infra.sql");
+            "db/migrations/20270101_034_batch7_hotspot_infra.sql",
+            "db/migrations/20270101_034_batch8_feed_domain.sql");
 
     protected static DataSource newDataSource() {
         HikariConfig config = new HikariConfig();

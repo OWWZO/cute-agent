@@ -20,7 +20,7 @@ import org.wwz.ai.domain.hotspot.admin.port.HotspotAdminRepository;
 import java.util.Map;
 
 @RestController
-@RequestMapping("/api/hotspot/admin/feedback")
+@RequestMapping({"/api/hotspot/admin/feedback", "/api/feed/admin/feedback"})
 public class HotspotAdminFeedbackController {
 
     private final HotspotAdminFeedbackService service;
