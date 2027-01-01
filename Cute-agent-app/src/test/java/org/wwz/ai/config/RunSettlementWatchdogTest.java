@@ -84,10 +84,12 @@ public class RunSettlementWatchdogTest {
     public void freshHeartbeatFromOtherInstanceIsLeftAlone() {
         IExecutionLedgerReconcileRepository repository = mock(IExecutionLedgerReconcileRepository.class);
         RunSettlementService settlement = mock(RunSettlementService.class);
-        // 生产 SQL 已经过滤掉「其它实例 + 心跳新鲜」的行；这里锁定看门狗不会补写任何东西。
+        // 即使粗筛漏过一行，RecoveryDecision 门控也必须放过活持有者。
+        RunTaskMismatch fresh = row(1L, "boot-other", "completed");
+        fresh.setHeartbeatAt(java.time.LocalDateTime.now());
         when(repository.queryRunsWithTerminalTask(org.mockito.ArgumentMatchers.anyString(),
                 org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.eq(200)))
-                .thenReturn(List.of());
+                .thenReturn(List.of(fresh));
 
         RunSettlementWatchdog watchdog = new RunSettlementWatchdog(
                 repository, settlement, () -> "boot-a",

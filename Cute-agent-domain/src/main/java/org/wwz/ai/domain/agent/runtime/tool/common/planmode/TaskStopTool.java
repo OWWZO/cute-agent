@@ -29,7 +29,7 @@ import java.util.Optional;
 
 /**
  * 停止后台运行任务。操作 RuntimeBackgroundTaskRegistry，不是 Todo 列表。
- * 只能停止自己的直接子 Agent；模型面按 agent_id（子 Agent 的 agentId）定位。
+ * 只能停止自己的直接子 Agent，并整树级联停止其后代；模型面按 agent_id 定位。
  */
 @Slf4j
 public class TaskStopTool implements BaseTool {
@@ -137,12 +137,20 @@ public class TaskStopTool implements BaseTool {
                 return ToolResultPayload.failure(message, message, null, "not_found");
             }
             RuntimeBackgroundTask stopped = stopResult.get();
+            // 整树取消：后代后台任务一并停止（ancestors 闭包定范围），
+            // 不留孤儿任务继续运行；父与兄弟不受影响。
+            java.util.List<String> descendantIds = descendantIds(context, targetAgentId);
+            for (String descendantId : descendantIds) {
+                context.requireBackgroundTasks().findLatestByAgentId(descendantId)
+                        .filter(task -> RuntimeBackgroundTask.STATUS_RUNNING.equals(task.getStatus()))
+                        .ifPresent(task -> context.requireBackgroundTasks().stopIfRunning(task.getId()));
+            }
             RunCanceller canceller = context.getRuntimeDependencies() == null
                     ? null
                     : context.getRuntimeDependencies().getOptionalRunCanceller();
             if (canceller != null) {
                 canceller.cancel(CancelRequest.builder()
-                        .scope(CancelScope.AGENT)
+                        .scope(CancelScope.SUBTREE)
                         .reason(CancelReason.TASK_STOP)
                         .sessionId(stopped.getChildSessionId())
                         .requestId(stopped.getChildRequestId())
@@ -159,6 +167,7 @@ public class TaskStopTool implements BaseTool {
             fields.put("message", "Successfully stopped task: " + targetAgentId
                     + " (" + StringUtils.defaultIfBlank(command, taskType) + ")");
             fields.put("agentId", targetAgentId);
+            fields.put("descendantAgentIds", descendantIds);
             fields.put("task_type", taskType);
             if (command != null) {
                 fields.put("command", command);
@@ -168,6 +177,21 @@ public class TaskStopTool implements BaseTool {
             log.warn("TaskStop failed", e);
             String msg = "task_stop 失败：" + (e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage());
             return ToolResultPayload.failureFrom(msg, null);
+        }
+    }
+
+    private static java.util.List<String> descendantIds(AgentContext context, String agentId) {
+        if (context.getRuntimeDependencies() == null
+                || context.getRuntimeDependencies().getOptionalSubagentLedgerRepository() == null) {
+            return java.util.List.of();
+        }
+        try {
+            java.util.List<String> ids = context.getRuntimeDependencies()
+                    .getOptionalSubagentLedgerRepository().descendantAgentIds(agentId);
+            return ids == null ? java.util.List.of() : ids;
+        } catch (RuntimeException e) {
+            log.warn("descendant lookup failed agentId={}", agentId, e);
+            return java.util.List.of();
         }
     }
 

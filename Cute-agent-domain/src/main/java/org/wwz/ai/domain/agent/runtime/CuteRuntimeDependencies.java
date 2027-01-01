@@ -21,6 +21,7 @@ import org.wwz.ai.domain.agent.runtime.llm.LLMSettings;
 import org.wwz.ai.domain.agent.runtime.budget.RunBudgetSettings;
 import org.wwz.ai.domain.agent.runtime.cancel.ActiveAgentRunRegistry;
 import org.wwz.ai.domain.agent.runtime.cancel.RunCanceller;
+import org.wwz.ai.domain.agent.ledger.ISubagentLedgerRepository;
 import org.wwz.ai.domain.agent.runtime.inbox.SessionInboxPort;
 import org.wwz.ai.domain.agent.runtime.planmode.PlanArtifactStore;
 import org.wwz.ai.domain.agent.rag.DataAgentQueryService;
@@ -210,6 +211,13 @@ public class CuteRuntimeDependencies {
 
     /** 后台任务终态的父工具卡实时更新（实现在 case）。 */
     BackgroundTaskUiSettlementPort backgroundTaskUiSettlementPort;
+
+    /** 可选：子 Agent 账本（唤醒轮次/guidance 合并/整树取消/报告）。 */
+    ISubagentLedgerRepository subagentLedgerRepository;
+
+    public ISubagentLedgerRepository getOptionalSubagentLedgerRepository() {
+        return subagentLedgerRepository;
+    }
 
     public SubAgentRunner getOptionalSubAgentRunner() {
         return subAgentRunner;

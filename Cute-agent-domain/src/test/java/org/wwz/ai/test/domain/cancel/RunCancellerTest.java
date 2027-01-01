@@ -106,6 +106,43 @@ public class RunCancellerTest {
     }
 
     @Test
+    public void taskStopSubtreeCancelsDescendantsViaAncestorsOnly() {
+        ActiveAgentRunRegistry registry = new ActiveAgentRunRegistry();
+        RunSettlementService settlement = mock(RunSettlementService.class);
+        @SuppressWarnings("unchecked")
+        ObjectProvider<RunSettlementService> provider = mock(ObjectProvider.class);
+        when(provider.getIfAvailable()).thenReturn(settlement);
+        org.wwz.ai.domain.agent.ledger.ISubagentLedgerRepository ledger =
+                mock(org.wwz.ai.domain.agent.ledger.ISubagentLedgerRepository.class);
+        when(ledger.descendantAgentIds("child")).thenReturn(java.util.List.of("grandchild"));
+        @SuppressWarnings("unchecked")
+        ObjectProvider<org.wwz.ai.domain.agent.ledger.ISubagentLedgerRepository> ledgerProvider =
+                mock(ObjectProvider.class);
+        when(ledgerProvider.getIfAvailable()).thenReturn(ledger);
+
+        ActiveAgentRunRegistry.ActiveRun parent = registry.begin("parent-r", "root-s", "u1");
+        ActiveAgentRunRegistry.ActiveRun child = registry.begin("child-r", "sub_child", "u1");
+        ActiveAgentRunRegistry.ActiveRun grandchild =
+                registry.begin("grand-r", "sub_grandchild", "u1");
+        ActiveAgentRunRegistry.ActiveRun sibling = registry.begin("sib-r", "sub_sibling", "u1");
+
+        DefaultRunCanceller canceller = new DefaultRunCanceller(registry, provider, ledgerProvider);
+        canceller.cancel(CancelRequest.builder()
+                .scope(CancelScope.SUBTREE)
+                .reason(CancelReason.TASK_STOP)
+                .sessionId("sub_child")
+                .requestId("child-r")
+                .agentId("child")
+                .build());
+
+        Assert.assertTrue(child.getCancellation().isCancelled());
+        Assert.assertTrue("整树取消必须带上孙 Agent", grandchild.getCancellation().isCancelled());
+        Assert.assertFalse("父 Agent 不受影响", parent.getCancellation().isCancelled());
+        Assert.assertFalse("兄弟 Agent 不受影响", sibling.getCancellation().isCancelled());
+        verify(ledger).descendantAgentIds("child");
+    }
+
+    @Test
     public void taskStopCancelsTaskTokenWithoutInterruptingAgentThread() throws Exception {
         RuntimeBackgroundTaskRegistry registry = new RuntimeBackgroundTaskRegistry();
         RuntimeBackgroundTask task = registry.registerLocalAgent("desc", "general-purpose", "prompt");

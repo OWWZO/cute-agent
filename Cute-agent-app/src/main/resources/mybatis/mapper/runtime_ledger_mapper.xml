@@ -185,29 +185,32 @@
             (submission_id, owner_user_id, session_id, agent_id, accepted_ordinal,
              submission_kind, routing_scope, state, idempotency_key, payload_json, accepted_at)
         VALUES (#{submissionId}, #{ownerUserId}, #{sessionId}, #{agentId}, #{acceptedOrdinal},
-                'guidance', 'session', 'queued', #{idempotencyKey}, #{payloadJson}, NOW(3))
+                'guidance', 'session', 'PENDING', #{idempotencyKey}, #{payloadJson}, NOW(3))
     </insert>
 
     <select id="queryQueuedGuidance" resultType="java.util.Map">
         SELECT legacy_id, submission_id, session_id, agent_id, payload_json, accepted_ordinal
         FROM agent_message_mailbox
         WHERE session_id = #{sessionId} AND submission_kind = 'guidance'
-          AND state = 'queued' AND deleted = 0
+          AND (#{agentId} IS NULL OR agent_id = #{agentId})
+          AND state = 'PENDING' AND deleted = 0
         ORDER BY accepted_ordinal ASC, legacy_id ASC
     </select>
 
     <select id="countQueuedGuidance" resultType="java.lang.Integer">
         SELECT COUNT(*) FROM agent_message_mailbox
         WHERE session_id = #{sessionId} AND submission_kind = 'guidance'
-          AND state = 'queued' AND deleted = 0
+          AND (#{agentId} IS NULL OR agent_id = #{agentId})
+          AND state = 'PENDING' AND deleted = 0
     </select>
 
     <update id="markGuidanceMerged">
         UPDATE agent_message_mailbox
-        SET state = 'terminal', terminalized_at = NOW(3)
+        SET state = 'DELIVERED', delivered_at_ms = UNIX_TIMESTAMP(NOW(3)) * 1000,
+            terminalized_at = NOW(3)
         WHERE legacy_id IN
         <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
-          AND submission_kind = 'guidance' AND state = 'queued'
+          AND submission_kind = 'guidance' AND state = 'PENDING'
     </update>
 
     <select id="queryMaxRecoveryGeneration" resultType="java.lang.Integer">

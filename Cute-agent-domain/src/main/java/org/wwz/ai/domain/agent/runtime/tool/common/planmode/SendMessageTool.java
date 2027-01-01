@@ -4,6 +4,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
 import org.wwz.ai.domain.agent.adapter.port.BackgroundTaskWakePort;
 import org.wwz.ai.domain.agent.adapter.port.SubAgentSessionPort;
+import org.wwz.ai.domain.agent.ledger.ISubagentLedgerRepository;
 import org.wwz.ai.domain.agent.runtime.agent.AgentContext;
 import org.wwz.ai.domain.agent.runtime.cancel.PendingInjectMessage;
 import org.wwz.ai.domain.agent.runtime.inbox.SessionInboxItem;
@@ -207,8 +208,10 @@ public class SendMessageTool implements BaseTool {
                                  ResolvedTarget target,
                                  String message,
                                  String summary) {
+        String merged = mergeQueuedGuidance(agentContext, sessionId, target.agentId,
+                "[" + summary + "] " + message);
         PendingInjectMessage inject = PendingInjectMessage.builder()
-                .text("[" + summary + "] " + message)
+                .text(merged)
                 .source(PendingInjectMessage.SOURCE_COORDINATOR)
                 .createdAtMs(System.currentTimeMillis())
                 .build();
@@ -245,7 +248,8 @@ public class SendMessageTool implements BaseTool {
             return failure(messageId, target.agentId,
                     "目标正在等待后台任务，但 Session Inbox 未装配，消息无法持久投递。");
         }
-        String text = "[" + summary + "] " + message;
+        String text = mergeQueuedGuidance(agentContext, agentContext.getSessionId(),
+                target.agentId, "[" + summary + "] " + message);
         SessionInboxItem queued = inbox.offer(SessionInboxItem.builder()
                 .sessionId(childSessionId)
                 .kind(SessionInboxItem.KIND_USER_MESSAGE)
@@ -305,10 +309,13 @@ public class SendMessageTool implements BaseTool {
                     agentContext.getCurrentToolArtifactSource().getToolCallId());
         }
         String type = target.task == null ? null : target.task.getAgentType();
+        // 排队指导（HTTP guidance 入口）在唤醒时合并为一轮，不丢失不乱序。
+        String wakeMessage = mergeQueuedGuidance(agentContext, agentContext.getSessionId(),
+                target.agentId, message);
         ToolResultPayload launched = subAgentRunner.start(
                 agentContext,
                 summary,
-                message,
+                wakeMessage,
                 type,
                 target.agentId,
                 parentToolUseId,
@@ -327,9 +334,58 @@ public class SendMessageTool implements BaseTool {
         String previousStatus = target.task == null
                 ? "unknown"
                 : StringUtils.defaultIfBlank(target.task.getStatus(), "unknown");
+        // 唤醒记新轮次并沿用上一轮审批：不新建审批交互，旧报告保持不变。
+        int runNo = recordWake(agentContext, target, type, wakeMessage,
+                launched.getChildSessionId(), launched.getChildRequestId());
+        Map<String, Object> extra = new LinkedHashMap<>();
+        if (runNo > 0) {
+            extra.put("runNo", runNo);
+            extra.put("approvalReuseFromRunNo", runNo > 1 ? runNo - 1 : null);
+        }
         return success(messageId, target.agentId, "resumed_background",
                 resumedMessage(target.agentId, previousStatus), taskId,
-                launched.getChildSessionId(), launched.getChildRequestId());
+                launched.getChildSessionId(), launched.getChildRequestId(), extra);
+    }
+
+    private static ISubagentLedgerRepository ledgerOf(AgentContext agentContext) {
+        return agentContext == null || agentContext.getRuntimeDependencies() == null
+                ? null
+                : agentContext.getRuntimeDependencies().getOptionalSubagentLedgerRepository();
+    }
+
+    /** 消费排队指导并与本条合并；账本不可用时原样返回，不阻断投递。 */
+    private static String mergeQueuedGuidance(AgentContext agentContext, String parentSessionId,
+                                              String targetAgentId, String text) {
+        ISubagentLedgerRepository ledger = ledgerOf(agentContext);
+        if (ledger == null || StringUtils.isBlank(parentSessionId)) {
+            return text;
+        }
+        try {
+            String drained = ledger.drainMergedGuidance(parentSessionId, targetAgentId);
+            return StringUtils.isBlank(drained) ? text : drained + "\n" + text;
+        } catch (RuntimeException e) {
+            log.warn("drain queued guidance failed agentId={}", targetAgentId, e);
+            return text;
+        }
+    }
+
+    private static int recordWake(AgentContext agentContext, ResolvedTarget target, String type,
+                                  String wakeMessage, String childSessionId, String childRequestId) {
+        ISubagentLedgerRepository ledger = ledgerOf(agentContext);
+        if (ledger == null) {
+            return 0;
+        }
+        try {
+            return ledger.wakeSpawn(agentContext.getUserId(),
+                    SubAgentOwnershipResolver.currentAgentId(agentContext),
+                    target.agentId, agentContext.getSessionId(),
+                    StringUtils.defaultIfBlank(childSessionId,
+                            SubAgentContextFactory.newChildSessionId(target.agentId)),
+                    agentContext.getRequestId(), childRequestId, type, wakeMessage);
+        } catch (RuntimeException e) {
+            log.warn("record wake spawn failed agentId={}", target.agentId, e);
+            return 0;
+        }
     }
 
     private static boolean isBackgroundRunning(AgentContext agentContext, ResolvedTarget target) {
@@ -368,6 +424,18 @@ public class SendMessageTool implements BaseTool {
                                              String taskId,
                                              String childSessionId,
                                              String childRequestId) {
+        return success(messageId, agentId, delivery, message, taskId,
+                childSessionId, childRequestId, null);
+    }
+
+    private static ToolResultPayload success(String messageId,
+                                             String agentId,
+                                             String delivery,
+                                             String message,
+                                             String taskId,
+                                             String childSessionId,
+                                             String childRequestId,
+                                             Map<String, Object> extra) {
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("status", "success");
         data.put("messageId", messageId);
@@ -378,6 +446,9 @@ public class SendMessageTool implements BaseTool {
         data.put("message", message);
         if (StringUtils.isNotBlank(taskId)) {
             data.put("taskId", taskId);
+        }
+        if (extra != null) {
+            data.putAll(extra);
         }
         return ToolResultPayload.builder()
                 .llmData(data)

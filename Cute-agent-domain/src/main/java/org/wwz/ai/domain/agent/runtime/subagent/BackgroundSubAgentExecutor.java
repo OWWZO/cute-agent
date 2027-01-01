@@ -608,6 +608,22 @@ public final class BackgroundSubAgentExecutor {
             return false;
         }
         publishUiSettlement(parent, task, parentToolUseId);
+        // spawn 账本收口：最新轮次写入本轮报告，旧轮次报告不变。
+        if (parent.getRuntimeDependencies() != null
+                && parent.getRuntimeDependencies().getOptionalSubagentLedgerRepository() != null
+                && StringUtils.isNotBlank(task.getAgentId())) {
+            try {
+                parent.getRuntimeDependencies().getOptionalSubagentLedgerRepository()
+                        .completeLatestSpawn(task.getAgentId(),
+                                RuntimeBackgroundTask.STATUS_COMPLETED.equals(task.getStatus())
+                                        ? "completed"
+                                        : RuntimeBackgroundTask.STATUS_STOPPED.equals(task.getStatus())
+                                                ? "cancelled" : "failed",
+                                StringUtils.defaultIfBlank(task.getOutput(), task.getErrorMsg()));
+            } catch (RuntimeException e) {
+                log.warn("complete spawn ledger failed agentId={}", task.getAgentId(), e);
+            }
+        }
         CuteRuntimeDependencies deps = parent.getRuntimeDependencies();
         if (deps != null && deps.getCuteConfig() != null
                 && !deps.getCuteConfig().isBackgroundAutoContinuation()) {

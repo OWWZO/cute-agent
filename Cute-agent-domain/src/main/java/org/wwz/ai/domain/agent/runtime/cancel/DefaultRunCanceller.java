@@ -4,6 +4,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
+import org.wwz.ai.domain.agent.ledger.ISubagentLedgerRepository;
 import org.wwz.ai.domain.agent.ledger.model.ExecutionLedgerConstants;
 import org.wwz.ai.domain.agent.runtime.agent.AgentContext;
 import org.wwz.ai.domain.agent.runtime.settlement.RunSettlementService;
@@ -27,11 +28,19 @@ public class DefaultRunCanceller implements RunCanceller {
 
     private final ActiveAgentRunRegistry activeRunRegistry;
     private final ObjectProvider<RunSettlementService> settlementProvider;
+    private final ObjectProvider<ISubagentLedgerRepository> subagentLedgerProvider;
+
+    public DefaultRunCanceller(ActiveAgentRunRegistry activeRunRegistry,
+                               ObjectProvider<RunSettlementService> settlementProvider,
+                               ObjectProvider<ISubagentLedgerRepository> subagentLedgerProvider) {
+        this.activeRunRegistry = activeRunRegistry;
+        this.settlementProvider = settlementProvider;
+        this.subagentLedgerProvider = subagentLedgerProvider;
+    }
 
     public DefaultRunCanceller(ActiveAgentRunRegistry activeRunRegistry,
                                ObjectProvider<RunSettlementService> settlementProvider) {
-        this.activeRunRegistry = activeRunRegistry;
-        this.settlementProvider = settlementProvider;
+        this(activeRunRegistry, settlementProvider, null);
     }
 
     @Override
@@ -71,6 +80,17 @@ public class DefaultRunCanceller implements RunCanceller {
             activeRunRegistry.findBySessionId(childSessionId)
                     .ifPresent(run -> targets.put(run.getRequestId(), run));
         }
+        if (request.scope() == CancelScope.SUBTREE
+                && StringUtils.isNotBlank(request.agentId())) {
+            // 整树取消范围以 ancestors 闭包为准，逐个后代 run 显式取消结算，
+            // 不依赖取消令牌沿父链透传（task_stop 令牌本就不级联）。
+            for (String descendantId : descendantIds(request.agentId())) {
+                String descendantSessionId =
+                        SubAgentContextFactory.newChildSessionId(descendantId);
+                activeRunRegistry.findBySessionId(descendantSessionId)
+                        .ifPresent(run -> targets.putIfAbsent(run.getRequestId(), run));
+            }
+        }
         if (request.scope() == CancelScope.ROOT) {
             String rootSessionId = targets.values().stream()
                     .map(activeRunRegistry::resolveRootSessionId)
@@ -91,13 +111,31 @@ public class DefaultRunCanceller implements RunCanceller {
      */
     private CancelReason resolveTargetReason(ActiveAgentRunRegistry.ActiveRun run,
                                              CancelRequest request) {
-        if (request.scope() != CancelScope.ROOT) {
+        if (request.scope() == CancelScope.AGENT) {
             return request.reason();
         }
         boolean rootTarget = StringUtils.isNotBlank(request.requestId())
                 ? request.requestId().equals(run.getRequestId())
-                : StringUtils.equals(request.sessionId(), run.getSessionId());
+                : StringUtils.equals(request.sessionId(), run.getSessionId())
+                        || (StringUtils.isNotBlank(request.agentId())
+                                && SubAgentContextFactory.newChildSessionId(request.agentId())
+                                        .equals(run.getSessionId()));
         return rootTarget ? request.reason() : CancelReason.PARENT_CANCELLED;
+    }
+
+    private List<String> descendantIds(String agentId) {
+        ISubagentLedgerRepository ledger = subagentLedgerProvider == null
+                ? null : subagentLedgerProvider.getIfAvailable();
+        if (ledger == null) {
+            return List.of();
+        }
+        try {
+            List<String> ids = ledger.descendantAgentIds(agentId);
+            return ids == null ? List.of() : ids;
+        } catch (RuntimeException e) {
+            log.warn("descendant lookup failed agentId={}", agentId, e);
+            return List.of();
+        }
     }
 
     private void submitSettlement(ActiveAgentRunRegistry.ActiveRun run,

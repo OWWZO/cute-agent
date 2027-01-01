@@ -8,6 +8,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.TaskScheduler;
 import org.springframework.stereotype.Component;
 import org.wwz.ai.domain.agent.ledger.BootIdProvider;
+import org.wwz.ai.domain.agent.ledger.RecoveryDecision;
 import org.wwz.ai.domain.agent.ledger.model.ExecutionLedgerConstants;
 import org.wwz.ai.domain.agent.ledger.reconcile.IExecutionLedgerReconcileRepository;
 import org.wwz.ai.domain.agent.ledger.reconcile.RunTaskMismatch;
@@ -101,6 +102,10 @@ public class RunSettlementWatchdog {
             return;
         }
         for (RunTaskMismatch row : rows) {
+            if (recoveryDecision(row, currentBootId, now) == RecoveryDecision.CONTINUE) {
+                // 其它实例心跳新鲜：原持有者还活着，交给它自己结算。
+                continue;
+            }
             SettlementRequest request = toSettlement(row, currentBootId);
             if (request == null) {
                 continue;
@@ -110,6 +115,20 @@ public class RunSettlementWatchdog {
                     row.getHeartbeatAt());
             settlementService.settleNow(request);
         }
+    }
+
+    /**
+     * 恢复判定（与账本共用 RecoveryDecision）：本实例/无归属历史行代际落后
+     * 直接接管；其它实例心跳新鲜视为同代际活持有者 CONTINUE，心跳过期或
+     * 缺失则 TAKEOVER。SQL 的心跳过滤只是粗筛，这里是权威门控。
+     */
+    static RecoveryDecision recoveryDecision(RunTaskMismatch row, String currentBootId,
+                                             LocalDateTime now) {
+        boolean sameBoot = StringUtils.isNotBlank(row.getBootId())
+                && row.getBootId().equals(currentBootId);
+        int ownerGeneration = sameBoot || StringUtils.isBlank(row.getBootId()) ? 0 : 1;
+        return RecoveryDecision.decide("running", null, row.getHeartbeatAt(), now,
+                ownerGeneration, 1);
     }
 
     private SettlementRequest toSettlement(RunTaskMismatch row, String currentBootId) {

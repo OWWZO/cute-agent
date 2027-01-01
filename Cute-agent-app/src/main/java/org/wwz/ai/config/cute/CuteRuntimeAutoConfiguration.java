@@ -27,6 +27,7 @@ import org.wwz.ai.domain.agent.cute.config.CuteConfig;
 import org.wwz.ai.domain.agent.runtime.CuteLlmDependencies;
 import org.wwz.ai.domain.agent.memory.CompactionBudget;
 import org.wwz.ai.domain.agent.memory.SessionContextCompactionService;
+import org.wwz.ai.domain.agent.ledger.ISubagentLedgerRepository;
 import org.wwz.ai.domain.agent.memory.SessionContextChainService;
 import org.wwz.ai.domain.agent.runtime.cancel.RunCanceller;
 import org.wwz.ai.domain.agent.memory.ltm.BackgroundReviewService;
@@ -265,6 +266,7 @@ public class CuteRuntimeAutoConfiguration {
                                                                    ObjectProvider<SubAgentRegistry> subAgentRegistryProvider,
                                                                    ObjectProvider<ActiveAgentRunRegistry> activeAgentRunRegistryProvider,
                                                                    ObjectProvider<PlanArtifactStore> planArtifactStoreProvider,
+                                                                   ObjectProvider<ISubagentLedgerRepository> subagentLedgerProvider,
                                                                    ObjectProvider<org.wwz.ai.domain.agent.adapter.port.HomeFileClient> homeFileClientProvider,
                                                                    ObjectProvider<org.wwz.ai.domain.agent.adapter.port.SessionStatePort> sessionStatePortProvider,
                                                                    ObjectProvider<org.wwz.ai.domain.agent.adapter.port.FileRecordPort> fileRecordPortProvider,
@@ -326,6 +328,7 @@ public class CuteRuntimeAutoConfiguration {
                 .fileRecordPort(fileRecordPortProvider.getIfAvailable())
                 .backgroundTaskWakePort(backgroundTaskWakePort)
                 .backgroundTaskUiSettlementPort(backgroundTaskUiSettlementPort)
+                .subagentLedgerRepository(subagentLedgerProvider.getIfAvailable())
                 .ltmFlushMinTurns(ltmPropertiesProvider.getIfAvailable() == null
                         ? 6
                         : ltmPropertiesProvider.getIfAvailable().getFlushMinTurns())

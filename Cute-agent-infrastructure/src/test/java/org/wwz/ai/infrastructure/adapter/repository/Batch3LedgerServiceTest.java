@@ -61,14 +61,14 @@ public class Batch3LedgerServiceTest {
     @Test
     public void guidanceQueueReturnsPositionAndDrainMergesOnce() {
         IRuntimeLedgerDao dao = mock(IRuntimeLedgerDao.class);
-        when(dao.countQueuedGuidance("sess-1")).thenReturn(2);
-        when(dao.queryQueuedGuidance("sess-1")).thenReturn(List.of(
+        when(dao.countQueuedGuidance("sess-1", "child-1")).thenReturn(2);
+        when(dao.queryQueuedGuidance("sess-1", "child-1")).thenReturn(List.of(
                 Map.of("legacy_id", 11L, "payload_json", "{\"guidance\":\"先查日志\"}"),
                 Map.of("legacy_id", 12L, "payload_json", "{\"guidance\":\"再改配置\"}")));
         Batch3LedgerService service = new Batch3LedgerService(dao);
 
         Assert.assertEquals(2, service.queueGuidance("owner-1", "sess-1", "child-1", "再改配置"));
-        String merged = service.drainMergedGuidance("sess-1");
+        String merged = service.drainMergedGuidance("sess-1", "child-1");
         Assert.assertNotNull(merged);
         Assert.assertTrue(merged.contains("先查日志"));
         Assert.assertTrue(merged.contains("再改配置"));
@@ -84,15 +84,15 @@ public class Batch3LedgerServiceTest {
     @Test
     public void recoveryDecisionCoversTerminalLeaseAndGeneration() {
         LocalDateTime now = LocalDateTime.of(2027, 1, 1, 0, 0);
-        Assert.assertEquals(Batch3LedgerService.RecoveryDecision.TERMINAL,
+        Assert.assertEquals(org.wwz.ai.domain.agent.ledger.RecoveryDecision.TERMINAL,
                 Batch3LedgerService.recoveryDecision("completed", null, null, now, 1, 1));
-        Assert.assertEquals(Batch3LedgerService.RecoveryDecision.CONTINUE,
+        Assert.assertEquals(org.wwz.ai.domain.agent.ledger.RecoveryDecision.CONTINUE,
                 Batch3LedgerService.recoveryDecision("running", now.plusMinutes(1), null, now, 2, 2));
-        Assert.assertEquals(Batch3LedgerService.RecoveryDecision.TAKEOVER,
+        Assert.assertEquals(org.wwz.ai.domain.agent.ledger.RecoveryDecision.TAKEOVER,
                 Batch3LedgerService.recoveryDecision("running", now.minusMinutes(1), null, now, 2, 2));
-        Assert.assertEquals(Batch3LedgerService.RecoveryDecision.TAKEOVER,
+        Assert.assertEquals(org.wwz.ai.domain.agent.ledger.RecoveryDecision.TAKEOVER,
                 Batch3LedgerService.recoveryDecision("running", now.plusMinutes(5), null, now, 1, 2));
-        Assert.assertEquals(Batch3LedgerService.RecoveryDecision.CONTINUE,
+        Assert.assertEquals(org.wwz.ai.domain.agent.ledger.RecoveryDecision.CONTINUE,
                 Batch3LedgerService.recoveryDecision("running", null, now.minusSeconds(30), now, 2, 2));
     }
 

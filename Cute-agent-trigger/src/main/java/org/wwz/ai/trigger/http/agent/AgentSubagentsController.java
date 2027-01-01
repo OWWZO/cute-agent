@@ -46,6 +46,21 @@ public class AgentSubagentsController {
         }
     }
 
+    @GetMapping("/{sessionId}/subagents/{agentId}/reports")
+    public Response<Map<String, Object>> reports(@PathVariable("sessionId") String sessionId,
+                                                 @PathVariable("agentId") String agentId) {
+        try {
+            String owner = UserRequestContext.requireUserId();
+            conversationSessionAuthorizationService.ensureExistingSessionAccessible(owner, sessionId);
+            return success(subagentQueryApplicationService.listReports(owner, agentId));
+        } catch (SessionOwnershipDeniedException e) {
+            return forbidden(e.getMessage());
+        } catch (Exception e) {
+            log.warn("subagents reports failed sessionId={} agentId={}", sessionId, agentId, e);
+            return error(e.getMessage());
+        }
+    }
+
     @PostMapping("/{sessionId}/subagents/guidance")
     public Response<Map<String, Object>> guidance(@PathVariable("sessionId") String sessionId,
                                                   @RequestBody(required = false) Map<String, Object> body) {

@@ -25,6 +25,13 @@ public class SubagentQueryApplicationService {
         return result;
     }
 
+    public Map<String, Object> listReports(String ownerUserId, String childAgentId) {
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("agentId", childAgentId);
+        result.put("reports", subagentLedgerRepository.listReports(ownerUserId, childAgentId));
+        return result;
+    }
+
     public Map<String, Object> queueGuidance(String ownerUserId, String sessionId,
                                              String agentId, String guidanceText) {
         int position = subagentLedgerRepository.queueGuidance(ownerUserId, sessionId, agentId, guidanceText);

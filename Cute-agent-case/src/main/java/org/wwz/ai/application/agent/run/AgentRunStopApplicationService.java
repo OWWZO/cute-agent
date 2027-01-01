@@ -347,7 +347,7 @@ public class AgentRunStopApplicationService {
         boolean first;
         if (runCanceller != null) {
             CancelResult cancelResult = runCanceller.cancel(CancelRequest.builder()
-                    .scope(CancelScope.AGENT)
+                    .scope(CancelScope.SUBTREE)
                     .reason(CancelReason.TASK_STOP)
                     .sessionId(run.getSessionId())
                     .requestId(run.getRequestId())

@@ -113,9 +113,11 @@ public interface IRuntimeLedgerDao {
                        @Param("idempotencyKey") String idempotencyKey,
                        @Param("payloadJson") String payloadJson);
 
-    List<Map<String, Object>> queryQueuedGuidance(@Param("sessionId") String sessionId);
+    List<Map<String, Object>> queryQueuedGuidance(@Param("sessionId") String sessionId,
+                                                  @Param("agentId") String agentId);
 
-    int countQueuedGuidance(@Param("sessionId") String sessionId);
+    int countQueuedGuidance(@Param("sessionId") String sessionId,
+                            @Param("agentId") String agentId);
 
     int markGuidanceMerged(@Param("ids") List<Long> ids);
 

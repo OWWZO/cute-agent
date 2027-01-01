@@ -5,6 +5,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.wwz.ai.domain.agent.ledger.ISubagentLedgerRepository;
+import org.wwz.ai.domain.agent.ledger.RecoveryDecision;
 import org.wwz.ai.domain.agent.ledger.entity.DialogueRun;
 import org.wwz.ai.domain.agent.ledger.entity.LlmInvocation;
 import org.wwz.ai.domain.agent.ledger.entity.ToolInvocation;
@@ -43,16 +44,22 @@ public class Batch3LedgerService implements ISubagentLedgerRepository {
         runtimeDao.upsertToolOutput(invocation.getId(), invocation.getToolCallId(), owner,
                 invocation.getStatus(), invocation.getToolResult(),
                 invocation.getModelContentJson(), invocation.getErrorMsg());
-        if (invocation.getChildSessionId() != null && !invocation.getChildSessionId().isBlank()
+        // spawn 只由 agent 派发工具记首轮；send_message 唤醒由 SendMessageTool
+        // 显式 wakeSpawn 记新轮次，避免同一唤醒被工具账本误记成旧轮次完成。
+        if ("agent".equals(invocation.getToolName())
+                && invocation.getChildSessionId() != null && !invocation.getChildSessionId().isBlank()
                 && run != null) {
-            String childAgentId = firstNonBlank(invocation.getSubAgentId(), invocation.getChildSessionId());
-            recordSpawn(owner, run.getSessionId(), childAgentId, run.getSessionId(),
+            String childAgentId = normalizeAgentId(
+                    firstNonBlank(invocation.getSubAgentId(), invocation.getChildSessionId()));
+            boolean asyncLaunched = invocation.getToolResult() != null
+                    && invocation.getToolResult().contains("async_launched");
+            String status = asyncLaunched ? "running" : spawnStatus(invocation.getStatus());
+            recordSpawn(owner, normalizeAgentId(run.getSessionId()), childAgentId, run.getSessionId(),
                     invocation.getChildSessionId(), run.getRequestId(), invocation.getChildRequestId(),
                     invocation.getToolCallId(), invocation.getSubAgentType(),
                     invocation.getSubAgentDescription(),
-                    spawnStatus(invocation.getStatus()),
-                    invocation.getStatus() != null && invocation.getStatus() != 0
-                            ? invocation.getToolResult() : null);
+                    status,
+                    "running".equals(status) ? null : invocation.getToolResult());
         }
     }
 
@@ -97,11 +104,12 @@ public class Batch3LedgerService implements ISubagentLedgerRepository {
         int runNo = wake ? max + 1 : (max == null ? 1 : max);
         Integer approvalReuse = runNo > 1 ? runNo - 1 : null;
         runtimeDao.insertSpawn(UUID.randomUUID().toString(), owner,
-                firstNonBlank(parentAgentId, parentSessionId), childAgentId,
+                normalizeAgentId(firstNonBlank(parentAgentId, parentSessionId)), childAgentId,
                 parentSessionId, childSessionId, parentRequestId, childRequestId,
                 spawnToolCallId, agentType, promptText, status, runNo, approvalReuse);
         recordAncestors(owner, parentAgentId, childAgentId);
-        runtimeDao.upsertProgress(childAgentId, owner, firstNonBlank(parentAgentId, parentSessionId),
+        runtimeDao.upsertProgress(childAgentId, owner,
+                normalizeAgentId(firstNonBlank(parentAgentId, parentSessionId)),
                 parentSessionId, childSessionId, status, promptText, null, runNo);
         if (finalResponseText != null && !"running".equals(status)) {
             runtimeDao.completeSpawn(childAgentId, runNo, status, finalResponseText);
@@ -110,28 +118,31 @@ public class Batch3LedgerService implements ISubagentLedgerRepository {
     }
 
     /** 显式唤醒：新 run_no、沿用上一轮审批、旧报告不变。 */
+    @Override
     @Transactional
     public int wakeSpawn(String owner, String parentAgentId, String childAgentId,
                          String parentSessionId, String childSessionId,
                          String parentRequestId, String childRequestId,
                          String agentType, String guidanceText) {
-        if (runtimeDao == null) {
-            return 1;
+        if (runtimeDao == null || childAgentId == null || childAgentId.isBlank()) {
+            return 0;
         }
         Integer max = runtimeDao.queryMaxSpawnRunNo(childAgentId);
         int runNo = (max == null ? 0 : max) + 1;
         Integer approvalReuse = max == null || max < 1 ? null : max;
         runtimeDao.insertSpawn(UUID.randomUUID().toString(), owner,
-                firstNonBlank(parentAgentId, parentSessionId), childAgentId,
+                normalizeAgentId(firstNonBlank(parentAgentId, parentSessionId)), childAgentId,
                 parentSessionId, childSessionId, parentRequestId, childRequestId,
                 null, agentType, guidanceText, "running", runNo, approvalReuse);
         recordAncestors(owner, parentAgentId, childAgentId);
-        runtimeDao.upsertProgress(childAgentId, owner, firstNonBlank(parentAgentId, parentSessionId),
+        runtimeDao.upsertProgress(childAgentId, owner,
+                normalizeAgentId(firstNonBlank(parentAgentId, parentSessionId)),
                 parentSessionId, childSessionId, "running", guidanceText, null, runNo);
         return runNo;
     }
 
     private void recordAncestors(String owner, String parentAgentId, String childAgentId) {
+        parentAgentId = normalizeAgentId(parentAgentId);
         if (parentAgentId == null || parentAgentId.isBlank()
                 || parentAgentId.equals(childAgentId)) {
             return;
@@ -165,6 +176,32 @@ public class Batch3LedgerService implements ISubagentLedgerRepository {
         return rows == null ? List.of() : rows;
     }
 
+    @Override
+    public List<Map<String, Object>> listReports(String ownerUserId, String childAgentId) {
+        if (runtimeDao == null || ownerUserId == null || childAgentId == null) {
+            return List.of();
+        }
+        List<Map<String, Object>> rows = runtimeDao.querySpawnReports(ownerUserId, childAgentId);
+        return rows == null ? List.of() : rows;
+    }
+
+    /** 子 Agent 完成回传：最新轮次收口，旧轮次报告不覆盖。 */
+    @Override
+    @Transactional
+    public void completeLatestSpawn(String childAgentId, String status, String finalResponseText) {
+        if (runtimeDao == null || childAgentId == null || childAgentId.isBlank()) {
+            return;
+        }
+        Integer max = runtimeDao.queryMaxSpawnRunNo(childAgentId);
+        if (max == null || max < 1) {
+            return;
+        }
+        runtimeDao.completeSpawn(childAgentId, max,
+                status == null || status.isBlank() ? "completed" : status, finalResponseText);
+        runtimeDao.upsertProgress(childAgentId, null, null, null, null,
+                status == null || status.isBlank() ? "completed" : status, null, null, max);
+    }
+
     /** 整树取消范围：根 Agent 全部后代（ancestors 闭包）。 */
     @Override
     public List<String> descendantAgentIds(String rootAgentId) {
@@ -186,19 +223,20 @@ public class Batch3LedgerService implements ISubagentLedgerRepository {
         String payload = "{\"guidance\":" + jsonString(guidanceText) + "}";
         runtimeDao.insertGuidance(UUID.randomUUID().toString(), owner, sessionId, agentId,
                 ordinal, "guidance:" + sessionId + ":" + ordinal + ":" + UUID.randomUUID(), payload);
-        return runtimeDao.countQueuedGuidance(sessionId);
+        return runtimeDao.countQueuedGuidance(sessionId, agentId);
     }
 
     /**
      * 取出并合并排队指导为一轮文本，标记已合并（terminal），不重复投递。
      * 无排队指导返回 null。
      */
+    @Override
     @Transactional
-    public String drainMergedGuidance(String sessionId) {
+    public String drainMergedGuidance(String sessionId, String agentId) {
         if (runtimeDao == null || sessionId == null) {
             return null;
         }
-        List<Map<String, Object>> rows = runtimeDao.queryQueuedGuidance(sessionId);
+        List<Map<String, Object>> rows = runtimeDao.queryQueuedGuidance(sessionId, agentId);
         if (rows == null || rows.isEmpty()) {
             return null;
         }
@@ -250,30 +288,12 @@ public class Batch3LedgerService implements ISubagentLedgerRepository {
         }
     }
 
-    public enum RecoveryDecision { CONTINUE, TAKEOVER, TERMINAL }
-
-    /**
-     * 重启恢复判定：终态不恢复；租约未过期且代际一致继续等待原持有者；
-     * 租约过期或代际落后则接管（不丢不重：接管前先 claim lease，claim 失败不执行）。
-     */
+    /** 恢复判定与看门狗共用领域实现，保留静态入口兼容既有测试。 */
     public static RecoveryDecision recoveryDecision(String state, LocalDateTime leaseUntil,
                                                     LocalDateTime heartbeatAt, LocalDateTime now,
                                                     int ownerGeneration, int currentGeneration) {
-        if (state == null || "completed".equals(state) || "failed".equals(state)
-                || "cancelled".equals(state)) {
-            return RecoveryDecision.TERMINAL;
-        }
-        if (ownerGeneration < currentGeneration) {
-            return RecoveryDecision.TAKEOVER;
-        }
-        if (leaseUntil != null && now != null && leaseUntil.isAfter(now)) {
-            return RecoveryDecision.CONTINUE;
-        }
-        if (heartbeatAt != null && now != null && heartbeatAt.plusMinutes(2).isAfter(now)
-                && leaseUntil == null) {
-            return RecoveryDecision.CONTINUE;
-        }
-        return RecoveryDecision.TAKEOVER;
+        return RecoveryDecision.decide(state, leaseUntil, heartbeatAt, now,
+                ownerGeneration, currentGeneration);
     }
 
     /** 合并多条指导为一轮：按序编号，单条原样返回。 */
@@ -340,6 +360,20 @@ public class Batch3LedgerService implements ISubagentLedgerRepository {
             return "running";
         }
         return statusCode == 1 ? "completed" : "failed";
+    }
+
+    /**
+     * ancestors/spawn 的 id 空间统一为运行时 agentId：子会话 id 是
+     * {@code sub_<agentId>} 确定性派生，混写会让整树取消查不到孙 Agent。
+     * 根会话无 agentId 时保留 sessionId 作为根标识。
+     */
+    static String normalizeAgentId(String id) {
+        if (id == null) {
+            return null;
+        }
+        String trimmed = id.trim();
+        return trimmed.startsWith("sub_") && trimmed.length() > 4
+                ? trimmed.substring(4) : trimmed;
     }
 
     private static String firstNonBlank(String a, String b) {
