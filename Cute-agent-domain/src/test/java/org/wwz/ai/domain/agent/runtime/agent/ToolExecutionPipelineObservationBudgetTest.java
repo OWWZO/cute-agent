@@ -56,6 +56,6 @@ public class ToolExecutionPipelineObservationBudgetTest {
 
     private AgentContext contextWithWorkspace() throws Exception {
         Path root = folder.newFolder("ws").toPath();
-        return AgentContext.builder().workspaceRoot(root.toString()).build();
+        return FakeHomeFileClient.homeContext(root);
     }
 }

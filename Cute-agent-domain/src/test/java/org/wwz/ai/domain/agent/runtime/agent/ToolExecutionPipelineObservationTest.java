@@ -26,7 +26,7 @@ public class ToolExecutionPipelineObservationTest {
     @Test
     public void prefilledObservationStillPassesThroughBudgetExactlyOnce() throws Exception {
         Path workspace = folder.newFolder("prefilled").toPath();
-        AgentContext context = AgentContext.builder().workspaceRoot(workspace.toString()).build();
+        AgentContext context = FakeHomeFileClient.homeContext(workspace);
         String prefilled = "x".repeat(40_000);
 
         ToolResultPayload normalized = ToolExecutionPipeline.normalizeToolResultPayload(
