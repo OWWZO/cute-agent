@@ -683,7 +683,25 @@ eval_results：`eval_result_id CHAR(36) PK`、`eval_run_id CHAR(36)`、`item_key
 
 ## 预留域契约（不建表）
 
-功能立项前不建表，只登记分域与接入点：activity 八张（活动中心立项）、goals_goals/updates/associations/briefings/suggestions（目标立项）、spaces_spaces/action_invocations/proposals/user_state/file_artifact_identities（空间协作扩展）、ideas（想法立项）、self_improvement 四张（主动推送立项）、runtime_workflow 五张（复杂编排立项）、media_descriptions/locations/exif_values（图片理解立项）、device_contacts/calendar_events/call_log/upload_sessions/data_sync_state（设备数据立项）、runtime_message_reactions/client_rendering_capabilities（反馈标记或多端适配需要）。health、podcasts、checkout、stripe 不移植。
+功能立项前不建表，只登记分域与接入点（第 9 批核对：schema.sql 无下列预留表，守卫测试 ReservedDomainsSchemaTest）。每域立项时单独出 speckit 规格（模板 contracts/reserved-domain-spec-template.md），接入 runtime_events、runtime_work_items、runtime_resources、runtime_search_documents，不自带 job/lease/retry/search/setting/audit；定时走 scheduler_jobs + mailbox，终态通知走 scheduler_terminal_signals。
+
+| 预留域 | 预留表 | 立项触发 | 接入点 |
+|---|---|---|---|
+| activity | activity 八张 | 活动中心立项 | events、work items、search |
+| goals | goals_goals/updates/associations/briefings/suggestions | 目标立项 | events、work items、scheduler 唤醒 |
+| spaces | spaces_spaces/action_invocations/proposals/user_state/file_artifact_identities（spaces_shares 已建） | 空间协作扩展 | resources、events、search |
+| ideas | ideas | 想法立项 | events、search |
+| feed | feed 扩展（feed_* 已建，见 Feed 域） | Feed 产品立项 | ingest、scheduler、search |
+| media | media_descriptions/locations/exif_values（media_items 已建） | 图片理解立项 | resources、work items |
+| ingest | ingest 扩展（ingest_* 已建） | 新信源类型立项 | scheduler、work items |
+| self_improvement | self_improvement 四张 | 主动推送立项 | scheduler 唤醒、mailbox、events |
+| device | device_contacts/calendar_events/call_log/upload_sessions/data_sync_state（device_nodes 已建） | 设备数据立项 | events、resources、search |
+| workflow | runtime_workflow 五张 | 复杂编排立项 | work items、events、scheduler |
+| reactions | runtime_message_reactions/client_rendering_capabilities | 反馈标记或多端适配需要 | events |
+
+health、podcasts、checkout、stripe 不移植。
+
+第 9 批接线注记：scheduler_cron_mutations 由 cron 登记/变更/停用写入（SchedulerPort.registerCronJob/disableCronJob，启动登记现行 @Scheduled cron）；scheduler_scheduled_resume_* 由 registerScheduledResume 登记、ScheduledResumeWakeJob 认领到期后写 mailbox 并判活（CAS 只触发一次）；scheduler_terminal_signals 由后台任务终态落库写入、notified 后回填 delivered_at。ai_agent_external_event 收编 runtime_work_items（work_class=external_event，ext_* 扩展列）+ runtime_events 审计 + mailbox 投递；ai_agent_event_subscription 收编 scheduler_jobs（job_kind=event_subscription，payload_json 含 source/filterJson/targetSessionId/deliveryMode/legacyId）。
 
 ## 旧表去向映射（92 张清零）
 

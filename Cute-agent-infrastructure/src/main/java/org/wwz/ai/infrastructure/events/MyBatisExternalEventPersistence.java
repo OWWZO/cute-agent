@@ -16,7 +16,9 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * 外部事件审计行与订阅的 MyBatis 实现。
+ * 外部事件与订阅的 MyBatis 实现（spec 034 第 9 批收编）：
+ * 事件状态落 runtime_work_items（work_class=external_event）+ runtime_events 审计，
+ * 订阅落 scheduler_jobs（job_kind=event_subscription），投递走 agent_message_mailbox。
  */
 @Service
 @RequiredArgsConstructor
@@ -30,7 +32,25 @@ public class MyBatisExternalEventPersistence implements ExternalEventPort {
         if (record == null || StringUtils.isBlank(record.getEventId())) {
             return false;
         }
-        return externalEventDao.insertIfAbsent(toPo(record)) > 0;
+        boolean inserted = externalEventDao.insertIfAbsent(toPo(record)) > 0;
+        if (inserted) {
+            audit(record.getEventId(), record.getEventType(), record.getSource(),
+                    record.getStatus(), record.getTargetSessionId(), record.getSummary());
+        }
+        return inserted;
+    }
+
+    /** runtime_events 审计追加；审计失败不阻断事件主链路。 */
+    private void audit(String eventId, String eventType, String source, String status,
+                       String targetSessionId, String summary) {
+        try {
+            externalEventDao.insertAuditEvent(eventId, eventType,
+                    StringUtils.defaultIfBlank(source, "system"),
+                    StringUtils.defaultIfBlank(status, "RECEIVED"), targetSessionId, summary,
+                    "ext-event:" + eventId + ":" + java.util.UUID.randomUUID());
+        } catch (RuntimeException ignored) {
+            // 审计是派生留痕，主状态已落 runtime_work_items
+        }
     }
 
     @Override
@@ -60,6 +80,8 @@ public class MyBatisExternalEventPersistence implements ExternalEventPort {
                 StringUtils.trimToNull(status),
                 StringUtils.trimToNull(targetSessionId),
                 StringUtils.trimToNull(errorMsg));
+        audit(eventId.trim(), null, "system", status,
+                StringUtils.trimToNull(targetSessionId), errorMsg);
     }
 
     @Override

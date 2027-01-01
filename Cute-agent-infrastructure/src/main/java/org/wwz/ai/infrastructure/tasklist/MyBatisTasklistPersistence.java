@@ -3,10 +3,12 @@ package org.wwz.ai.infrastructure.tasklist;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.wwz.ai.domain.agent.runtime.tasklist.RuntimeBackgroundTask;
 import org.wwz.ai.domain.agent.runtime.tasklist.SessionTaskItem;
+import org.wwz.ai.domain.agent.runtime.scheduler.SchedulerPort;
 import org.wwz.ai.domain.agent.runtime.tasklist.TasklistPersistencePort;
 import org.wwz.ai.infrastructure.dao.cute.IBackgroundTaskDao;
 import org.wwz.ai.infrastructure.dao.cute.ISessionTodoDao;
@@ -29,6 +31,10 @@ public class MyBatisTasklistPersistence implements TasklistPersistencePort {
 
     private final ISessionTodoDao sessionTodoDao;
     private final IBackgroundTaskDao backgroundTaskDao;
+
+    /** spec 034 第 9 批：终态信号防重复通知；缺席时不影响后台任务主链路。 */
+    @Autowired(required = false)
+    private SchedulerPort schedulerPort;
 
     private static final ObjectMapper TODO_MAPPER = new ObjectMapper();
 
@@ -214,10 +220,39 @@ public class MyBatisTasklistPersistence implements TasklistPersistencePort {
         }
         try {
             backgroundTaskDao.upsert(toBackgroundPo(sessionId.trim(), task));
+            recordTerminalSignal(task);
         } catch (Exception e) {
             log.error("upsert background task failed sessionId={} taskId={}: {}",
                     sessionId, task.getId(), e.getMessage(), e);
             throw e;
+        }
+    }
+
+    /**
+     * 后台任务进终态时写 scheduler_terminal_signals（work_id+signal_kind 唯一防重复），
+     * 通知已投递（notified）后回填 delivered_at。信号失败不阻断任务落库。
+     */
+    private void recordTerminalSignal(RuntimeBackgroundTask task) {
+        if (schedulerPort == null || task == null) {
+            return;
+        }
+        String kind = switch (StringUtils.defaultString(task.getStatus())) {
+            case RuntimeBackgroundTask.STATUS_COMPLETED -> "completed";
+            case RuntimeBackgroundTask.STATUS_FAILED -> "failed";
+            case RuntimeBackgroundTask.STATUS_STOPPED -> "cancelled";
+            case RuntimeBackgroundTask.STATUS_LOST -> "dead";
+            default -> null;
+        };
+        if (kind == null) {
+            return;
+        }
+        try {
+            schedulerPort.recordTerminalSignal(null, task.getId(), kind);
+            if (Boolean.TRUE.equals(task.getNotified())) {
+                schedulerPort.markTerminalSignalDelivered(task.getId(), kind);
+            }
+        } catch (RuntimeException e) {
+            log.debug("terminal signal record failed taskId={}: {}", task.getId(), e.toString());
         }
     }
 
