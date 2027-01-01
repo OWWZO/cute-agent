@@ -64,7 +64,8 @@ public interface IContextChainDao {
                           @Param("toolName") String toolName,
                           @Param("visibility") String visibility,
                           @Param("variantJson") String variantJson,
-                          @Param("tokenEstimate") int tokenEstimate);
+                          @Param("tokenEstimate") int tokenEstimate,
+                          @Param("toolCallId") String toolCallId);
 
     /**
      * 装配范围读：一次 join 取回可见链行。

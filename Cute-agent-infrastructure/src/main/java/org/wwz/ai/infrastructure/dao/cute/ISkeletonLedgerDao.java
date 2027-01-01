@@ -61,6 +61,8 @@ public interface ISkeletonLedgerDao {
                       @Param("agentId") String agentId,
                       @Param("requestOrigin") String requestOrigin);
 
+    int updateRequestCausality(@Param("requestId") String requestId);
+
     int insertEvent(@Param("eventId") String eventId,
                     @Param("ownerUserId") String ownerUserId,
                     @Param("eventKind") String eventKind,

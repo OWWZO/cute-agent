@@ -118,7 +118,7 @@ public class SessionContextChainCheckpointTest {
                 anyInt(), anyString());
         verify(chainDao, never()).insertContextItem(anyString(), anyString(), anyString(),
                 anyString(), anyLong(), anyString(), anyString(), any(), anyString(), anyString(),
-                any(), anyString(), anyString(), anyInt());
+                any(), anyString(), anyString(), anyInt(), any());
     }
 
     @Test

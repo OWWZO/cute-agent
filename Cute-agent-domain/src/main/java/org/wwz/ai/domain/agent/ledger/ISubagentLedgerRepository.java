@@ -23,6 +23,9 @@ public interface ISubagentLedgerRepository {
     /** 按子 Agent 列出全部轮次报告（旧报告不可变，按 run_no 升序）。 */
     List<Map<String, Object>> listReports(String ownerUserId, String childAgentId);
 
+    /** 子会话最新请求的因果链（parent/root），runtime_requests 的生产读方。 */
+    Map<String, Object> requestCausality(String childSessionId);
+
     /**
      * 并发指导排队进 mailbox（state=PENDING，与 session inbox 同一状态机），
      * 返回排队位置（1 起），0 表示未入队。sessionId 为父会话，agentId 为目标子 Agent。

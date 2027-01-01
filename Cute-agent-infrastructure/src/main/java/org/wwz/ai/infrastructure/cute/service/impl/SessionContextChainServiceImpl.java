@@ -225,7 +225,7 @@ public class SessionContextChainServiceImpl implements SessionContextChainServic
                         sessionId, identity.agentId(), seq, row.getItemKind(), requestId, row.getRunId(),
                         messageId, row.getRole().toLowerCase(java.util.Locale.ROOT), null,
                         ContextMessageProjector.runtimeVisibility(row.getVisibility()),
-                        row.getVariantJson(), tokenEstimate);
+                        row.getVariantJson(), tokenEstimate, row.getToolCallId());
                 if ("USER".equals(row.getRole())) {
                     latestUserMessageId = messageId;
                 }

@@ -39,7 +39,7 @@ public class SessionContextChainServiceTokenEstimateTest {
         ArgumentCaptor<Integer> tokens = ArgumentCaptor.forClass(Integer.class);
         verify(chainDao, times(2)).insertContextItem(anyString(), anyString(), anyString(),
                 anyString(), anyLong(), anyString(), anyString(), any(), anyString(), anyString(),
-                any(), anyString(), anyString(), tokens.capture());
+                any(), anyString(), anyString(), tokens.capture(), any());
         Assert.assertTrue(tokens.getAllValues().stream().allMatch(t -> t > 0));
     }
 }

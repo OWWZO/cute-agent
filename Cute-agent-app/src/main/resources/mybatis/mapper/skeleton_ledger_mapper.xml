@@ -74,13 +74,45 @@
         ON DUPLICATE KEY UPDATE request_id = request_id
     </insert>
 
+    <!-- 子 Agent 请求因果：父请求取派发账本，根请求沿父链上溯一跳（父行已写 root）。 -->
+    <update id="updateRequestCausality">
+        UPDATE runtime_requests r
+        SET r.parent_request_id = (
+                SELECT sp.parent_request_id FROM agent_subagent_spawns sp
+                WHERE sp.child_session_id = r.session_id
+                  AND sp.parent_request_id IS NOT NULL
+                ORDER BY sp.run_no DESC LIMIT 1),
+            r.root_request_id = COALESCE(
+                (SELECT parent.root_request_id FROM runtime_requests parent
+                  WHERE parent.request_id = (
+                      SELECT sp2.parent_request_id FROM agent_subagent_spawns sp2
+                      WHERE sp2.child_session_id = r.session_id
+                        AND sp2.parent_request_id IS NOT NULL
+                      ORDER BY sp2.run_no DESC LIMIT 1)),
+                (SELECT sp3.parent_request_id FROM agent_subagent_spawns sp3
+                  WHERE sp3.child_session_id = r.session_id
+                    AND sp3.parent_request_id IS NOT NULL
+                  ORDER BY sp3.run_no DESC LIMIT 1),
+                r.root_request_id)
+        WHERE r.request_id = #{requestId}
+    </update>
+
     <insert id="insertEvent">
         INSERT INTO runtime_events (
             event_id, owner_user_id, event_kind, event_name, visibility, session_id, agent_id,
-            request_id, root_request_id, message_id, source, role, idempotency_key, payload_json, created_at
+            request_id, root_request_id, parent_request_id, message_id, source, role,
+            idempotency_key, payload_json, created_at
         ) VALUES (
             #{eventId}, #{ownerUserId}, #{eventKind}, #{eventName}, 'visible', #{sessionId}, #{agentId},
-            #{requestId}, #{requestId}, #{messageId}, #{source}, #{role}, #{idempotencyKey}, #{payloadJson}, NOW(3)
+            #{requestId},
+            COALESCE((SELECT root_request_id FROM runtime_requests WHERE request_id = #{requestId}), #{requestId}),
+            (SELECT parent_request_id FROM runtime_requests WHERE request_id = #{requestId}),
+            COALESCE(#{messageId},
+                (SELECT m.message_id FROM runtime_messages m
+                  WHERE m.request_id = #{requestId}
+                    AND (#{role} IS NULL OR m.role = #{role})
+                  ORDER BY m.created_at DESC LIMIT 1)),
+            #{source}, #{role}, #{idempotencyKey}, #{payloadJson}, NOW(3)
         )
         ON DUPLICATE KEY UPDATE event_id = event_id
     </insert>

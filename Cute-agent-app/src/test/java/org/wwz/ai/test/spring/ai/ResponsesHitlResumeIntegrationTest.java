@@ -188,7 +188,8 @@ public class ResponsesHitlResumeIntegrationTest {
                             org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.any(),
                             org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.anyString(),
                             org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.anyString(),
-                            org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.anyInt()))
+                            org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.anyInt(),
+                            org.mockito.ArgumentMatchers.any()))
                     .thenAnswer(invocation -> {
                         Object[] body = bodies.get(invocation.getArgument(8));
                         com.alibaba.fastjson.JSONObject variant =

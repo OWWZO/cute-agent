@@ -177,6 +177,15 @@ public class Batch3LedgerService implements ISubagentLedgerRepository {
     }
 
     @Override
+    public Map<String, Object> requestCausality(String childSessionId) {
+        if (runtimeDao == null || childSessionId == null) {
+            return Map.of();
+        }
+        Map<String, Object> row = runtimeDao.queryRequestCausality(childSessionId);
+        return row == null ? Map.of() : row;
+    }
+
+    @Override
     public List<Map<String, Object>> listReports(String ownerUserId, String childAgentId) {
         if (runtimeDao == null || ownerUserId == null || childAgentId == null) {
             return List.of();

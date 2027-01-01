@@ -82,6 +82,8 @@ public class SkeletonLedgerService {
         skeletonDao.insertRuntimeStateIfAbsent(agentId, owner);
         skeletonDao.insertRequest(requestId, owner, run.getSessionId(), agentId,
                 run.getTriggerSource() == null ? "web" : run.getTriggerSource());
+        // 子 Agent 请求回填父/根因果（派发账本为据），根会话保持自指根。
+        skeletonDao.updateRequestCausality(requestId);
         long eventSeq = appendEvent(owner, "message", "user_message", run.getSessionId(), agentId,
                 requestId, null, "user", "run-start:" + run.getRunUid());
         skeletonDao.advanceEventWatermark(agentId, eventSeq);

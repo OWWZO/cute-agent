@@ -34,7 +34,7 @@
         JSON_UNQUOTE(JSON_EXTRACT(ci.variant_json, '$.originMessageKey')) AS origin_message_key,
         UPPER(rm.role) AS role, rm.body_text AS content,
         JSON_UNQUOTE(JSON_EXTRACT(ci.variant_json, '$.reasoningContent')) AS reasoning_content,
-        JSON_UNQUOTE(JSON_EXTRACT(ci.variant_json, '$.toolCallId')) AS tool_call_id,
+        ci.tool_call_id AS tool_call_id,
         JSON_UNQUOTE(JSON_EXTRACT(ci.variant_json, '$.toolCallsJson')) AS tool_calls_json,
         CAST(rm.content_blocks_json AS CHAR) AS content_blocks_json,
         COALESCE(JSON_UNQUOTE(JSON_EXTRACT(ci.variant_json, '$.messageKind')), rm.message_kind) AS message_kind,
@@ -99,10 +99,20 @@
         INSERT IGNORE INTO agent_context_items
             (context_item_id, owner_user_id, session_id, agent_id, seq, item_kind,
              request_id, run_id, message_id, role, tool_name, visibility, variant_json,
-             token_estimate, created_at)
+             token_estimate, tool_call_id, tool_output_id, event_seq, llm_call_id, created_at)
         VALUES (#{contextItemId}, #{ownerUserId}, #{sessionId}, #{agentId}, #{seq}, #{itemKind},
                 #{requestId}, #{runId}, #{messageId}, #{role}, #{toolName}, #{visibility},
-                CAST(#{variantJson} AS JSON), #{tokenEstimate}, NOW(3))
+                CAST(#{variantJson} AS JSON), #{tokenEstimate}, #{toolCallId},
+                (SELECT o.tool_output_id FROM runtime_tool_outputs o
+                  WHERE o.tool_call_id = #{toolCallId} LIMIT 1),
+                (SELECT MAX(e.event_seq) FROM runtime_events e
+                  WHERE e.request_id = #{requestId}),
+                CASE WHEN #{itemKind} IN ('assistant_message', 'llm_response')
+                     THEN (SELECT l.llm_call_uuid FROM runtime_llm_calls l
+                            WHERE l.request_id = #{requestId}
+                            ORDER BY l.created_at DESC LIMIT 1)
+                     ELSE NULL END,
+                NOW(3))
     </insert>
 
     <select id="selectAssemblyRows" resultMap="ContextChainMessageMap">

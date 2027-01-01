@@ -29,6 +29,7 @@ public class SubagentQueryApplicationService {
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("agentId", childAgentId);
         result.put("reports", subagentLedgerRepository.listReports(ownerUserId, childAgentId));
+        result.put("causality", subagentLedgerRepository.requestCausality("sub_" + childAgentId));
         return result;
     }
 

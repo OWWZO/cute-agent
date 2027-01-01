@@ -45,7 +45,7 @@ public class SessionContextChainIncrementalAppendTest {
         ArgumentCaptor<Long> seqs = ArgumentCaptor.forClass(Long.class);
         verify(chainDao, times(3)).insertContextItem(anyString(), eq("user-1"), eq("session-1"),
                 eq("agent-1"), seqs.capture(), anyString(), eq("req-1"), eq("7"),
-                anyString(), anyString(), any(), anyString(), anyString(), anyInt());
+                anyString(), anyString(), any(), anyString(), anyString(), anyInt(), any());
         Assert.assertEquals(List.of(1L, 2L, 3L), seqs.getAllValues());
         verify(chainDao, times(3)).insertRuntimeMessage(anyString(), eq("user-1"), eq("session-1"),
                 eq("agent-1"), eq("req-1"), eq("7"), anyString(), anyString(), anyString(),
@@ -73,7 +73,7 @@ public class SessionContextChainIncrementalAppendTest {
                 List.of(user, assistant)));
         verify(chainDao, org.mockito.Mockito.never()).insertContextItem(anyString(), anyString(),
                 anyString(), anyString(), anyLong(), anyString(), anyString(), any(), anyString(),
-                anyString(), any(), anyString(), anyString(), anyInt());
+                anyString(), any(), anyString(), anyString(), anyInt(), any());
     }
 
     @Test
@@ -86,6 +86,6 @@ public class SessionContextChainIncrementalAppendTest {
                 List.of(Message.userMessage("hi", null))));
         verify(chainDao, org.mockito.Mockito.never()).insertContextItem(anyString(), anyString(),
                 anyString(), anyString(), anyLong(), anyString(), anyString(), any(), anyString(),
-                anyString(), any(), anyString(), anyString(), anyInt());
+                anyString(), any(), anyString(), anyString(), anyInt(), any());
     }
 }

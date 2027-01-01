@@ -69,6 +69,8 @@ public interface IRuntimeLedgerDao {
     List<Map<String, Object>> querySpawnReports(@Param("ownerUserId") String ownerUserId,
                                                 @Param("childAgentId") String childAgentId);
 
+    Map<String, Object> queryRequestCausality(@Param("sessionId") String sessionId);
+
     int insertAncestor(@Param("agentId") String agentId,
                        @Param("ancestorAgentId") String ancestorAgentId,
                        @Param("ownerUserId") String ownerUserId,

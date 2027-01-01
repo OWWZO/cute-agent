@@ -23,7 +23,7 @@
         UPDATE runtime_tool_calls
         SET owner_user_id = COALESCE(#{ownerUserId}, owner_user_id),
             session_id = COALESCE(#{sessionId}, session_id),
-            agent_id = COALESCE(#{sessionId}, agent_id),
+            agent_id = COALESCE((SELECT a.agent_id FROM agent_agents a WHERE a.session_id = #{sessionId} LIMIT 1), agent_id),
             request_id = COALESCE(#{requestId}, request_id)
         WHERE legacy_id = #{toolCallLegacyId}
     </update>
@@ -77,10 +77,20 @@
         UPDATE runtime_llm_calls
         SET owner_user_id = COALESCE(#{ownerUserId}, owner_user_id),
             session_id = COALESCE(#{sessionId}, session_id),
-            agent_id = COALESCE(#{sessionId}, agent_id),
+            agent_id = COALESCE((SELECT a.agent_id FROM agent_agents a WHERE a.session_id = #{sessionId} LIMIT 1), agent_id),
             request_id = COALESCE(#{requestId}, request_id)
         WHERE legacy_id = #{llmCallLegacyId}
     </update>
+
+    <select id="queryRequestCausality" resultType="map">
+        SELECT request_id AS requestId, parent_request_id AS parentRequestId,
+               root_request_id AS rootRequestId, session_id AS sessionId,
+               agent_id AS agentId, request_origin AS requestOrigin
+        FROM runtime_requests
+        WHERE session_id = #{sessionId}
+        ORDER BY created_at DESC
+        LIMIT 1
+    </select>
 
     <select id="queryMaxSpawnRunNo" resultType="java.lang.Integer">
         SELECT MAX(run_no) FROM agent_subagent_spawns WHERE child_agent_id = #{childAgentId}
