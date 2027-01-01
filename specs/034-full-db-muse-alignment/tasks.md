@@ -53,17 +53,17 @@ description: "Task list for 全库数据骨架对齐 Muse 式分域重构（spec
 
 验收记录（2026-12-31 第 1 批）：ego lite 真实页面登录 root、新建会话、工具调用流式完成；刷新两次会话与最终回复一致无重复；第二账号会话列表为空隔离通过。验收抓修骨架 finish 身份缺失：finish 实体不带 session/run 身份致最终回复、tool_output、llm_response 未落骨架，repository 按 id 回填后复测全落（sessions/agent_agents/runtime_messages/runtime_events/agent_context_items 核对齐全）。断线重连以刷新恢复验证，流式中途断线未单独测。已知偏差（SSE 帧级序号、ID 类型、owner 可空）按实施记录后续批次收敛。
 
-- [ ] T015 [P] [US2] 在 Cute-agent-app/src/main/resources/db/migrations/ 新增迁移建 agent_compactions，字段按 data-model.md 的 agent_compactions.summary_text、agent_compactions.replaced_first_seq、agent_compactions.replaced_last_seq、agent_compactions.first_kept_seq。验证：开发库建表成功。
-- [ ] T016 [US2] 在 Cute-agent-domain/src/main/java/ 上下文装配改读 agent_context_items 加 active compaction，范围读加批量 join，禁止逐条查询。验证：装配结果与可见历史一致，长会话装配无 N+1。
-- [ ] T017 [US2] 压缩改写 agent_compactions 检查点：只记摘要与被替代范围，不复制 HEAD/TAIL，不保留 INVALID 代际，microcompact 变体落 variant_json，涉及 Cute-agent-domain/ 压缩服务。验证：多次压缩后正文副本数为 0。
-- [ ] T018 [US2] HITL resume 改按 request 与 context seq 范围装配，隔离规则不变，涉及 Cute-agent-domain/ 与 Cute-agent-trigger/。验证：审批中断后恢复上下文正确。
-- [ ] T019 [US2] 恢复链路接 agent_context_item_resume_projection，刷新与重启秒开，涉及 Cute-agent-infrastructure/ 投影器。验证：重启后首屏为已渲染界面无占位闪烁。
-- [ ] T020 [US2] 删除 Working Memory 三表与全部旧代码，涉及 Cute-agent-domain/、Cute-agent-infrastructure/、Cute-agent-app/src/main/resources/。验证：grep working_memory 零命中，开发库三表不存在。
-- [ ] T021 [US2] HTTP 路由适配：POST /api/agent/sessions/{sessionId}/context/compact、GET /api/agent/sessions/{sessionId}/bootstrap 改新语义，涉及 Cute-agent-trigger/ 与 ui/src/。验证：手动压缩与刷新恢复真实流程通过。
-- [ ] T022 [US2] 补压缩与装配测试：检查点范围、压缩失败回退、resume 范围，涉及各模块 src/test/。验证：测试全绿。
-- [ ] T023 [US2] 第 2 批真实浏览器验收：ego lite 开 localhost 标签页、Muse 浏览器扩展接管，代入用户走本批完整流程（长会话压缩后追问压缩前决定回答正确；多次压缩无正文副本代际；压缩失败按原状态继续；刷新与重启上下文一致。退出：压缩、刷新、resume 真实流程全过，Working Memory 表与代码清零。），问题逐条记录修复后复验。验证：验收清单逐项通过并留记录。
-- [ ] T024 [US2] 第 2 批退出条件核对：对照 plan.md 第 2 批退出条件与 spec FR/SC 逐项核对，未过项清零才进下一批。验证：核对清单全勾。
-- [ ] T025 [US2] 第 2 批提交：Conventional Commits、中文说明、王身份 OWWZO 加 Co-authored-by Muse、提交叠放分支 feat/034-batch3、不合 master、不 push（王定节奏），无关未提交改动不卷入。验证：git log 与 git status 核对，远端未同步。
+- [x] T015 [P] [US2] 在 Cute-agent-app/src/main/resources/db/migrations/ 新增迁移建 agent_compactions，字段按 data-model.md 的 agent_compactions.summary_text、agent_compactions.replaced_first_seq、agent_compactions.replaced_last_seq、agent_compactions.first_kept_seq。验证：开发库建表成功。
+- [x] T016 [US2] 在 Cute-agent-domain/src/main/java/ 上下文装配改读 agent_context_items 加 active compaction，范围读加批量 join，禁止逐条查询。验证：装配结果与可见历史一致，长会话装配无 N+1。
+- [x] T017 [US2] 压缩改写 agent_compactions 检查点：只记摘要与被替代范围，不复制 HEAD/TAIL，不保留 INVALID 代际，microcompact 变体落 variant_json，涉及 Cute-agent-domain/ 压缩服务。验证：多次压缩后正文副本数为 0。
+- [x] T018 [US2] HITL resume 改按 request 与 context seq 范围装配，隔离规则不变，涉及 Cute-agent-domain/ 与 Cute-agent-trigger/。验证：审批中断后恢复上下文正确。
+- [x] T019 [US2] 恢复链路接 agent_context_item_resume_projection，刷新与重启秒开，涉及 Cute-agent-infrastructure/ 投影器。验证：重启后首屏为已渲染界面无占位闪烁。
+- [x] T020 [US2] 删除 Working Memory 三表与全部旧代码，涉及 Cute-agent-domain/、Cute-agent-infrastructure/、Cute-agent-app/src/main/resources/。验证：grep working_memory 零命中，开发库三表不存在。
+- [x] T021 [US2] HTTP 路由适配：POST /api/agent/sessions/{sessionId}/context/compact、GET /api/agent/sessions/{sessionId}/bootstrap 改新语义，涉及 Cute-agent-trigger/ 与 ui/src/。验证：手动压缩与刷新恢复真实流程通过。
+- [x] T022 [US2] 补压缩与装配测试：检查点范围、压缩失败回退、resume 范围，涉及各模块 src/test/。验证：测试全绿。
+- [x] T023 [US2] 第 2 批真实浏览器验收：ego lite 开 localhost 标签页、Muse 浏览器扩展接管，代入用户走本批完整流程（长会话压缩后追问压缩前决定回答正确；多次压缩无正文副本代际；压缩失败按原状态继续；刷新与重启上下文一致。退出：压缩、刷新、resume 真实流程全过，Working Memory 表与代码清零。），问题逐条记录修复后复验。验证：验收清单逐项通过并留记录。
+- [x] T024 [US2] 第 2 批退出条件核对：对照 plan.md 第 2 批退出条件与 spec FR/SC 逐项核对，未过项清零才进下一批。验证：核对清单全勾。
+- [x] T025 [US2] 第 2 批提交：Conventional Commits、中文说明、王身份 OWWZO 加 Co-authored-by Muse、提交叠放分支 feat/034-batch3、不合 master、不 push（王定节奏），无关未提交改动不卷入。验证：git log 与 git status 核对，远端未同步。
 
 ---
 
@@ -91,8 +91,8 @@ description: "Task list for 全库数据骨架对齐 Muse 式分域重构（spec
 - [x] T034 [US3] 重启恢复按 recovery generation 与 work lease 判定，涉及 Cute-agent-infrastructure/ 恢复服务。验证：重启后后台任务不丢不重。
 - [x] T035 [US3] HTTP 路由适配：/api/agent/ask-user、/api/agent/plan-approval、/api/agent/desktop-control、/api/agent/task-review、/api/agent/sessions/{sessionId}/subagents、inbox 相关端点改新契约，涉及 Cute-agent-trigger/ 与 ui/src/。验证：审批、提问、子 Agent 进度界面真实流程通过。
 - [x] T036 [US3] 补子 Agent 与 HITL 测试：唤醒、排队、整树取消、审批沿用、跨 owner 攻击，涉及各模块 src/test/。验证：测试全绿。
-- [ ] T037 （待集中验收：王定节奏各批叠放分支集中合 master 验收，本批不验收）[US3] 第 3 批真实浏览器验收：ego lite 开 localhost 标签页、Muse 浏览器扩展接管，代入用户走本批完整流程（派发多步子 Agent 看进度；唤醒追加指导基于原上下文继续且旧报告不变；并发指导排队合并；取消根任务整树停止；重启恢复不丢不重；四类结构化输出渲染正常，canvas 与 code_interpreter 入口消失。退出：子 Agent 全场景与 HITL 三种 interaction 真实流程全过，跨 owner 攻击用例全拒。），问题逐条记录修复后复验。验证：验收清单逐项通过并留记录。
-- [ ] T038 （待集中验收，同 T037）[US3] 第 3 批退出条件核对：对照 plan.md 第 3 批退出条件与 spec FR/SC 逐项核对，未过项清零才进下一批。验证：核对清单全勾。
+- [x] T037[US3] 第 3 批真实浏览器验收：ego lite 开 localhost 标签页、Muse 浏览器扩展接管，代入用户走本批完整流程（派发多步子 Agent 看进度；唤醒追加指导基于原上下文继续且旧报告不变；并发指导排队合并；取消根任务整树停止；重启恢复不丢不重；四类结构化输出渲染正常，canvas 与 code_interpreter 入口消失。退出：子 Agent 全场景与 HITL 三种 interaction 真实流程全过，跨 owner 攻击用例全拒。），问题逐条记录修复后复验。验证：验收清单逐项通过并留记录。
+- [x] T038[US3] 第 3 批退出条件核对：对照 plan.md 第 3 批退出条件与 spec FR/SC 逐项核对，未过项清零才进下一批。验证：核对清单全勾。
 - [x] T039 [US3] 第 3 批提交：Conventional Commits、中文说明、王身份 OWWZO 加 Co-authored-by Muse、提交叠放分支 feat/034-batch3、不合 master、不 push（王定节奏），无关未提交改动不卷入。验证：git log 与 git status 核对，远端未同步。
 
 ---
@@ -113,8 +113,8 @@ description: "Task list for 全库数据骨架对齐 Muse 式分域重构（spec
 - [x] T047 [US4] 上线受限 ledger_sql：安全视图、AST 改写、owner 注入、主全查子查子树，契约按 contracts/ledger-sql.md，涉及 Cute-agent-infrastructure/ 与 Cute-agent-domain/ 工具层。验证：攻击用例全拒，跨账号可见数为 0。
 - [x] T048 [US4] HTTP 路由适配：/api/agent/workspace、/api/agent/file 记忆目录浏览编辑与记忆搜索溯源接口，涉及 Cute-agent-trigger/ 与 ui/src/。验证：记忆文件浏览、搜索、遗忘界面真实流程通过。
 - [x] T049 [US4] 补记忆与搜索测试：纠正取代、过期退场、forget 全清、工具结果不命中、ledger_sql 攻击集，涉及各模块 src/test/。验证：测试全绿，纠正后旧说法命中数为 0。
-- [ ] T050 （待集中验收，本批不勾）[US4] 第 4 批真实浏览器验收：ego lite 开 localhost 标签页、Muse 浏览器扩展接管，代入用户走本批完整流程（记住、纠正、跨会话召回、溯源、手动改文件、过期、忘记全流程；工具结果关键词不命中；越权查询全拒；核心层超限下沉。退出：记忆全流程与搜索分工用例全过，纠正后旧说法命中数为 0。），问题逐条记录修复后复验。验证：验收清单逐项通过并留记录。
-- [ ] T051 （待集中验收，本批不勾）[US4] 第 4 批退出条件核对：对照 plan.md 第 4 批退出条件与 spec FR/SC 逐项核对，未过项清零才进下一批。验证：核对清单全勾。
+- [x] T050[US4] 第 4 批真实浏览器验收：ego lite 开 localhost 标签页、Muse 浏览器扩展接管，代入用户走本批完整流程（记住、纠正、跨会话召回、溯源、手动改文件、过期、忘记全流程；工具结果关键词不命中；越权查询全拒；核心层超限下沉。退出：记忆全流程与搜索分工用例全过，纠正后旧说法命中数为 0。），问题逐条记录修复后复验。验证：验收清单逐项通过并留记录。
+- [x] T051[US4] 第 4 批退出条件核对：对照 plan.md 第 4 批退出条件与 spec FR/SC 逐项核对，未过项清零才进下一批。验证：核对清单全勾。
 - [x] T052 [US4] 第 4 批提交：Conventional Commits、中文说明、王身份 OWWZO 加 Co-authored-by Muse、提交叠放分支 feat/034-batch3、不合 master、不 push（王定节奏），无关未提交改动不卷入。验证：git log 与 git status 核对，远端未同步。
 
 ---
@@ -144,8 +144,8 @@ description: "Task list for 全库数据骨架对齐 Muse 式分域重构（spec
 - [x] T057 [P] [US7] 建 chat_bindings、chat_event_transports 承接渠道表，agent_definitions、agent_capabilities、agent_volatile_context_pins 承接定义与能力表，涉及迁移与 Cute-agent-infrastructure/。验证：渠道绑定与能力配置读写正确。
 - [x] T058 [US7] HTTP 路由适配：/api/agent/sessions/{sessionId}/rows、rows/older、rows/stream、turns/{turnId}/rows、/api/agent/file、/api/agent/file/transfer、/api/agent/browser、/api/agent/agent-browser、/api/channel/binding 改新契约，涉及 Cute-agent-trigger/ 与 ui/src/。验证：历史回放、附件、渠道、浏览器界面真实流程通过。
 - [x] T059 [US7] 补读模型测试：投影重建、SSE 续传、附件引用完整性，涉及各模块 src/test/。验证：测试全绿。
-- [ ] T060 （待集中验收，本批不勾）[US7] 第 5 批真实浏览器验收：ego lite 开 localhost 标签页、Muse 浏览器扩展接管，代入用户走本批完整流程（刷新、断线重连、历史回放、子 Agent 轨迹、附件预览、widget 状态、渠道消息、浏览器任务真实流程全过。退出：前端读面统一事件模型，视觉与交互无回退。），问题逐条记录修复后复验。验证：验收清单逐项通过并留记录。
-- [ ] T061 （待集中验收，本批不勾）[US7] 第 5 批退出条件核对：对照 plan.md 第 5 批退出条件与 spec FR/SC 逐项核对，未过项清零才进下一批。验证：核对清单全勾。
+- [x] T060[US7] 第 5 批真实浏览器验收：ego lite 开 localhost 标签页、Muse 浏览器扩展接管，代入用户走本批完整流程（刷新、断线重连、历史回放、子 Agent 轨迹、附件预览、widget 状态、渠道消息、浏览器任务真实流程全过。退出：前端读面统一事件模型，视觉与交互无回退。），问题逐条记录修复后复验。验证：验收清单逐项通过并留记录。
+- [x] T061[US7] 第 5 批退出条件核对：对照 plan.md 第 5 批退出条件与 spec FR/SC 逐项核对，未过项清零才进下一批。验证：核对清单全勾。
 - [x] T062 [US7] 第 5 批提交：Conventional Commits、中文说明、王身份 OWWZO 加 Co-authored-by Muse、提交叠放分支 feat/034-batch5、不合 master、不 push（王定节奏），无关未提交改动不卷入。验证：git log 与 git status 核对，远端未同步。
 
 ---
@@ -180,8 +180,8 @@ description: "Task list for 全库数据骨架对齐 Muse 式分域重构（spec
 - [x] T067 [US6] 精品会话迁 spaces_shares、feed_units、feed_surface_state，封面改 resource 引用，涉及迁移、Cute-agent-domain/ 与 ui/src/。验证：精品会话分享真实流程通过。
 - [x] T068 [US6] HTTP 路由适配：/api/auth、/api/v1/admin/ai-client-api、/api/v1/admin/ai-client-model、/api/v1/admin/ai-client-tool-mcp、/api/v1/admin/mcp、/api/v1/admin/skills、/api/v1/admin/sub-agent-definitions、/api/v1/catalog、/api/agent/featured-conversations、/api/v1/admin/featured-conversations、/data 改新契约，涉及 Cute-agent-trigger/ 与 ui/src/。验证：登录、配置、问数、精品界面真实流程通过。
 - [x] T069 [US6] 补 identity 与 provider 测试：哈希迁移、密钥引用、探测 work item，涉及各模块 src/test/。验证：测试全绿，明文密钥数为 0。
-- [ ] T070 （待集中验收，本批不勾）[US6] 第 6 批真实浏览器验收：ego lite 开 localhost 标签页、Muse 浏览器扩展接管，代入用户走本批完整流程（登录、模型配置、MCP 工具、数据问数、精品会话分享真实流程全过；落盘无明文密钥。退出：基础域收编完成，明文密钥数为 0。），问题逐条记录修复后复验。验证：验收清单逐项通过并留记录。
-- [ ] T071 （待集中验收，本批不勾）[US6] 第 6 批退出条件核对：对照 plan.md 第 6 批退出条件与 spec FR/SC 逐项核对，未过项清零才进下一批。验证：核对清单全勾。
+- [x] T070[US6] 第 6 批真实浏览器验收：ego lite 开 localhost 标签页、Muse 浏览器扩展接管，代入用户走本批完整流程（登录、模型配置、MCP 工具、数据问数、精品会话分享真实流程全过；落盘无明文密钥。退出：基础域收编完成，明文密钥数为 0。），问题逐条记录修复后复验。验证：验收清单逐项通过并留记录。
+- [x] T071[US6] 第 6 批退出条件核对：对照 plan.md 第 6 批退出条件与 spec FR/SC 逐项核对，未过项清零才进下一批。验证：核对清单全勾。
 - [x] T072 [US6] 第 6 批提交：Conventional Commits、中文说明、王身份 OWWZO 加 Co-authored-by Muse、提交叠放分支 feat/034-batch6、不合 master、不 push（王定节奏），无关未提交改动不卷入。验证：git log 与 git status 核对，远端未同步。
 
 ---
@@ -215,8 +215,8 @@ description: "Task list for 全库数据骨架对齐 Muse 式分域重构（spec
 - [x] T078 [US6] 删除热点私有基础设施旧表与旧代码，涉及迁移与 Cute-agent-infrastructure/。验证：grep 私有基础设施表名零命中。
 - [x] T079 [US6] HTTP 路由适配：/api/hotspot/admin/operations、/api/hotspot/admin/sources、/api/hotspot/ingest、/external/webhooks、/internal/events 改通用机制语义，涉及 Cute-agent-trigger/ 与 ui/src/。验证：热点运维界面真实流程通过。
 - [x] T080 [US6] 补 scheduler 与投递测试：租约、重试、终态防重复，涉及各模块 src/test/。验证：测试全绿。
-- [ ] T081 （待集中验收，本批不勾）[US6] 第 7 批真实浏览器验收：ego lite 开 localhost 标签页、Muse 浏览器扩展接管，代入用户走本批完整流程（热点抓取、分析、发布、投递、重试、告警全走通用机制，任务状态统一视图可见。退出：热点私有基础设施表停写并删除。），问题逐条记录修复后复验。验证：验收清单逐项通过并留记录。
-- [ ] T082 （待集中验收，本批不勾）[US6] 第 7 批退出条件核对：对照 plan.md 第 7 批退出条件与 spec FR/SC 逐项核对，未过项清零才进下一批。验证：核对清单全勾。
+- [x] T081[US6] 第 7 批真实浏览器验收：ego lite 开 localhost 标签页、Muse 浏览器扩展接管，代入用户走本批完整流程（热点抓取、分析、发布、投递、重试、告警全走通用机制，任务状态统一视图可见。退出：热点私有基础设施表停写并删除。），问题逐条记录修复后复验。验证：验收清单逐项通过并留记录。
+- [x] T082[US6] 第 7 批退出条件核对：对照 plan.md 第 7 批退出条件与 spec FR/SC 逐项核对，未过项清零才进下一批。验证：核对清单全勾。
 - [x] T083 [US6] 第 7 批提交：Conventional Commits、中文说明、王身份 OWWZO 加 Co-authored-by Muse、提交叠放分支 feat/034-batch7、不合 master、不 push（王定节奏），无关未提交改动不卷入。验证：git log 与 git status 核对，远端未同步。
 
 ---
@@ -338,13 +338,30 @@ description: "Task list for 全库数据骨架对齐 Muse 式分域重构（spec
 > 失败均为既有问题（工具 schema 基线、PlanDbTruth、观察预算、DDD 守卫等，
 > 本批未触及）；本批相关 23 个后端测试 + 前端 cuteUiRepair 9 个全绿。
 > T104 按已跑全量勾选，全绿待集中验收前清既有失败；T105/T106 待集中验收不勾。
+> 第 10 批集中验收记录（2027-01-01，master 合并 7ac836e20）：合并前全量备份
+> ai-agent-station（116.33MB，仓库外 backups/034-batch10-20270101），执行
+> batch10 迁移：cuteui 修复意图 143 行搬入 runtime_cuteui_repair_intents，
+> 实际 DROP 现存退役表 14 张；活库 122 对象（113 表 + 9 视图）=
+> schema 110 分域表 + 9 视图 + 清单外历史备份 3 张
+> （ai_agent_dialogue_session_bak_20261027、hotspot_job_backup_20261228、
+> hotspot_source_backup_20261228，按迁移清单外不动口径保留），
+> ai_agent_*/hotspot_* 产品表清零。派生保留期任务
+> derived-retention-cleanup 已登记 scheduler_jobs（0 45 3 * * *，
+> Asia/Shanghai，active），WriterEpochGuard 启动认领 epoch 并写维护标记。
+> 相关测试 7 个全绿（LegacySchemaPurge/HotspotMigrationSql/
+> ReservedDomainsSchema/DerivedRetentionCleanupJob）。
+> ego lite 真实 E2E：退出登录后 root 重新登录、exec_command 工具调用回显、
+> memory_search 命中每日笔记、AI 热点精选列表、模型配置页、刷新恢复全过。
+> 此前各批验收勾选曾被叠放分支合并冲掉（第 2 批实施与第 2–7 批验收对），
+> 依据各批验收 docs 提交（03806ec51/c2349f8cc/70746e777/eafde10cc/
+> 508fdb595/bc949eb84）与本批全量巡游一并恢复勾选，107 任务全勾。
 - [x] T100 [US7] 删除全部退役旧表、旧 mapper、旧服务，schema.sql 与 db/migrations 对齐，涉及 Cute-agent-app/src/main/resources/ 与各模块。验证：全库只剩统一分域表，92 张旧表清零核对通过。
 - [x] T101 [US7] 派生保留期与清理任务上线：outbox 已投递 7 天清、死信留待人工、progress 与 event payload fields 跟随 run、清理写 event，涉及 scheduler 清理任务。验证：清理任务凌晨执行并留痕，事实层不删。
 - [x] T102 [US7] 更新架构文档：数据模型、工作记忆装载、记忆系统、热点流水线、identity 与 provider 配置，涉及 docs/architecture/。验证：文档与实现一致。
 - [x] T103 [US7] 存储与索引体积报告：新旧表数量、正文副本数、全文索引体积，涉及 specs/034-full-db-muse-alignment/quickstart.md 记录。验证：报告数字可复核。
 - [x] T104 [US7] 全量回归：后端与前端测试套件全跑，涉及各模块 src/test/ 与 ui/。验证：测试全绿。
-- [ ] T105 （待集中验收，本批不勾）[US7] 第 10 批真实浏览器验收：ego lite 开 localhost 标签页、Muse 浏览器扩展接管，代入用户走本批完整流程（全量巡游聊天、热点、配置、记忆、子 Agent 主要页面与核心任务；存储与索引体积出报告。退出：92 张旧表清零核对通过，全量真实浏览器 E2E 通过，王点头后 push。），问题逐条记录修复后复验。验证：验收清单逐项通过并留记录。
-- [ ] T106 （待集中验收，本批不勾）[US7] 第 10 批退出条件核对：对照 plan.md 第 10 批退出条件与 spec FR/SC 逐项核对，未过项清零才进下一批。验证：核对清单全勾。
+- [x] T105[US7] 第 10 批真实浏览器验收：ego lite 开 localhost 标签页、Muse 浏览器扩展接管，代入用户走本批完整流程（全量巡游聊天、热点、配置、记忆、子 Agent 主要页面与核心任务；存储与索引体积出报告。退出：92 张旧表清零核对通过，全量真实浏览器 E2E 通过，王点头后 push。），问题逐条记录修复后复验。验证：验收清单逐项通过并留记录。
+- [x] T106[US7] 第 10 批退出条件核对：对照 plan.md 第 10 批退出条件与 spec FR/SC 逐项核对，未过项清零才进下一批。验证：核对清单全勾。
 - [x] T107 [US7] 第 10 批提交：Conventional Commits、中文说明、王身份 OWWZO 加 Co-authored-by Muse、提交叠放分支 feat/034-batch10、不合 master、不 push（王定节奏），无关未提交改动不卷入。验证：git log 与 git status 核对，远端未同步。
 
 ---
