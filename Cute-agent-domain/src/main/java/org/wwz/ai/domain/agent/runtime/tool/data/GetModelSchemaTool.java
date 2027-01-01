@@ -30,7 +30,7 @@ import java.util.stream.Collectors;
 
 /**
  * 按模型编码读取字段、口径与可照抄的 JOIN 条件。
- * <p>{@code joinHints} 来自 {@code chat_model_relation} 的双向查询；
+ * <p>{@code joinHints} 来自 {@code data_relations} 的双向查询；
  * 它只是提示，不替代 {@code run_sql} 的白名单校验。</p>
  */
 @Slf4j

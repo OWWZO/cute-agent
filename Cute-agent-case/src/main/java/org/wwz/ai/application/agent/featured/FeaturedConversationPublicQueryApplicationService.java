@@ -84,6 +84,8 @@ public class FeaturedConversationPublicQueryApplicationService {
 
         return FeaturedConversationPublicDetail.builder()
                 .featuredId(featured.getFeaturedId())
+                .unitId(featured.getUnitId())
+                .unitKind("featured_conversation")
                 .sessionId(featured.getSessionId())
                 .title(featured.getTitle())
                 .summary(featured.getSummary())
@@ -203,6 +205,8 @@ public class FeaturedConversationPublicQueryApplicationService {
         }
         return FeaturedConversationCardView.builder()
                 .featuredId(featured.getFeaturedId())
+                .unitId(featured.getUnitId())
+                .unitKind("featured_conversation")
                 .sessionId(featured.getSessionId())
                 .title(featured.getTitle())
                 .summary(featured.getSummary())

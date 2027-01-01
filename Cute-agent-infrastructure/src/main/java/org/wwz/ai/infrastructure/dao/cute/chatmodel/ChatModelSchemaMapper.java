@@ -18,12 +18,12 @@ public interface ChatModelSchemaMapper extends BaseMapper<ChatModelSchemaPO> {
     /**
      * 物理删除该模型的全部 schema 行（包括当前行），避免逻辑删除导致重复历史行持续累计。
      */
-    @Delete("DELETE FROM chat_model_schema WHERE model_code = #{modelCode}")
+    @Delete("DELETE FROM data_fields WHERE model_code = #{modelCode}")
     int deletePhysicalByModelCode(@Param("modelCode") String modelCode);
 
     @Insert({
             "<script>",
-            "INSERT INTO chat_model_schema",
+            "INSERT INTO data_fields",
             "(id, model_code, column_id, column_name, column_comment, few_shot, data_type,",
             " synonyms, vector_uuid, default_recall, analyze_suggest,",
             " metric_formula, aggregation, default_filter, is_time_field, yn) VALUES",

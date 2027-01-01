@@ -18,7 +18,7 @@ import java.time.LocalDateTime;
 import java.util.List;
 
 /**
- * 精品对话仓储适配器。
+ * 精品对话仓储适配器（feed_units + spaces_shares + feed_surface_state，spec 034 第 6 批）。
  */
 @Repository
 @RequiredArgsConstructor
@@ -99,7 +99,9 @@ public class FeaturedConversationRepository implements IFeaturedConversationRepo
                 .updatedAt(now)
                 .deleted(0)
                 .build();
-        return featuredConversationDao.upsert(po) > 0;
+        boolean changed = featuredConversationDao.upsert(po) > 0;
+        syncShareAndSurface(command.getFeaturedId());
+        return changed;
     }
 
     @Override
@@ -116,13 +118,25 @@ public class FeaturedConversationRepository implements IFeaturedConversationRepo
         LocalDateTime publishedAt = ONLINE_STATUS.equals(normalizedStatus)
                 ? now
                 : existing.getPublishedAt();
-        return featuredConversationDao.updateStatus(
+        boolean changed = featuredConversationDao.updateStatus(
                 featuredId,
                 normalizedStatus,
                 operator,
                 publishedAt,
                 now
         ) > 0;
+        syncShareAndSurface(featuredId);
+        return changed;
+    }
+
+    /** spec 034 第 6 批：精品单元同步 spaces_shares 与 feed_surface_state。 */
+    private void syncShareAndSurface(String featuredId) {
+        try {
+            featuredConversationDao.upsertShare(featuredId);
+            featuredConversationDao.upsertSurfaceState(featuredId);
+        } catch (RuntimeException ignored) {
+            // 分享/展示面同步失败不阻断精品主流程，迁移脚本可回填。
+        }
     }
 
     private FeaturedConversation toEntity(FeaturedConversationPO po) {
@@ -132,6 +146,7 @@ public class FeaturedConversationRepository implements IFeaturedConversationRepo
         return FeaturedConversation.builder()
                 .id(po.getId())
                 .featuredId(po.getFeaturedId())
+                .unitId(po.getUnitId())
                 .sessionId(po.getSessionId())
                 .title(po.getTitle())
                 .summary(po.getSummary())

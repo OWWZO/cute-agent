@@ -80,7 +80,7 @@ public interface DataAgentQueryService {
     /**
      * 执行 Agent 手写的只读 SQL。
      * <p>依次校验：只读 SELECT、模型已登记、表数 ≤ 3、JOIN 命中
-     * {@code chat_model_relation}；通过后复用 {@code queryData} 的表名重写与行数控制。
+     * {@code data_relations}；通过后复用 {@code queryData} 的表名重写与行数控制。
      * 返回的 {@link DataQueryResult} 中 {@code nl2sqlResult} 是真实执行 SQL，
      * <b>不得直接回传给模型</b>（会泄漏物理表名）。</p>
      */

@@ -92,6 +92,12 @@ public class FeaturedConversationRepositoryTest {
         }
 
         @Override
+        public int upsertShare(String featuredId) { return storage.containsKey(featuredId) ? 1 : 0; }
+
+        @Override
+        public int upsertSurfaceState(String featuredId) { return storage.containsKey(featuredId) ? 1 : 0; }
+
+        @Override
         public FeaturedConversationPO queryByFeaturedId(String featuredId) {
             return clonePo(storage.get(featuredId));
         }

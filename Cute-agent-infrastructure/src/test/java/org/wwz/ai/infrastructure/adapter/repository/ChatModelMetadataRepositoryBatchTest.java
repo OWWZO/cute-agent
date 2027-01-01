@@ -42,7 +42,7 @@ public class ChatModelMetadataRepositoryBatchTest {
         try (Connection connection = dataSource.getConnection();
              Statement statement = connection.createStatement()) {
             statement.execute("""
-                    CREATE TABLE chat_model_schema (
+                    CREATE TABLE data_fields (
                         id BIGINT AUTO_INCREMENT PRIMARY KEY,
                         model_code VARCHAR(200) NOT NULL,
                         column_id VARCHAR(1000) NOT NULL,
@@ -164,7 +164,7 @@ public class ChatModelMetadataRepositoryBatchTest {
     private void insertRows(Collection<?> rows, int failAt) throws Exception {
         Connection connection = DataSourceUtils.getConnection(dataSource);
         try (PreparedStatement statement = connection.prepareStatement("""
-                INSERT INTO chat_model_schema
+                INSERT INTO data_fields
                 (model_code, column_id, column_name, column_comment, default_recall, analyze_suggest, yn)
                 VALUES (?, ?, ?, ?, ?, ?, ?)
                 """)) {
@@ -192,7 +192,7 @@ public class ChatModelMetadataRepositoryBatchTest {
     private int countRows() throws Exception {
         try (Connection connection = dataSource.getConnection();
              Statement statement = connection.createStatement();
-             ResultSet resultSet = statement.executeQuery("SELECT COUNT(*) FROM chat_model_schema")) {
+             ResultSet resultSet = statement.executeQuery("SELECT COUNT(*) FROM data_fields")) {
             resultSet.next();
             return resultSet.getInt(1);
         }
@@ -203,7 +203,7 @@ public class ChatModelMetadataRepositoryBatchTest {
         try (Connection connection = dataSource.getConnection();
              Statement statement = connection.createStatement();
              ResultSet resultSet = statement.executeQuery(
-                     "SELECT column_id FROM chat_model_schema ORDER BY column_id")) {
+                     "SELECT column_id FROM data_fields ORDER BY column_id")) {
             while (resultSet.next()) {
                 columnIds.add(resultSet.getString(1));
             }

@@ -460,7 +460,7 @@ public class DataAgentQueryServiceImpl implements DataAgentQueryService {
             if (current.getFromTableType() == FromTableType.JOIN_SQL
                     && !joinAllowed(current, aliasToModel, modelCodes, relations)) {
                 throw new IllegalArgumentException(
-                        "JOIN 未在 chat_model_relation 中登记：" + current.getCondition());
+                        "JOIN 未在 data_relations 中登记：" + current.getCondition());
             }
             current = current.getRightTable();
         }
@@ -655,7 +655,7 @@ public class DataAgentQueryServiceImpl implements DataAgentQueryService {
 
         List<ChatModelInfo> modelList = chatModelInfoService.listDistinctModels();
         if (CollectionUtils.isEmpty(modelList)) {
-            throw new IllegalStateException("问数模型为空，请检查 chat_model_info 表是否存在 yn=1 的有效数据，以及 MyBatis-Plus 逻辑删除配置是否正确");
+            throw new IllegalStateException("问数模型为空，请检查 data_models 表是否存在 yn=1 的有效数据，以及 MyBatis-Plus 逻辑删除配置是否正确");
         }
 
         List<String> modelCodes = new ArrayList<>();

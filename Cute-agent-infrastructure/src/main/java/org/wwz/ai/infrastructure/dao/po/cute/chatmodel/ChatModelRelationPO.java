@@ -16,7 +16,7 @@ import java.io.Serializable;
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
-@TableName("chat_model_relation")
+@TableName("data_relations")
 public class ChatModelRelationPO implements Serializable {
 
     private static final long serialVersionUID = 5531728064216382987L;

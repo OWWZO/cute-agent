@@ -83,6 +83,7 @@ public class ModelConfigApplicationService {
         } else if (StringUtils.isNotBlank(model.getModelId())) {
             repository.updateByModelId(model);
         }
+        repository.recordProbeWorkItem(model, result.ok(), result.ms());
         return ApplicationResult.success(new ResponsesProbeResult(
                 model.getModelId(),
                 model.getApiId(),

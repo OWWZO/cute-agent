@@ -4,6 +4,9 @@
 -- The live MySQL ai-agent-station schema is authoritative. This file is a
 -- synchronized initialization/reference snapshot and may lag behind it.
 --
+-- spec 034 第 6 批：identity 五表 / runtime_providers·provider_models·tool_servers /
+--   data_models·fields·relations·metrics / feed_units·spaces_shares·feed_surface_state；
+--   sales_data 移出生产 schema 变示例数据集（db/examples/sales_data.sql）。
 -- spec 034 第 3 批：工具/子 Agent/恢复 canonical 表
 --   runtime_tool_calls / runtime_tool_outputs / runtime_tool_output_payloads
 --   runtime_llm_calls / runtime_llm_provider_state / runtime_llm_reasoning / agent_token_usage
@@ -23,238 +26,323 @@
 --   ai_agent_display_event, ai_agent_session_memory
 -- =============================================================================
 
-CREATE TABLE IF NOT EXISTS user_account (
-    id               BIGINT         NOT NULL AUTO_INCREMENT COMMENT '主键ID',
-    user_id          VARCHAR(64)    NOT NULL COMMENT '稳定用户ID，供 JWT sub 和业务 ownership 使用',
-    token_digest     VARCHAR(128)   NOT NULL COMMENT 'Cookie token 摘要',
+-- spec 034 第 6 批：identity / provider / data / 精品会话收编
+-- legacy 数值主键 + canonical UUID 唯一键（沿前几批先例）；
+-- data-model 未覆盖的现行功能字段用扩展列承接。
+CREATE TABLE IF NOT EXISTS identity_users (
+    id               BIGINT         NOT NULL AUTO_INCREMENT COMMENT 'legacy 主键',
+    user_id          VARCHAR(64)    NOT NULL COMMENT '稳定用户ID，JWT sub 与 ownership 依据',
+    login_name       VARCHAR(64)    NULL COMMENT '规范化登录名（trim + lower-case）',
+    nickname         VARCHAR(64)    NULL COMMENT '展示昵称',
+    role             VARCHAR(32)    NOT NULL DEFAULT 'USER' COMMENT 'USER 或 ADMIN',
     status           TINYINT        NOT NULL DEFAULT 1 COMMENT '1=有效,0=失效',
     first_seen_at    DATETIME(3)    NOT NULL COMMENT '首次访问时间',
     last_seen_at     DATETIME(3)    NOT NULL COMMENT '最近访问时间',
-    last_ip          VARCHAR(128)   NULL COMMENT '最近访问IP',
-    last_user_agent  VARCHAR(512)   NULL COMMENT '最近访问UA',
-    username         VARCHAR(64)    NULL COMMENT '旧访客用户名，迁移后继续保留',
-    create_time      DATETIME       NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
-    update_time      DATETIME       NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+    last_login_at    DATETIME(3)    NULL COMMENT '最近登录时间',
+    created_at       DATETIME(3)    NOT NULL COMMENT '创建时间',
+    updated_at       DATETIME(3)    NOT NULL COMMENT '更新时间',
     deleted          TINYINT(1)     NOT NULL DEFAULT 0 COMMENT '软删除',
-    login_name       VARCHAR(64)    NULL COMMENT '规范化登录名（trim + lower-case）',
-    password_hash    VARCHAR(255)   NULL COMMENT 'BCrypt 密文；legacy 回填前允许为空',
-    nickname         VARCHAR(64)    NULL COMMENT '展示昵称',
-    role             VARCHAR(32)    NOT NULL DEFAULT 'USER' COMMENT 'USER 或 ADMIN',
-    last_login_at    DATETIME       NULL COMMENT '最近登录时间',
+    username         VARCHAR(64)    NULL COMMENT '扩展列：旧访客用户名',
+    last_ip          VARCHAR(128)   NULL COMMENT '扩展列：最近访问IP',
+    last_user_agent  VARCHAR(512)   NULL COMMENT '扩展列：最近访问UA',
     PRIMARY KEY (id),
-    UNIQUE KEY uk_user_account_user_id (user_id),
-    UNIQUE KEY uk_user_account_token_digest (token_digest),
-    UNIQUE KEY uk_user_account_login_name (login_name),
-    KEY idx_user_account_last_seen (deleted, last_seen_at DESC)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='账号表';
+    UNIQUE KEY uk_identity_users_user_id (user_id),
+    UNIQUE KEY uk_identity_users_login_name (login_name),
+    KEY idx_identity_users_last_seen (deleted, last_seen_at DESC)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='identity 用户';
 
-CREATE TABLE IF NOT EXISTS user_auth_session (
+CREATE TABLE IF NOT EXISTS identity_credentials (
+    credential_id   CHAR(36)     NOT NULL COMMENT 'UUID',
+    user_id         VARCHAR(64)  NOT NULL COMMENT 'identity_users.user_id',
+    credential_kind VARCHAR(32)  NOT NULL COMMENT 'password/token_digest',
+    secret_hash     VARCHAR(255) NOT NULL COMMENT 'BCrypt 哈希或 token 摘要，不存原文',
+    status          VARCHAR(32)  NOT NULL DEFAULT 'active' COMMENT 'active/revoked',
+    created_at      DATETIME(3)  NOT NULL,
+    updated_at      DATETIME(3)  NOT NULL,
+    PRIMARY KEY (credential_id),
+    UNIQUE KEY uk_identity_credentials_user_kind (user_id, credential_kind),
+    UNIQUE KEY uk_identity_credentials_kind_hash (credential_kind, secret_hash)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='identity 凭据（敏感，不进通用读面）';
+
+CREATE TABLE IF NOT EXISTS identity_sessions (
     session_id          CHAR(36)     NOT NULL COMMENT 'refresh session UUID',
-    user_id             VARCHAR(64)  NOT NULL COMMENT 'user_account.user_id',
+    user_id             VARCHAR(64)  NOT NULL COMMENT 'identity_users.user_id',
     refresh_token_hash  CHAR(64)     NOT NULL COMMENT 'refresh token SHA-256，不保存原文',
+    device_id           CHAR(36)     NULL COMMENT 'device_nodes.device_id',
     device_name         VARCHAR(128) NULL COMMENT '设备名称',
     ip                  VARCHAR(128) NULL COMMENT '登录 IP',
     user_agent          VARCHAR(512) NULL COMMENT '登录 User-Agent',
-    expires_at          DATETIME     NOT NULL COMMENT 'refresh 会话过期时间',
-    last_seen_at        DATETIME     NOT NULL COMMENT '最近使用时间',
-    revoked_at          DATETIME     NULL COMMENT '吊销时间',
-    created_at          DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    expires_at          DATETIME(3)  NOT NULL COMMENT 'refresh 会话过期时间',
+    last_seen_at        DATETIME(3)  NOT NULL COMMENT '最近使用时间',
+    revoked_at          DATETIME(3)  NULL COMMENT '吊销时间',
+    created_at          DATETIME(3)  NOT NULL COMMENT '创建时间',
     PRIMARY KEY (session_id),
-    UNIQUE KEY uk_user_auth_session_refresh_hash (refresh_token_hash),
-    KEY idx_user_auth_session_user (user_id, revoked_at, expires_at)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='账号 refresh 会话';
+    UNIQUE KEY uk_identity_sessions_refresh_hash (refresh_token_hash),
+    KEY idx_identity_sessions_user (user_id, revoked_at, expires_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='identity refresh 会话';
 
-CREATE TABLE IF NOT EXISTS ai_client_api (
-    id               BIGINT        NOT NULL AUTO_INCREMENT COMMENT '自增主键ID',
-    api_id           VARCHAR(64)   NOT NULL COMMENT '全局唯一配置ID',
-    base_url         VARCHAR(255)  NOT NULL COMMENT 'API基础URL',
-    api_key          VARCHAR(255)  NOT NULL COMMENT 'API密钥',
-    completions_path VARCHAR(255)  NOT NULL COMMENT '补全API路径',
-    api_mode         VARCHAR(24)   NOT NULL DEFAULT 'responses' COMMENT 'responses|chat_completions',
-    responses_path   VARCHAR(255)  NULL DEFAULT '/responses' COMMENT 'Responses API路径',
-    embeddings_path  VARCHAR(255)  NOT NULL COMMENT '嵌入API路径',
-    status           TINYINT       NOT NULL DEFAULT 1 COMMENT '状态：0-禁用，1-启用',
-    create_time      DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
-    update_time      DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+CREATE TABLE IF NOT EXISTS device_nodes (
+    device_id    CHAR(36)     NOT NULL COMMENT 'UUID',
+    user_id      VARCHAR(64)  NOT NULL,
+    device_key   VARCHAR(128) NOT NULL COMMENT '用户内设备稳定键（UA/设备名摘要）',
+    device_kind  VARCHAR(32)  NOT NULL DEFAULT 'browser' COMMENT 'browser/desktop/mobile/...',
+    device_name  VARCHAR(128) NULL,
+    last_seen_at DATETIME(3)  NULL,
+    status       VARCHAR(32)  NOT NULL DEFAULT 'active' COMMENT 'active/revoked',
+    created_at   DATETIME(3)  NOT NULL,
+    updated_at   DATETIME(3)  NOT NULL,
+    PRIMARY KEY (device_id),
+    UNIQUE KEY uk_device_nodes_user_key (user_id, device_key),
+    KEY idx_device_nodes_user_status (user_id, status)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='用户设备节点';
+
+CREATE TABLE IF NOT EXISTS device_client_contexts (
+    context_id   CHAR(36)    NOT NULL COMMENT 'UUID',
+    user_id      VARCHAR(64) NOT NULL,
+    device_id    CHAR(36)    NULL,
+    client_kind  VARCHAR(32) NOT NULL COMMENT 'web/desktop/mobile/...',
+    context_json JSON        NULL COMMENT '客户端上下文（UA/IP/设备名等）',
+    created_at   DATETIME(3) NOT NULL,
+    updated_at   DATETIME(3) NOT NULL,
+    PRIMARY KEY (context_id),
+    UNIQUE KEY uk_device_client_contexts_user_kind (user_id, client_kind),
+    KEY idx_device_client_contexts_device (device_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='设备客户端上下文';
+
+CREATE TABLE IF NOT EXISTS runtime_providers (
+    id                BIGINT        NOT NULL AUTO_INCREMENT COMMENT 'legacy 主键',
+    provider_id       CHAR(36)      NOT NULL DEFAULT (UUID()) COMMENT 'UUID',
+    owner_user_id     VARCHAR(64)   NULL COMMENT '空为系统级配置',
+    provider_name     VARCHAR(128)  NOT NULL COMMENT '供应商名（现行 api_id）',
+    base_url          VARCHAR(512)  NOT NULL COMMENT 'API基础URL',
+    secret_ref        VARCHAR(255)  NULL COMMENT '密钥引用：aes-gcm:v1/legacy-plain，不存明文',
+    secret_ciphertext TEXT          NULL COMMENT '主密钥（环境变量 CUTE_SECRET_MASTER_KEY）加密后的 API Key',
+    status            TINYINT       NOT NULL DEFAULT 1 COMMENT '状态：0-禁用，1-启用',
+    created_at        DATETIME(3)   NOT NULL,
+    updated_at        DATETIME(3)   NOT NULL,
+    api_id            VARCHAR(64)   NOT NULL COMMENT '扩展列：全局唯一配置ID',
+    completions_path  VARCHAR(255)  NOT NULL COMMENT '扩展列：补全API路径',
+    api_mode          VARCHAR(24)   NOT NULL DEFAULT 'responses' COMMENT '扩展列：responses|chat_completions',
+    responses_path    VARCHAR(255)  NULL DEFAULT '/responses' COMMENT '扩展列：Responses API路径',
+    embeddings_path   VARCHAR(255)  NOT NULL COMMENT '扩展列：嵌入API路径',
     PRIMARY KEY (id),
-    UNIQUE KEY uk_api_id (api_id),
-    KEY idx_status (status)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='OpenAI API配置表';
+    UNIQUE KEY uk_runtime_providers_provider_id (provider_id),
+    UNIQUE KEY uk_runtime_providers_api_id (api_id),
+    KEY idx_runtime_providers_owner_name (owner_user_id, provider_name),
+    KEY idx_runtime_providers_status (status)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='模型供应商配置（密钥只存引用与密文）';
 
-CREATE TABLE IF NOT EXISTS ai_client_model (
-    id          BIGINT        NOT NULL AUTO_INCREMENT COMMENT '自增主键ID',
-    model_id    VARCHAR(64)   NOT NULL COMMENT '全局唯一模型ID',
-    api_id      VARCHAR(64)   NOT NULL COMMENT '关联的API配置ID',
-    model_usage VARCHAR(128)  NOT NULL DEFAULT '缺省的' COMMENT '模型用途',
-    supports_thinking TINYINT NOT NULL DEFAULT 0 COMMENT 'support deep thinking',
-    supports_image TINYINT NOT NULL DEFAULT 0 COMMENT 'support image input',
-    responses_probe_status VARCHAR(24) NOT NULL DEFAULT 'NOT_CHECKED' COMMENT 'NOT_REQUIRED|NOT_CHECKED|PASSED|FAILED',
-    responses_probe_at DATETIME(3) NULL COMMENT '最近一次真实 Responses 探测时间',
-    responses_probe_error VARCHAR(1024) NULL COMMENT '脱敏后的探测错误',
-    context_window INT       NULL DEFAULT NULL COMMENT 'context window tokens',
-    model_name  VARCHAR(64)   NOT NULL COMMENT '模型名称',
-    model_type  VARCHAR(32)   NOT NULL COMMENT '模型类型：openai、deepseek、claude',
-    status      TINYINT       NOT NULL DEFAULT 1 COMMENT '状态：0-禁用，1-启用',
-    create_time DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
-    update_time DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+CREATE TABLE IF NOT EXISTS runtime_provider_models (
+    id                 BIGINT        NOT NULL AUTO_INCREMENT COMMENT 'legacy 主键',
+    model_uuid         CHAR(36)      NOT NULL DEFAULT (UUID()) COMMENT 'UUID',
+    owner_user_id      VARCHAR(64)   NULL COMMENT '空为系统级配置',
+    provider_id        CHAR(36)      NULL COMMENT 'runtime_providers.provider_id',
+    model_name         VARCHAR(128)  NOT NULL COMMENT '模型名称',
+    capabilities_json  JSON          NULL COMMENT '能力投影：thinking/image/context_window',
+    status             TINYINT       NOT NULL DEFAULT 1 COMMENT '状态：0-禁用，1-启用',
+    last_probe_at      DATETIME(3)   NULL COMMENT '最近一次探测时间',
+    created_at         DATETIME(3)   NOT NULL,
+    updated_at         DATETIME(3)   NOT NULL,
+    model_id           VARCHAR(64)   NOT NULL COMMENT '扩展列：全局唯一模型ID',
+    api_id             VARCHAR(64)   NOT NULL COMMENT '扩展列：关联的API配置ID',
+    model_usage        VARCHAR(128)  NOT NULL DEFAULT '缺省的' COMMENT '扩展列：模型用途',
+    supports_thinking  TINYINT       NOT NULL DEFAULT 0 COMMENT '扩展列：support deep thinking',
+    supports_image     TINYINT       NOT NULL DEFAULT 0 COMMENT '扩展列：support image input',
+    responses_probe_status VARCHAR(24) NOT NULL DEFAULT 'NOT_CHECKED' COMMENT '扩展列：NOT_REQUIRED|NOT_CHECKED|PASSED|FAILED',
+    responses_probe_error  VARCHAR(1024) NULL COMMENT '扩展列：脱敏后的探测错误',
+    context_window     INT           NULL DEFAULT NULL COMMENT '扩展列：context window tokens',
+    model_type         VARCHAR(32)   NOT NULL COMMENT '扩展列：模型类型',
     PRIMARY KEY (id),
-    KEY idx_model_id (model_id),
-    KEY idx_api_config_id (api_id),
-    KEY idx_status (status)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='聊天模型配置表';
+    UNIQUE KEY uk_runtime_provider_models_uuid (model_uuid),
+    KEY idx_runtime_provider_models_model_id (model_id),
+    KEY idx_runtime_provider_models_api_id (api_id),
+    KEY idx_runtime_provider_models_provider (provider_id, model_name),
+    KEY idx_runtime_provider_models_status (status)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='供应商模型配置';
 
-CREATE TABLE IF NOT EXISTS ai_client_tool_mcp (
-    id               BIGINT        NOT NULL AUTO_INCREMENT COMMENT '主键ID',
-    mcp_id           VARCHAR(64)   NOT NULL COMMENT 'MCP名称',
-    mcp_name         VARCHAR(50)   NOT NULL COMMENT 'MCP名称',
-    transport_type   VARCHAR(20)   NOT NULL COMMENT '传输类型(sse/stdio)',
-    transport_config VARCHAR(1024) NULL COMMENT '传输配置(sse/stdio)',
-    client_scope     VARCHAR(24)   NOT NULL DEFAULT 'SHARED' COMMENT 'SHARED|PER_REQUEST|CUSTOM',
-    required_capabilities_json JSON NULL COMMENT '必需能力子集',
-    cooldown_seconds INT           NOT NULL DEFAULT 60 COMMENT '服务冷却秒数',
-    request_timeout  INT           NULL DEFAULT 180 COMMENT '请求超时时间(分钟)',
-    status           TINYINT(1)    NULL DEFAULT 1 COMMENT '状态(0:禁用,1:启用)',
-    create_time      DATETIME      NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
-    update_time      DATETIME      NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+CREATE TABLE IF NOT EXISTS runtime_tool_servers (
+    id                 BIGINT        NOT NULL AUTO_INCREMENT COMMENT 'legacy 主键',
+    tool_server_id     CHAR(36)      NOT NULL DEFAULT (UUID()) COMMENT 'UUID',
+    owner_user_id      VARCHAR(64)   NULL COMMENT '空为系统级配置',
+    server_name        VARCHAR(128)  NOT NULL COMMENT '工具服务器名',
+    transport          VARCHAR(32)   NOT NULL COMMENT '传输类型(sse/stdio)',
+    endpoint           VARCHAR(512)  NULL COMMENT '服务端点',
+    config_json        JSON          NULL COMMENT '结构化配置投影',
+    secret_ref         VARCHAR(255)  NULL COMMENT '密钥引用，不存明文',
+    status             TINYINT       NOT NULL DEFAULT 1 COMMENT '状态(0:禁用,1:启用)',
+    created_at         DATETIME(3)   NULL,
+    updated_at         DATETIME(3)   NULL,
+    mcp_id             VARCHAR(64)   NOT NULL COMMENT '扩展列：MCP标识',
+    transport_config   VARCHAR(1024) NULL COMMENT '扩展列：传输配置(sse/stdio)',
+    client_scope       VARCHAR(24)   NOT NULL DEFAULT 'SHARED' COMMENT '扩展列：SHARED|PER_REQUEST|CUSTOM',
+    required_capabilities_json JSON  NULL COMMENT '扩展列：必需能力子集',
+    cooldown_seconds   INT           NOT NULL DEFAULT 60 COMMENT '扩展列：服务冷却秒数',
+    request_timeout    INT           NULL DEFAULT 180 COMMENT '扩展列：请求超时时间(分钟)',
     PRIMARY KEY (id),
-    UNIQUE KEY uk_mcp_id (mcp_id)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='MCP客户端配置表';
+    UNIQUE KEY uk_runtime_tool_servers_uuid (tool_server_id),
+    UNIQUE KEY uk_runtime_tool_servers_mcp_id (mcp_id),
+    KEY idx_runtime_tool_servers_owner (owner_user_id, status)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='MCP 工具服务器配置';
 
--- ai_agent_session_capability 已退役（spec 034 第 5 批，见文末读模型表）
+CREATE TABLE IF NOT EXISTS data_models (
+    id            BIGINT       NOT NULL AUTO_INCREMENT COMMENT 'legacy 主键',
+    model_uuid    CHAR(36)     NOT NULL DEFAULT (UUID()) COMMENT 'UUID',
+    owner_user_id VARCHAR(64)  NULL COMMENT '空为系统目录',
+    model_name    VARCHAR(128) NULL COMMENT '模型名称投影',
+    description   TEXT         NULL COMMENT '模型说明投影',
+    source_kind   VARCHAR(32)  NULL COMMENT '来源类型投影（TABLE/SQL）',
+    status        TINYINT      NOT NULL DEFAULT 1 COMMENT '是否有效投影',
+    created_at    DATETIME(3)  NULL,
+    updated_at    DATETIME(3)  NULL,
+    code          VARCHAR(50)  NOT NULL COMMENT '扩展列：模型编码',
+    type          VARCHAR(10)  NOT NULL COMMENT '扩展列：模型类型TABLE,SQL',
+    name          VARCHAR(100) NULL COMMENT '扩展列：模型名称',
+    content       TEXT         NOT NULL COMMENT '扩展列：模型内容，表或者sql',
+    use_prompt    TEXT         NULL COMMENT '扩展列：模型使用说明',
+    business_prompt TEXT       NULL COMMENT '扩展列：模型业务限定提示词',
+    yn            TINYINT      NOT NULL DEFAULT 1 COMMENT '扩展列：是否有效',
+    PRIMARY KEY (id),
+    UNIQUE KEY uk_data_models_uuid (model_uuid),
+    KEY idx_data_models_code (code, yn),
+    KEY idx_data_models_owner (owner_user_id, status)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='数据问数模型目录';
 
--- ai_agent_sub_agent_definition 已退役（spec 034 第 5 批，见文末读模型表）
+CREATE TABLE IF NOT EXISTS data_fields (
+    id              BIGINT        NOT NULL AUTO_INCREMENT COMMENT 'legacy 主键',
+    field_uuid      CHAR(36)      NOT NULL DEFAULT (UUID()) COMMENT 'UUID',
+    model_id        CHAR(36)      NULL COMMENT 'data_models.model_uuid',
+    field_name      VARCHAR(128)  NULL COMMENT '字段名投影',
+    field_type      VARCHAR(64)   NULL COMMENT '字段类型投影',
+    description     TEXT          NULL COMMENT '字段说明投影',
+    synonyms_json   JSON          NULL COMMENT '同义词投影',
+    created_at      DATETIME(3)   NULL,
+    updated_at      DATETIME(3)   NULL,
+    model_code      VARCHAR(200)  NOT NULL COMMENT '扩展列：模型编码',
+    column_id       VARCHAR(1000) NOT NULL COMMENT '扩展列：字段唯一ID',
+    column_name     VARCHAR(200)  NOT NULL COMMENT '扩展列：字段中文名',
+    column_comment  VARCHAR(1000) NOT NULL COMMENT '扩展列：字段描述',
+    few_shot        TEXT          NULL COMMENT '扩展列：值枚举逗号分隔',
+    data_type       VARCHAR(20)   NULL COMMENT '扩展列：字段值类型',
+    synonyms        VARCHAR(300)  NULL COMMENT '扩展列：同义词',
+    vector_uuid     VARCHAR(400)  NULL COMMENT '扩展列：向量库数据id',
+    default_recall  TINYINT       NOT NULL DEFAULT 0 COMMENT '扩展列：默认召回',
+    analyze_suggest TINYINT       NOT NULL DEFAULT 0 COMMENT '扩展列：分析建议',
+    metric_formula  VARCHAR(500)  NULL COMMENT '扩展列：口径公式',
+    aggregation     VARCHAR(20)   NULL COMMENT '扩展列：默认聚合方式',
+    default_filter  VARCHAR(500)  NULL COMMENT '扩展列：默认过滤条件',
+    is_time_field   TINYINT       NOT NULL DEFAULT 0 COMMENT '扩展列：是否时间字段',
+    yn              TINYINT       NOT NULL DEFAULT 1 COMMENT '扩展列：是否有效',
+    PRIMARY KEY (id),
+    UNIQUE KEY uk_data_fields_uuid (field_uuid),
+    KEY idx_data_fields_model_code (model_code, yn),
+    KEY idx_data_fields_model (model_id, field_name)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='数据问数字段目录';
 
-CREATE TABLE IF NOT EXISTS chat_model_info (
-  id bigint NOT NULL AUTO_INCREMENT COMMENT '主键',
-  code varchar(50) NOT NULL COMMENT '模型编码',
-  type varchar(10) NOT NULL COMMENT '模型类型TABLE,SQL',
-  name varchar(100) DEFAULT NULL COMMENT '模型名称',
-  content text NOT NULL COMMENT '模型内容，表或者sql',
-  use_prompt text COMMENT '模型使用说明',
-  business_prompt text COMMENT '模型业务限定提示词',
-  yn tinyint NOT NULL DEFAULT '1' COMMENT '是否有效',
-  PRIMARY KEY (id)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+CREATE TABLE IF NOT EXISTS data_relations (
+    id             BIGINT       NOT NULL AUTO_INCREMENT COMMENT 'legacy 主键',
+    relation_uuid  CHAR(36)     NOT NULL DEFAULT (UUID()) COMMENT 'UUID',
+    from_model_id  CHAR(36)     NULL COMMENT 'data_models.model_uuid',
+    to_model_id    CHAR(36)     NULL COMMENT 'data_models.model_uuid',
+    relation_kind  VARCHAR(32)  NULL COMMENT '关系类型投影',
+    join_condition VARCHAR(512) NULL COMMENT '连接条件投影',
+    created_at     DATETIME(3)  NULL,
+    updated_at     DATETIME(3)  NULL,
+    from_model     VARCHAR(50)  NOT NULL COMMENT '扩展列：左模型编码',
+    from_column    VARCHAR(100) NOT NULL COMMENT '扩展列：左模型列标识',
+    to_model       VARCHAR(50)  NOT NULL COMMENT '扩展列：右模型编码',
+    to_column      VARCHAR(100) NOT NULL COMMENT '扩展列：右模型列标识',
+    join_type      VARCHAR(20)  NOT NULL DEFAULT 'many_to_one' COMMENT '扩展列：关系类型',
+    description    VARCHAR(200) NOT NULL DEFAULT '' COMMENT '扩展列：关系说明',
+    enabled        TINYINT      NOT NULL DEFAULT 1 COMMENT '扩展列：是否启用',
+    PRIMARY KEY (id),
+    UNIQUE KEY uk_data_relations_uuid (relation_uuid),
+    KEY idx_data_relations_from (from_model, enabled),
+    KEY idx_data_relations_to (to_model, enabled)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='数据问数模型关系';
 
-CREATE TABLE IF NOT EXISTS chat_model_schema (
-  id bigint NOT NULL AUTO_INCREMENT COMMENT '主键',
-  model_code varchar(200) NOT NULL COMMENT '模型编码',
-  column_id varchar(1000) NOT NULL COMMENT '字段唯一ID',
-  column_name varchar(200) NOT NULL COMMENT '字段中文名',
-  column_comment varchar(1000) NOT NULL COMMENT '字段描述',
-  few_shot text COMMENT '值枚举逗号分隔',
-  data_type varchar(20) DEFAULT NULL COMMENT '字段值类型',
-  synonyms varchar(300) DEFAULT NULL COMMENT '同义词',
-  vector_uuid varchar(400) DEFAULT NULL COMMENT '向量库数据id',
-  default_recall tinyint NOT NULL DEFAULT '0' COMMENT '默认召回',
-  analyze_suggest tinyint NOT NULL DEFAULT '0' COMMENT '分析建议0可选，-1禁止用于分析维度，1建议',
-  metric_formula varchar(500) DEFAULT NULL COMMENT '口径公式，例如 pay_amount - refund_amount',
-  aggregation varchar(20) DEFAULT NULL COMMENT '默认聚合方式 sum/count/avg/min/max',
-  default_filter varchar(500) DEFAULT NULL COMMENT '默认过滤条件，例如 status <> ''cancelled''',
-  is_time_field tinyint NOT NULL DEFAULT '0' COMMENT '是否时间字段：0否/1是',
-  yn tinyint NOT NULL DEFAULT '1' COMMENT '是否有效',
-  PRIMARY KEY (id)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+CREATE TABLE IF NOT EXISTS data_metrics (
+    id             BIGINT        NOT NULL AUTO_INCREMENT COMMENT 'legacy 主键',
+    metric_uuid    CHAR(36)      NOT NULL DEFAULT (UUID()) COMMENT 'UUID',
+    owner_user_id  VARCHAR(64)   NULL COMMENT '空为系统目录',
+    metric_name    VARCHAR(128)  NULL COMMENT '指标名投影',
+    definition_sql TEXT          NULL COMMENT '口径表达式投影',
+    description    TEXT          NULL COMMENT '指标说明投影',
+    status         TINYINT       NOT NULL DEFAULT 1 COMMENT '是否启用',
+    created_at     DATETIME(3)   NULL,
+    updated_at     DATETIME(3)   NULL,
+    metric_code    VARCHAR(100)  NOT NULL COMMENT '扩展列：指标编码',
+    display_name   VARCHAR(200)  NOT NULL COMMENT '扩展列：指标中文名',
+    synonyms       VARCHAR(500)  NULL COMMENT '扩展列：同义词',
+    model_code     VARCHAR(50)   NOT NULL COMMENT '扩展列：归属模型编码',
+    formula        VARCHAR(1000) NOT NULL COMMENT '扩展列：口径表达式',
+    aggregation    VARCHAR(20)   NULL COMMENT '扩展列：默认聚合方式',
+    unit           VARCHAR(20)   NULL COMMENT '扩展列：单位',
+    time_column    VARCHAR(100)  NULL COMMENT '扩展列：时间口径列',
+    default_filter VARCHAR(500)  NULL COMMENT '扩展列：口径默认过滤条件',
+    PRIMARY KEY (id),
+    UNIQUE KEY uk_data_metrics_uuid (metric_uuid),
+    UNIQUE KEY uk_data_metrics_code (metric_code),
+    KEY idx_data_metrics_model (model_code, status)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='数据问数业务指标字典';
 
-CREATE TABLE IF NOT EXISTS chat_model_relation (
-  id bigint NOT NULL AUTO_INCREMENT COMMENT '主键',
-  from_model varchar(50) NOT NULL COMMENT '左模型编码',
-  from_column varchar(100) NOT NULL COMMENT '左模型列标识',
-  to_model varchar(50) NOT NULL COMMENT '右模型编码',
-  to_column varchar(100) NOT NULL COMMENT '右模型列标识',
-  join_type varchar(20) NOT NULL DEFAULT 'many_to_one' COMMENT '关系类型：many_to_one/one_to_many/one_to_one',
-  description varchar(200) NOT NULL DEFAULT '' COMMENT '关系说明，例如 下单客户',
-  enabled tinyint NOT NULL DEFAULT '1' COMMENT '是否启用：1是/0否',
-  PRIMARY KEY (id),
-  KEY idx_from_model (from_model, enabled),
-  KEY idx_to_model (to_model, enabled)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='问数模型关系（JOIN 提示与白名单）';
+-- sales_data 已移出生产 schema（spec 034 第 6 批）：示例数据集见 db/examples/sales_data.sql，
+-- 以 runtime_resources purpose=example_dataset 登记，问数演示前手动导入。
 
-CREATE TABLE IF NOT EXISTS chat_metric (
-  id bigint NOT NULL AUTO_INCREMENT COMMENT '主键',
-  metric_code varchar(100) NOT NULL COMMENT '指标编码，SQL 中以 metric:<code> 引用',
-  display_name varchar(200) NOT NULL COMMENT '指标中文名',
-  synonyms varchar(500) DEFAULT NULL COMMENT '同义词，逗号分隔',
-  model_code varchar(50) NOT NULL COMMENT '归属模型编码',
-  formula varchar(1000) NOT NULL COMMENT '口径表达式，例如 pay_amount - refund_amount',
-  aggregation varchar(20) DEFAULT NULL COMMENT '默认聚合方式 sum/count/avg/min/max',
-  unit varchar(20) DEFAULT NULL COMMENT '单位',
-  time_column varchar(100) DEFAULT NULL COMMENT '时间口径列',
-  default_filter varchar(500) DEFAULT NULL COMMENT '口径默认过滤条件',
-  description varchar(500) DEFAULT NULL COMMENT '指标说明',
-  status tinyint NOT NULL DEFAULT '1' COMMENT '是否启用：1是/0否',
-  PRIMARY KEY (id),
-  UNIQUE KEY uk_chat_metric_code (metric_code),
-  KEY idx_chat_metric_model (model_code, status)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='问数业务指标字典';
-
-CREATE TABLE IF NOT EXISTS sales_data (
-    row_id INT PRIMARY KEY COMMENT '行 ID',
-    order_id VARCHAR(50) DEFAULT NULL COMMENT '订单 ID',
-    order_date DATE  COMMENT '订单日期',
-    ship_date DATE COMMENT '发货日期',
-    ship_mode VARCHAR(50) DEFAULT NULL COMMENT '邮寄方式',
-    customer_id VARCHAR(50) DEFAULT NULL COMMENT '客户 ID',
-    customer_name VARCHAR(100) DEFAULT NULL COMMENT '客户名称',
-    segment VARCHAR(50) DEFAULT NULL COMMENT '细分',
-    city VARCHAR(100) DEFAULT NULL COMMENT '城市',
-    state_province VARCHAR(100) DEFAULT NULL COMMENT '省/自治区',
-    country VARCHAR(100) DEFAULT NULL COMMENT '国家',
-    region VARCHAR(50) DEFAULT NULL COMMENT '地区',
-    product_id VARCHAR(50) DEFAULT NULL COMMENT '产品 ID',
-    category VARCHAR(50) DEFAULT NULL COMMENT '产品类别',
-    sub_category VARCHAR(50) DEFAULT NULL COMMENT '产品子类别',
-    product_name VARCHAR(255) DEFAULT NULL COMMENT '产品名称',
-    sales DECIMAL(10, 4) DEFAULT NULL COMMENT '销售额',
-    quantity INT DEFAULT NULL COMMENT '销售数量',
-    discount DECIMAL(10, 4) DEFAULT NULL COMMENT '折扣',
-    profit DECIMAL(10, 4) DEFAULT NULL COMMENT '利润'
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
-
-
--- ai_agent_dialogue_session 已退役（spec 034 第 1 批）：拆 sessions + agent_agents，见文末骨架表。
-
-
-
-
-
-
-
-
-
-
-
-
--- ai_agent_artifact 已退役（spec 034 第 5 批，见文末读模型表）
-
--- ai_agent_timeline_item 已退役（spec 034 第 5 批，见文末读模型表）
-
-CREATE TABLE IF NOT EXISTS ai_agent_featured_conversation (
-    id                 BIGINT         NOT NULL AUTO_INCREMENT COMMENT '主键ID',
-    featured_id        VARCHAR(64)    NOT NULL COMMENT '公共精品ID',
-    session_id         VARCHAR(128)   NOT NULL COMMENT '原会话ID',
-    title              VARCHAR(256)   NOT NULL COMMENT '展示标题',
-    summary            TEXT           NULL COMMENT '展示摘要',
-    cover_resource_key VARCHAR(512)   NULL COMMENT '封面资源key',
-    cover_url          VARCHAR(1024)  NULL COMMENT '封面预览地址',
+CREATE TABLE IF NOT EXISTS feed_units (
+    id                 BIGINT         NOT NULL AUTO_INCREMENT COMMENT 'legacy 主键',
+    unit_id            CHAR(36)       NOT NULL DEFAULT (UUID()) COMMENT 'UUID',
+    owner_user_id      VARCHAR(64)    NULL COMMENT '发布者',
+    unit_kind          VARCHAR(32)    NOT NULL DEFAULT 'featured_conversation' COMMENT 'hotspot_report/featured_conversation',
+    title              VARCHAR(512)   NOT NULL COMMENT '展示标题',
+    summary_text       TEXT           NULL COMMENT '展示摘要',
     tags_json          JSON           NULL COMMENT '标签数组',
-    sort_order         INT            NOT NULL DEFAULT 0 COMMENT '排序值',
-    status             VARCHAR(16)    NOT NULL DEFAULT 'OFFLINE' COMMENT 'ONLINE/OFFLINE',
-    published_by       VARCHAR(64)    NULL COMMENT '发布人',
-    published_at       DATETIME(3)    NULL COMMENT '发布时间',
-    updated_by         VARCHAR(64)    NULL COMMENT '最后更新人',
+    cover_resource_id  CHAR(36)       NULL COMMENT '封面 runtime_resources.resource_id',
+    source_key         VARCHAR(128)   NULL COMMENT '来源键（精品会话为原 session_id）',
+    status             VARCHAR(32)    NOT NULL DEFAULT 'OFFLINE' COMMENT 'ONLINE/OFFLINE',
+    created_at         DATETIME(3)    NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
     updated_at         DATETIME(3)    NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '业务更新时间',
-    create_time        DATETIME       NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
-    update_time        DATETIME       NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
-    deleted            TINYINT(1)     NOT NULL DEFAULT 0 COMMENT '软删除',
+    featured_id        VARCHAR(64)    NOT NULL COMMENT '扩展列：公共精品ID',
+    session_id         VARCHAR(128)   NOT NULL COMMENT '扩展列：原会话ID',
+    cover_resource_key VARCHAR(512)   NULL COMMENT '扩展列：封面资源key',
+    cover_url          VARCHAR(1024)  NULL COMMENT '扩展列：封面预览地址',
+    sort_order         INT            NOT NULL DEFAULT 0 COMMENT '扩展列：排序值',
+    published_by       VARCHAR(64)    NULL COMMENT '扩展列：发布人',
+    published_at       DATETIME(3)    NULL COMMENT '扩展列：发布时间',
+    updated_by         VARCHAR(64)    NULL COMMENT '扩展列：最后更新人',
+    deleted            TINYINT(1)     NOT NULL DEFAULT 0 COMMENT '扩展列：软删除',
     PRIMARY KEY (id),
-    UNIQUE KEY uk_featured_conversation_featured_id (featured_id),
-    UNIQUE KEY uk_featured_conversation_session_id (session_id),
-    KEY idx_featured_conversation_status_sort (status, deleted, sort_order DESC, id DESC)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='精品会话发布表';
+    UNIQUE KEY uk_feed_units_unit_id (unit_id),
+    UNIQUE KEY uk_feed_units_featured_id (featured_id),
+    UNIQUE KEY uk_feed_units_session_id (session_id),
+    KEY idx_feed_units_kind_status (unit_kind, status, deleted, sort_order DESC, id DESC),
+    KEY idx_feed_units_owner (owner_user_id, status)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Feed 单元（精品会话迁入）';
 
+CREATE TABLE IF NOT EXISTS spaces_shares (
+    share_id      CHAR(36)    NOT NULL DEFAULT (UUID()) COMMENT 'UUID',
+    owner_user_id VARCHAR(64) NULL COMMENT '分享者',
+    unit_id       CHAR(36)    NOT NULL COMMENT 'feed_units.unit_id',
+    share_kind    VARCHAR(32) NOT NULL DEFAULT 'featured_conversation' COMMENT '分享类型',
+    visibility    VARCHAR(32) NOT NULL DEFAULT 'public' COMMENT 'public/private',
+    status        VARCHAR(32) NOT NULL DEFAULT 'OFFLINE' COMMENT 'ONLINE/OFFLINE',
+    created_at    DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    updated_at    DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    PRIMARY KEY (share_id),
+    UNIQUE KEY uk_spaces_shares_unit_kind (unit_id, share_kind),
+    KEY idx_spaces_shares_owner (owner_user_id, status),
+    KEY idx_spaces_shares_unit (unit_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='精品会话分享';
 
-
+CREATE TABLE IF NOT EXISTS feed_surface_state (
+    surface_key   VARCHAR(128) NOT NULL COMMENT '展示面键，如 featured_conversations',
+    item_key      VARCHAR(128) NOT NULL COMMENT '条目键，如 featured_id',
+    owner_user_id VARCHAR(64)  NULL,
+    state_json    JSON         NULL COMMENT '展示状态',
+    sort_no       INT          NOT NULL DEFAULT 0 COMMENT '排序',
+    updated_at    DATETIME(3)  NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    PRIMARY KEY (surface_key, item_key),
+    KEY idx_feed_surface_state_owner (owner_user_id, surface_key, sort_no)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Feed 展示面状态（精品排序与状态）';
 
 
 

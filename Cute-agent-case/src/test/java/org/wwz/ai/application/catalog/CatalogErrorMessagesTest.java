@@ -46,10 +46,10 @@ public class CatalogErrorMessagesTest {
     public void sqlAndCredentialsAreStripped() {
         String message = CatalogErrorMessages.userFacing("更新 API 配置",
                 new RuntimeException("update failed api_key=sk-live-secret-value-123456 "
-                        + "### SQL: UPDATE ai_client_api SET api_key = 'sk-live-secret-value-123456'"));
+                        + "### SQL: UPDATE runtime_providers SET api_key = 'sk-live-secret-value-123456'"));
 
         Assert.assertFalse(message.contains("sk-live-secret-value-123456"));
-        Assert.assertFalse(message.contains("UPDATE ai_client_api"));
+        Assert.assertFalse(message.contains("UPDATE runtime_providers"));
         Assert.assertFalse(message.contains("未知失败"));
     }
 

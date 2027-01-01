@@ -9,7 +9,7 @@ import lombok.ToString;
 import java.time.LocalDateTime;
 
 /**
- * Persistence object for user_account.
+ * Persistence object for identity_users + identity_credentials（spec 034 第 6 批）。
  */
 @Data
 @Builder

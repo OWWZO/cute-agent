@@ -33,8 +33,8 @@ public class ChatModelMetadataRepositoryTest {
         Assert.assertNull(ChatModelSchema.class.getAnnotation(TableName.class));
         Assert.assertFalse(hasTableLogic(ChatModelInfo.class));
         Assert.assertFalse(hasTableLogic(ChatModelSchema.class));
-        Assert.assertEquals("chat_model_info", ChatModelInfoPO.class.getAnnotation(TableName.class).value());
-        Assert.assertEquals("chat_model_schema", ChatModelSchemaPO.class.getAnnotation(TableName.class).value());
+        Assert.assertEquals("data_models", ChatModelInfoPO.class.getAnnotation(TableName.class).value());
+        Assert.assertEquals("data_fields", ChatModelSchemaPO.class.getAnnotation(TableName.class).value());
         Assert.assertTrue(hasTableLogic(ChatModelInfoPO.class));
         Assert.assertTrue(hasTableLogic(ChatModelSchemaPO.class));
     }

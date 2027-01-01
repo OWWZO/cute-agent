@@ -23,6 +23,9 @@ public class FeaturedConversation {
 
     private String featuredId;
 
+    /** spec 034 第 6 批：feed_units.unit_id。 */
+    private String unitId;
+
     private String sessionId;
 
     private String title;

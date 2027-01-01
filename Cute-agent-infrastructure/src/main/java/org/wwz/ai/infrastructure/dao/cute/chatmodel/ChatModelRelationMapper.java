@@ -23,7 +23,7 @@ public interface ChatModelRelationMapper extends BaseMapper<ChatModelRelationPO>
     @Select({
             "<script>",
             "SELECT id, from_model, from_column, to_model, to_column, join_type, description",
-            "FROM chat_model_relation",
+            "FROM data_relations",
             "WHERE enabled = 1",
             "AND (from_model IN",
             "<foreach collection='modelCodes' item='code' open='(' separator=',' close=')'>#{code}</foreach>",

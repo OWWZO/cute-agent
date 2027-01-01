@@ -3,6 +3,7 @@ package org.wwz.ai.infrastructure.adapter.repository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
 import org.wwz.ai.domain.auth.entity.UserAccount;
 import org.wwz.ai.domain.auth.exception.LoginNameAlreadyExistsException;
 import org.wwz.ai.domain.auth.repository.IUserAccountRepository;
@@ -39,6 +40,7 @@ public class UserAccountRepository implements IUserAccountRepository {
     }
 
     @Override
+    @Transactional
     public UserAccount save(UserAccount account) {
         LocalDateTime now = LocalDateTime.now();
         if (account.getCreateTime() == null) {
@@ -50,9 +52,19 @@ public class UserAccountRepository implements IUserAccountRepository {
         UserAccountPO po = toPO(account);
         try {
             userAccountDao.insert(po);
+            // spec 034 第 6 批：凭据拆 identity_credentials，BCrypt 哈希原样落盘不重算。
+            if (account.getPasswordHash() != null && !account.getPasswordHash().isBlank()) {
+                userAccountDao.insertCredential(account.getUserId(), "password",
+                        account.getPasswordHash(), now);
+            }
+            if (account.getTokenDigest() != null && !account.getTokenDigest().isBlank()) {
+                userAccountDao.insertCredential(account.getUserId(), "token_digest",
+                        account.getTokenDigest(), now);
+            }
         } catch (DataIntegrityViolationException e) {
             throw new LoginNameAlreadyExistsException();
         }
+        recordEvent(account.getUserId(), "identity_registered", now);
         return toDomain(po);
     }
 
@@ -63,7 +75,20 @@ public class UserAccountRepository implements IUserAccountRepository {
 
     @Override
     public boolean updateLastLoginAt(String userId, LocalDateTime lastLoginAt) {
-        return userAccountDao.updateLastLoginAt(userId, lastLoginAt) > 0;
+        boolean updated = userAccountDao.updateLastLoginAt(userId, lastLoginAt) > 0;
+        if (updated) {
+            recordEvent(userId, "identity_login", lastLoginAt);
+        }
+        return updated;
+    }
+
+    /** 登录/注册事件进 runtime_events；事件失败不阻断账号主流程。 */
+    private void recordEvent(String userId, String eventName, LocalDateTime now) {
+        try {
+            userAccountDao.insertIdentityEvent(userId, eventName, now);
+        } catch (RuntimeException ignored) {
+            // 事件账本不可用时账号流程优先，集中验收时核对 events。
+        }
     }
 
     private UserAccount toDomain(UserAccountPO po) {

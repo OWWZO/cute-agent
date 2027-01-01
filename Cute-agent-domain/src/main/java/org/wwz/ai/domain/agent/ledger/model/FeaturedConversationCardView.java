@@ -19,6 +19,12 @@ public class FeaturedConversationCardView {
 
     private String featuredId;
 
+    /** spec 034 第 6 批：feed_units.unit_id。 */
+    private String unitId;
+
+    /** spec 034 第 6 批：feed_units.unit_kind。 */
+    private String unitKind;
+
     private String sessionId;
 
     private String title;
