@@ -19,7 +19,7 @@ public interface HotspotPublicationMapper extends BaseMapper<HotspotPublicationP
     @Select("SELECT id FROM hotspot_fact WHERE id = #{factId} FOR UPDATE")
     Long lockFact(@Param("factId") long factId);
 
-    @Select("SELECT scope FROM hotspot_cache_version WHERE scope = 'report_candidates' FOR SHARE")
+    @Select("SELECT scope FROM runtime_derived_versions WHERE scope = 'report_candidates' FOR SHARE")
     String lockReportCandidatesShared();
 
     @Select("""

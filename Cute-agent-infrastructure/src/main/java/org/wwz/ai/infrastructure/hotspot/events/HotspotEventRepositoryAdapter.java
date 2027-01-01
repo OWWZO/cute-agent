@@ -45,16 +45,21 @@ public class HotspotEventRepositoryAdapter implements HotspotEventRepository {
     public void saveEmbedding(String kind, String refId, String model, String textHash,
                               byte[] vecI8, Instant createdAt) {
         jdbc.update("""
-                INSERT INTO hotspot_embedding (kind, ref_id, model, text_hash, vec_i8, created_at)
-                VALUES (?,?,?,?,?,?)
-                ON DUPLICATE KEY UPDATE text_hash=VALUES(text_hash), vec_i8=VALUES(vec_i8),
-                    created_at=VALUES(created_at)
-                """, kind, refId, model, textHash, vecI8, utc(createdAt));
+                INSERT INTO memory_embeddings
+                    (embedding_id, owner_user_id, model_id, dimension, vector_blob, content_hash,
+                     kind, ref_id, model, text_hash, vec_i8, created_at)
+                VALUES (UUID(), NULL, ?, CASE WHEN ? IS NULL THEN 0 ELSE OCTET_LENGTH(?) - 4 END,
+                        ?, ?, ?, ?, ?, ?, ?, ?)
+                ON DUPLICATE KEY UPDATE text_hash=VALUES(text_hash), content_hash=VALUES(content_hash),
+                    vec_i8=VALUES(vec_i8), vector_blob=VALUES(vector_blob),
+                    dimension=VALUES(dimension), created_at=VALUES(created_at)
+                """, model, vecI8, vecI8, vecI8, textHash, kind, refId, model, textHash, vecI8,
+                utc(createdAt));
     }
 
     @Override
     public Optional<byte[]> findEmbedding(String kind, String refId, String model) {
-        var rows = jdbc.query("SELECT vec_i8 FROM hotspot_embedding WHERE kind=? AND ref_id=? AND model=?",
+        var rows = jdbc.query("SELECT vec_i8 FROM memory_embeddings WHERE kind=? AND ref_id=? AND model=?",
                 (rs, rowNum) -> rs.getBytes("vec_i8"), kind, refId, model);
         return rows.isEmpty() ? Optional.empty() : Optional.ofNullable(rows.get(0));
     }
@@ -63,7 +68,7 @@ public class HotspotEventRepositoryAdapter implements HotspotEventRepository {
     public List<EmbeddingRecord> listEmbeddingsSince(String kind, Instant since) {
         return jdbc.query("""
                 SELECT kind, ref_id, model, text_hash, vec_i8, created_at
-                FROM hotspot_embedding WHERE kind=? AND created_at>=? ORDER BY created_at DESC
+                FROM memory_embeddings WHERE kind=? AND created_at>=? ORDER BY created_at DESC
                 """, (rs, rowNum) -> new EmbeddingRecord(rs.getString("kind"), rs.getString("ref_id"),
                 rs.getString("model"), rs.getString("text_hash"), rs.getBytes("vec_i8"),
                 instant(rs.getObject("created_at"))), kind, utc(since));

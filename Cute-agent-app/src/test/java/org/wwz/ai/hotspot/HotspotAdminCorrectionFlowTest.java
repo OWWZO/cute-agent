@@ -126,13 +126,13 @@ public class HotspotAdminCorrectionFlowTest extends HotspotMySqlTestSupport {
 
     @Before
     public void setUp() {
-        for (String table : List.of("hotspot_audit_log", "hotspot_job_run", "hotspot_job",
+        for (String table : List.of("runtime_events", "scheduler_job_runs", "runtime_work_items",
                 "hotspot_grouping_decision", "hotspot_grouping_override",
                 "hotspot_story_signal", "hotspot_fact_article", "hotspot_selected_ledger",
-                "hotspot_selected_state", "hotspot_search_document", "hotspot_report",
+                "hotspot_selected_state", "runtime_search_documents", "hotspot_report",
                 "hotspot_hot_ranking", "hotspot_publication", "hotspot_editorial_override",
                 "hotspot_analysis", "hotspot_fact", "hotspot_story", "hotspot_article",
-                "hotspot_source", "hotspot_setting", "hotspot_cache_version",
+                "hotspot_source", "user_preferences", "runtime_derived_versions",
                 "hotspot_ingest_event")) {
             jdbc.update("DELETE FROM " + table);
         }
@@ -252,7 +252,7 @@ public class HotspotAdminCorrectionFlowTest extends HotspotMySqlTestSupport {
                 SELECT summary FROM hotspot_publication WHERE article_id = 'item-1'
                 """));
         Assert.assertEquals("人工标题", string("""
-                SELECT title FROM hotspot_search_document WHERE article_id = 'item-1'
+                SELECT title FROM runtime_search_documents WHERE article_id = 'item-1'
                 """));
 
         JsonNode detail = json(get("/api/hotspot/site/items/item-1"));
@@ -285,7 +285,7 @@ public class HotspotAdminCorrectionFlowTest extends HotspotMySqlTestSupport {
                 report.path("highlights").get(0).path("summary").asText());
 
         Assert.assertEquals(1L, count("""
-                SELECT COUNT(*) FROM hotspot_audit_log
+                SELECT COUNT(*) FROM runtime_events WHERE event_kind = 'audit'
                 WHERE action = 'article.override' AND actor = 'admin-1'
                   AND request_id = 'req-override'
                 """));
@@ -302,7 +302,7 @@ public class HotspotAdminCorrectionFlowTest extends HotspotMySqlTestSupport {
                 SELECT summary FROM hotspot_publication WHERE article_id = 'item-1'
                 """));
         Assert.assertEquals("人工标题", string("""
-                SELECT title FROM hotspot_search_document WHERE article_id = 'item-1'
+                SELECT title FROM runtime_search_documents WHERE article_id = 'item-1'
                 """));
     }
 
@@ -365,25 +365,25 @@ public class HotspotAdminCorrectionFlowTest extends HotspotMySqlTestSupport {
                 SELECT grouping_status FROM hotspot_article WHERE id = 'item-1'
                 """));
 
-        jdbc.update("UPDATE hotspot_job SET status = 'succeeded' WHERE id = ?", jobId);
+        jdbc.update("UPDATE runtime_work_items SET status = 'succeeded' WHERE legacy_id = ?", jobId);
         java.util.Map<String, Object> afterSuccess = groupingCorrectionService.regroup(
                 "item-1", regroupBody, "admin-1", "header-regroup");
         Assert.assertEquals("succeeded", afterSuccess.get("status"));
         Assert.assertEquals(1L, count("""
-                SELECT COUNT(*) FROM hotspot_job
+                SELECT COUNT(*) FROM runtime_work_items
                 WHERE queue = 'events.group' AND dedupe_key = 'regroup:item-1:req-regroup'
                 """));
 
         Assert.assertEquals(1L, count("""
-                SELECT COUNT(*) FROM hotspot_audit_log
+                SELECT COUNT(*) FROM runtime_events WHERE event_kind = 'audit'
                 WHERE action = 'article.grouping.move' AND request_id = 'req-move'
                 """));
         Assert.assertEquals(1L, count("""
-                SELECT COUNT(*) FROM hotspot_audit_log
+                SELECT COUNT(*) FROM runtime_events WHERE event_kind = 'audit'
                 WHERE action = 'article.grouping.detach' AND request_id = 'req-detach'
                 """));
         Assert.assertEquals(1L, count("""
-                SELECT COUNT(*) FROM hotspot_audit_log
+                SELECT COUNT(*) FROM runtime_events WHERE event_kind = 'audit'
                 WHERE action = 'article.grouping.regroup' AND request_id = 'header-regroup'
                 """));
     }
@@ -410,12 +410,12 @@ public class HotspotAdminCorrectionFlowTest extends HotspotMySqlTestSupport {
                 SELECT processing_state FROM hotspot_article WHERE id = 'item-1'
                 """));
 
-        jdbc.update("UPDATE hotspot_job SET status = 'succeeded' WHERE id = ?", jobId);
+        jdbc.update("UPDATE runtime_work_items SET status = 'succeeded' WHERE legacy_id = ?", jobId);
         java.util.Map<String, Object> afterSuccess = contentService.rerun(
                 "item-1", rerunBody, "admin-1", "header-rerun");
         Assert.assertEquals("succeeded", afterSuccess.get("status"));
         Assert.assertEquals(1L, count("""
-                SELECT COUNT(*) FROM hotspot_job
+                SELECT COUNT(*) FROM runtime_work_items
                 WHERE queue = 'content.analyze'
                   AND dedupe_key = 'rerun:analyze:item-1:req-rerun'
                 """));
@@ -446,7 +446,7 @@ public class HotspotAdminCorrectionFlowTest extends HotspotMySqlTestSupport {
         Assert.assertFalse(report.path("highlights").get(0).path("available").asBoolean());
 
         Assert.assertEquals(2L, count("""
-                SELECT COUNT(*) FROM hotspot_audit_log
+                SELECT COUNT(*) FROM runtime_events WHERE event_kind = 'audit'
                 WHERE action = 'article.visibility' AND actor = 'admin-1'
                 """));
     }

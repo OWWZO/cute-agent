@@ -18,7 +18,7 @@ import java.util.List;
 import java.util.UUID;
 
 /**
- * 持久化模型熔断与服务商暂停：状态写入 hotspot_setting，同进程线程和重启后保持一致。
+ * 持久化模型熔断与服务商暂停：状态写入 user_preferences，同进程线程和重启后保持一致。
  */
 @Component
 @ConditionalOnProperty(prefix = "hotspot.datasource", name = "url")
@@ -121,11 +121,15 @@ public class ProviderCircuitBreaker implements HotspotProviderHealthPort {
         state.put("until", now + PROVIDER_STOP_SECONDS * 1000L);
         state.put("refusedAt", now);
         jdbc.update("""
-                INSERT INTO hotspot_setting (`key`, `value`, updated_by, updated_at)
-                VALUES (?, CAST(? AS JSON), 'receipts', UTC_TIMESTAMP(3))
+                INSERT INTO user_preferences
+                    (preference_id, owner_user_id, preference_key, preference_value_json,
+                     preference_scope, `key`, `value`, updated_by, updated_at)
+                VALUES (UUID(), NULL, ?, CAST(? AS JSON), 'hotspot_setting',
+                        ?, CAST(? AS JSON), 'receipts', UTC_TIMESTAMP(3))
                 ON DUPLICATE KEY UPDATE `value` = VALUES(`value`),
+                    preference_value_json = VALUES(preference_value_json),
                     updated_by = VALUES(updated_by), updated_at = UTC_TIMESTAMP(3)
-                """, key, state.toJSONString());
+                """, key, state.toJSONString(), key, state.toJSONString());
     }
 
     @Override
@@ -139,7 +143,7 @@ public class ProviderCircuitBreaker implements HotspotProviderHealthPort {
         JSONObject state = parseObject(value);
         long refusedAt = state == null ? 0L : state.getLongValue("refusedAt");
         if (refusedAt > 0 && refusedAt < attemptStartedAt.toEpochMilli()) {
-            jdbc.update("DELETE FROM hotspot_setting WHERE `key` = ?", key);
+            jdbc.update("DELETE FROM user_preferences WHERE preference_scope = 'hotspot_setting' AND `key` = ?", key);
         }
     }
 
@@ -151,10 +155,13 @@ public class ProviderCircuitBreaker implements HotspotProviderHealthPort {
     private JSONObject loadForUpdate(String key, String updatedBy) {
         // 与预算行同一条根因：INSERT IGNORE 的重复键分支只拿共享锁，再 FOR UPDATE 升级排他锁时
         // 并发线程会互相等待成环。改成单条 ON DUPLICATE KEY UPDATE，直接拿到排他行锁。
-        jdbc.update("INSERT INTO hotspot_setting (`key`, `value`, updated_by, updated_at) "
-                + "VALUES (?, JSON_OBJECT(), ?, UTC_TIMESTAMP(3)) "
-                + "ON DUPLICATE KEY UPDATE `value` = `value`", key, updatedBy);
-        List<String> rows = jdbc.query("SELECT `value` FROM hotspot_setting WHERE `key` = ? FOR UPDATE",
+        jdbc.update("INSERT INTO user_preferences "
+                + "(preference_id, owner_user_id, preference_key, preference_value_json, "
+                + "preference_scope, `key`, `value`, updated_by, updated_at) "
+                + "VALUES (UUID(), NULL, ?, JSON_OBJECT(), 'hotspot_setting', ?, JSON_OBJECT(), ?, "
+                + "UTC_TIMESTAMP(3)) ON DUPLICATE KEY UPDATE `value` = `value`",
+                key, key, updatedBy);
+        List<String> rows = jdbc.query("SELECT `value` FROM user_preferences WHERE preference_scope = 'hotspot_setting' AND `key` = ? FOR UPDATE",
                 (rs, rowNum) -> rs.getString(1), key);
         if (rows.isEmpty()) {
             return closedState();
@@ -164,13 +171,15 @@ public class ProviderCircuitBreaker implements HotspotProviderHealthPort {
     }
 
     private void save(String key, JSONObject state, String updatedBy) {
-        jdbc.update("UPDATE hotspot_setting SET `value` = CAST(? AS JSON), updated_by = ?, "
-                        + "updated_at = UTC_TIMESTAMP(3) WHERE `key` = ?",
-                state.toJSONString(), updatedBy, key);
+        jdbc.update("UPDATE user_preferences SET `value` = CAST(? AS JSON), "
+                        + "preference_value_json = CAST(? AS JSON), updated_by = ?, "
+                        + "updated_at = UTC_TIMESTAMP(3) "
+                        + "WHERE preference_scope = 'hotspot_setting' AND `key` = ?",
+                state.toJSONString(), state.toJSONString(), updatedBy, key);
     }
 
     private Object findSetting(String key) {
-        List<String> rows = jdbc.query("SELECT `value` FROM hotspot_setting WHERE `key` = ?",
+        List<String> rows = jdbc.query("SELECT `value` FROM user_preferences WHERE preference_scope = 'hotspot_setting' AND `key` = ?",
                 (rs, rowNum) -> rs.getString(1), key);
         return rows.isEmpty() ? null : rows.get(0);
     }

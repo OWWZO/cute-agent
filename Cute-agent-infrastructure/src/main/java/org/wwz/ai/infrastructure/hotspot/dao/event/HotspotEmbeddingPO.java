@@ -6,7 +6,7 @@ import lombok.Data;
 import java.time.LocalDateTime;
 
 @Data
-@TableName("hotspot_embedding")
+@TableName("memory_embeddings")
 public class HotspotEmbeddingPO {
     private String kind;
     private String refId;

@@ -9,7 +9,7 @@ import org.wwz.ai.infrastructure.hotspot.dao.typehandler.JsonValueTypeHandler;
 import java.time.LocalDateTime;
 
 @Data
-@TableName(value = "hotspot_delivery", autoResultMap = true)
+@TableName(value = "runtime_outbox", autoResultMap = true)
 public class HotspotDeliveryPO {
     @TableId
     private Long id;

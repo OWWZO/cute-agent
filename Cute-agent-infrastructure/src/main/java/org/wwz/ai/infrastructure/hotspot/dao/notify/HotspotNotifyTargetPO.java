@@ -8,7 +8,7 @@ import lombok.Data;
 import java.time.LocalDateTime;
 
 @Data
-@TableName("hotspot_notify_target")
+@TableName("scheduler_delivery_targets")
 public class HotspotNotifyTargetPO {
     @TableId("`key`")
     private String key;
@@ -19,4 +19,6 @@ public class HotspotNotifyTargetPO {
     private String configRef;
     private String note;
     private LocalDateTime updatedAt;
+    private String targetKind;
+    private String status;
 }

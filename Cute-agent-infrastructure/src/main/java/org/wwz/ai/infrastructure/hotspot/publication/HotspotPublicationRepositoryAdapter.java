@@ -204,6 +204,10 @@ public class HotspotPublicationRepositoryAdapter implements HotspotPublicationRe
         po.setSummary(summary);
         po.setBodyText(bodyText);
         po.setSearchText(searchText);
+        po.setOwnerKey(articleId);
+        po.setTitleText(title == null ? null
+                : title.substring(0, Math.min(512, title.length())));
+        po.setContentHash(sha256Hex(searchText));
         po.setUpdatedAt(LocalDateTime.now(ZoneOffset.UTC));
         if (searchDocumentMapper.selectById(articleId) == null) {
             searchDocumentMapper.insert(po);
@@ -504,5 +508,15 @@ public class HotspotPublicationRepositoryAdapter implements HotspotPublicationRe
             }
         }
         throw new IllegalArgumentException("unknown " + type.getSimpleName() + ": " + value);
+    }
+
+    private static String sha256Hex(String text) {
+        try {
+            byte[] digest = java.security.MessageDigest.getInstance("SHA-256")
+                    .digest((text == null ? "" : text).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            return java.util.HexFormat.of().formatHex(digest);
+        } catch (java.security.NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
     }
 }

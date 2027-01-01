@@ -7,7 +7,7 @@ import lombok.Data;
 import java.time.LocalDateTime;
 
 @Data
-@TableName("hotspot_feedback_ban")
+@TableName("feed_interaction_restrictions")
 public class HotspotFeedbackBanPO {
     @TableId
     private String sourceHash;

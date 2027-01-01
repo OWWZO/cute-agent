@@ -187,7 +187,7 @@ public class HotspotContentRepositoryAdapter
                 JOIN hotspot_source s ON s.id = a.source_id
                 WHERE a.grouping_status = 'pending' AND a.created_at < ?
                   AND NOT EXISTS (
-                    SELECT 1 FROM hotspot_job j
+                    SELECT 1 FROM runtime_work_items j
                     WHERE j.queue IN ('events.group', 'events.group-signal')
                       AND j.status IN ('pending', 'running')
                       AND j.dedupe_key IN (CONCAT('group:', a.id, ':', a.revision),
@@ -233,7 +233,7 @@ public class HotspotContentRepositoryAdapter
                   AND (a.processing_retry_at IS NULL OR a.processing_retry_at <= ?)
                   AND (a.processing_queued_at IS NULL OR a.processing_queued_at < ?)
                   AND NOT EXISTS (
-                    SELECT 1 FROM hotspot_job j
+                    SELECT 1 FROM runtime_work_items j
                     WHERE j.queue IN ('content.analyze', 'content.extract-body', 'events.group-signal')
                       AND j.status IN ('pending', 'running')
                       AND j.dedupe_key IN (CONCAT('article:', a.id, ':', a.revision, ':analyze'),
@@ -250,7 +250,7 @@ public class HotspotContentRepositoryAdapter
                 SELECT a.id FROM hotspot_article a
                 JOIN hotspot_publication p ON p.article_id = a.id
                 LEFT JOIN hotspot_translation t ON t.article_id = a.id AND t.lang = 'zh'
-                LEFT JOIN hotspot_translation_attempt ta ON ta.article_id = a.id
+                LEFT JOIN runtime_work_items ta ON ta.work_class = 'translation' AND ta.article_id = a.id
                 WHERE p.selected = 1 AND p.visibility = 'public'
                   AND (a.language IS NULL OR LOWER(a.language) NOT LIKE 'zh%')
                   AND (t.article_id IS NULL OR t.complete = 0)
@@ -290,7 +290,7 @@ public class HotspotContentRepositoryAdapter
     public Optional<AttemptRecord> findAttempt(String articleId) {
         var rows = jdbc.query("""
                 SELECT article_id, revision, attempts, outcome, reason, updated_at
-                FROM hotspot_translation_attempt WHERE article_id=?
+                FROM runtime_work_items WHERE work_class = 'translation' AND article_id=?
                 """, (rs, rowNum) -> new AttemptRecord(rs.getString("article_id"),
                 rs.getInt("revision"), rs.getInt("attempts"), rs.getString("outcome"),
                 rs.getString("reason"), instant(rs.getObject("updated_at"))), articleId);
@@ -300,13 +300,20 @@ public class HotspotContentRepositoryAdapter
     @Override
     public void saveAttempt(AttemptRecord attempt) {
         jdbc.update("""
-                INSERT INTO hotspot_translation_attempt
-                    (article_id, revision, attempts, outcome, reason, updated_at)
-                VALUES (?,?,?,?,?,?)
+                INSERT INTO runtime_work_items
+                    (work_id, owner_user_id, source, work_class, state, attempt_count,
+                     article_id, revision, attempts, outcome, reason, created_at, updated_at)
+                VALUES (UUID(), NULL, 'scheduler', 'translation',
+                        CASE WHEN ? IN ('succeeded', 'success', 'ok') THEN 'completed'
+                             WHEN ? IN ('failed', 'error') THEN 'failed' ELSE 'queued' END,
+                        ?, ?, ?, ?, ?, ?, ?, ?)
                 ON DUPLICATE KEY UPDATE revision=VALUES(revision), attempts=VALUES(attempts),
+                    attempt_count=VALUES(attempt_count), state=VALUES(state),
                     outcome=VALUES(outcome), reason=VALUES(reason), updated_at=VALUES(updated_at)
-                """, attempt.articleId(), attempt.revision(), attempt.attempts(), attempt.outcome(),
-                attempt.reason(), utc(attempt.updatedAt() == null ? Instant.now() : attempt.updatedAt()));
+                """, attempt.outcome(), attempt.outcome(), attempt.attempts(), attempt.articleId(),
+                attempt.revision(), attempt.attempts(), attempt.outcome(), attempt.reason(),
+                utc(attempt.updatedAt() == null ? Instant.now() : attempt.updatedAt()),
+                utc(attempt.updatedAt() == null ? Instant.now() : attempt.updatedAt()));
     }
 
     @Override

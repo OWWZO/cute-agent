@@ -35,18 +35,21 @@ public class HotspotFeedbackRepositoryAdapter implements HotspotFeedbackReposito
 
     @Override
     public void ensureState(String sourceHash, Instant expiresAt) {
-        jdbc.update("INSERT INTO hotspot_feedback_submission_state "
-                        + "(source_hash, attempts, submissions, expires_at) "
-                        + "VALUES (?, JSON_ARRAY(), JSON_ARRAY(), ?) "
+        jdbc.update("INSERT INTO runtime_work_items "
+                        + "(work_id, owner_user_id, source, work_class, state, deadline_at, "
+                        + "source_hash, submission_attempts, submissions, expires_at) "
+                        + "VALUES (UUID(), NULL, 'system', 'feedback_submission', 'waiting', ?, "
+                        + "?, JSON_ARRAY(), JSON_ARRAY(), ?) "
                         + "ON DUPLICATE KEY UPDATE expires_at = expires_at",
-                sourceHash, utc(expiresAt));
+                utc(expiresAt), sourceHash, utc(expiresAt));
     }
 
     @Override
     public Optional<SubmissionState> lockState(String sourceHash) {
         List<SubmissionState> rows = jdbc.query(
-                "SELECT source_hash, attempts, submissions, expires_at "
-                        + "FROM hotspot_feedback_submission_state WHERE source_hash = ? FOR UPDATE",
+                "SELECT source_hash, submission_attempts AS attempts, submissions, expires_at "
+                        + "FROM runtime_work_items WHERE work_class = 'feedback_submission' "
+                        + "AND source_hash = ? FOR UPDATE",
                 (rs, rowNum) -> new SubmissionState(
                         rs.getString("source_hash"),
                         parseAttempts(rs.getString("attempts")),
@@ -65,7 +68,7 @@ public class HotspotFeedbackRepositoryAdapter implements HotspotFeedbackReposito
         List<Object> args = new ArrayList<>(keys);
         args.add(utc(now));
         List<Ban> rows = jdbc.query(
-                "SELECT source_hash, expires_at, reason FROM hotspot_feedback_ban "
+                "SELECT source_hash, expires_at, reason FROM feed_interaction_restrictions "
                         + "WHERE source_hash IN (" + placeholders + ") "
                         + "AND (expires_at IS NULL OR expires_at > ?) "
                         + "ORDER BY (expires_at IS NULL) DESC, expires_at DESC LIMIT 1",
@@ -83,24 +86,26 @@ public class HotspotFeedbackRepositoryAdapter implements HotspotFeedbackReposito
         String placeholders = String.join(",", Collections.nCopies(keys.size(), "?"));
         List<Object> args = new ArrayList<>(keys);
         args.add(utc(now));
-        jdbc.update("DELETE FROM hotspot_feedback_ban WHERE source_hash IN (" + placeholders + ") "
+        jdbc.update("DELETE FROM feed_interaction_restrictions WHERE source_hash IN (" + placeholders + ") "
                 + "AND expires_at IS NOT NULL AND expires_at <= ?", args.toArray());
     }
 
     @Override
     public void insertAutoBan(String sourceHash, String reason, String createdBy, Instant expiresAt) {
-        jdbc.update("INSERT IGNORE INTO hotspot_feedback_ban "
-                        + "(source_hash, reason, created_by, created_at, expires_at) "
-                        + "VALUES (?, ?, ?, UTC_TIMESTAMP(3), ?)",
+        jdbc.update("INSERT IGNORE INTO feed_interaction_restrictions "
+                        + "(restriction_id, owner_user_id, restriction_kind, source_hash, reason, "
+                        + "created_by, created_at, expires_at) "
+                        + "VALUES (UUID(), NULL, 'feedback_ban', ?, ?, ?, UTC_TIMESTAMP(3), ?)",
                 sourceHash, reason, createdBy, utc(expiresAt));
     }
 
     @Override
     public void saveState(SubmissionState state) {
-        jdbc.update("UPDATE hotspot_feedback_submission_state "
-                        + "SET attempts = ?, submissions = ?, expires_at = ? WHERE source_hash = ?",
+        jdbc.update("UPDATE runtime_work_items "
+                        + "SET submission_attempts = ?, submissions = ?, expires_at = ?, "
+                        + "deadline_at = ? WHERE work_class = 'feedback_submission' AND source_hash = ?",
                 attemptsJson(state.attempts()), submissionsJson(state.submissions()),
-                utc(state.expiresAt()), state.sourceHash());
+                utc(state.expiresAt()), utc(state.expiresAt()), state.sourceHash());
     }
 
     @Override
@@ -108,24 +113,27 @@ public class HotspotFeedbackRepositoryAdapter implements HotspotFeedbackReposito
         KeyHolder keys = new GeneratedKeyHolder();
         jdbc.update(connection -> {
             PreparedStatement ps = connection.prepareStatement(
-                    "INSERT INTO hotspot_feedback "
-                            + "(content, email, page_url, surface_id, kind, screenshot_key, "
+                    "INSERT INTO feed_interactions "
+                            + "(interaction_id, owner_user_id, target_key, interaction_kind, "
+                            + "content, email, page_url, surface_id, kind, screenshot_key, "
                             + "source_hash, status, forward_error) "
-                            + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending')",
+                            + "VALUES (UUID(), NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending')",
                     Statement.RETURN_GENERATED_KEYS);
-            ps.setString(1, feedback.content());
-            ps.setString(2, feedback.email());
-            ps.setString(3, feedback.pageUrl());
-            ps.setString(4, feedback.surfaceId());
-            ps.setString(5, feedback.kind());
-            ps.setString(6, feedback.screenshotKey());
-            ps.setString(7, feedback.sourceHash());
-            ps.setString(8, feedback.status());
+            ps.setString(1, feedback.surfaceId());
+            ps.setString(2, feedback.kind());
+            ps.setString(3, feedback.content());
+            ps.setString(4, feedback.email());
+            ps.setString(5, feedback.pageUrl());
+            ps.setString(6, feedback.surfaceId());
+            ps.setString(7, feedback.kind());
+            ps.setString(8, feedback.screenshotKey());
+            ps.setString(9, feedback.sourceHash());
+            ps.setString(10, feedback.status());
             return ps;
         }, keys);
         Number key = keys.getKey();
         if (key == null) {
-            throw new IllegalStateException("hotspot_feedback insert returned no id");
+            throw new IllegalStateException("feed_interactions insert returned no id");
         }
         return key.longValue();
     }
@@ -136,7 +144,7 @@ public class HotspotFeedbackRepositoryAdapter implements HotspotFeedbackReposito
         return jdbc.query("""
                 SELECT id, content, email, page_url, surface_id, kind, note,
                        screenshot_key, created_at
-                FROM hotspot_feedback
+                FROM feed_interactions
                 WHERE forwarded_at IS NULL AND forward_error IS NOT NULL
                   AND created_at < ? AND created_at > ?
                 ORDER BY id LIMIT ?
@@ -152,7 +160,7 @@ public class HotspotFeedbackRepositoryAdapter implements HotspotFeedbackReposito
         List<PendingFeedback> rows = jdbc.query("""
                 SELECT id, content, email, page_url, surface_id, kind, note,
                        screenshot_key, created_at
-                FROM hotspot_feedback
+                FROM feed_interactions
                 WHERE id = ? AND forwarded_at IS NULL
                 """, (rs, rowNum) -> new PendingFeedback(rs.getLong("id"),
                 rs.getString("content"), rs.getString("email"), rs.getString("page_url"),
@@ -164,7 +172,7 @@ public class HotspotFeedbackRepositoryAdapter implements HotspotFeedbackReposito
     @Override
     public void markForwarded(long id, Instant now) {
         jdbc.update("""
-                UPDATE hotspot_feedback
+                UPDATE feed_interactions
                 SET forwarded_at = ?, forward_error = NULL
                 WHERE id = ? AND forwarded_at IS NULL
                 """, utc(now), id);
@@ -173,7 +181,7 @@ public class HotspotFeedbackRepositoryAdapter implements HotspotFeedbackReposito
     @Override
     public void markForwardError(long id, String error) {
         String text = error == null || error.isBlank() ? "forward failed" : error;
-        jdbc.update("UPDATE hotspot_feedback SET forward_error = ? WHERE id = ? AND forwarded_at IS NULL",
+        jdbc.update("UPDATE feed_interactions SET forward_error = ? WHERE id = ? AND forwarded_at IS NULL",
                 text.length() <= 300 ? text : text.substring(0, 300), id);
     }
 

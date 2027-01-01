@@ -134,6 +134,7 @@ public class HotspotReceiptRepositoryAdapter implements HotspotReceiptPort {
         po.setLogicalKey(r.getLogicalKey());
         po.setService(r.getService());
         po.setModel(r.getModel());
+        po.setCallKind(r.getPurpose());
         po.setPurpose(r.getPurpose());
         po.setSubject(r.getSubject());
         po.setStatus(r.getStatus() == null ? null : r.getStatus().value());
@@ -197,6 +198,12 @@ public class HotspotReceiptRepositoryAdapter implements HotspotReceiptPort {
         po.setStartedAt(utc(a.getStartedAt()));
         po.setFinishedAt(utc(a.getFinishedAt()));
         po.setAutoReleased(a.isAutoReleased());
+        po.setState(switch (a.getStatus() == null ? "" : a.getStatus().value()) {
+            case "pending" -> "queued";
+            case "unknown" -> "waiting";
+            case "failed" -> "failed";
+            default -> "completed";
+        });
         return po;
     }
 
@@ -236,6 +243,7 @@ public class HotspotReceiptRepositoryAdapter implements HotspotReceiptPort {
     private HotspotBudgetPO toBudgetPO(Budget b) {
         HotspotBudgetPO po = new HotspotBudgetPO();
         po.setService(b.getService());
+        po.setBudgetKey(b.getService());
         po.setPerMinute(b.getPerMinute());
         po.setPerHour(b.getPerHour());
         po.setPerDay(b.getPerDay());

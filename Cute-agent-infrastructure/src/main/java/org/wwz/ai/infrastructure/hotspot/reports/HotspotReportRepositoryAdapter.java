@@ -95,7 +95,7 @@ public class HotspotReportRepositoryAdapter implements HotspotReportRepository {
             isolation = Isolation.READ_COMMITTED, rollbackFor = Exception.class)
     public List<HotspotReportItem> periodReports(Instant start, Instant end) {
         jdbc.queryForList(
-                "SELECT scope FROM hotspot_cache_version WHERE scope = 'report_candidates' FOR UPDATE");
+                "SELECT scope FROM runtime_derived_versions WHERE scope = 'report_candidates' FOR UPDATE");
         String sql = "SELECT " + ITEM_COLUMNS + " " + ITEM_FROM + """
                 WHERE p.visibility='public' AND p.selected=1 AND p.backfill=0
                   AND (
@@ -250,12 +250,16 @@ public class HotspotReportRepositoryAdapter implements HotspotReportRepository {
 
     private void incrementCacheVersions() {
         jdbc.update("""
-                INSERT INTO hotspot_cache_version (scope, version, updated_at)
-                VALUES ('reports', 1, NOW(3)) ON DUPLICATE KEY UPDATE version=version+1, updated_at=NOW(3)
+                INSERT INTO runtime_derived_versions (version_key, version_value, scope, version, updated_at)
+                VALUES ('reports', '1', 'reports', 1, NOW(3))
+                ON DUPLICATE KEY UPDATE version=version+1, version_value=CAST(version AS CHAR),
+                    updated_at=NOW(3)
                 """);
         jdbc.update("""
-                INSERT INTO hotspot_cache_version (scope, version, updated_at)
-                VALUES ('all', 1, NOW(3)) ON DUPLICATE KEY UPDATE version=version+1, updated_at=NOW(3)
+                INSERT INTO runtime_derived_versions (version_key, version_value, scope, version, updated_at)
+                VALUES ('all', '1', 'all', 1, NOW(3))
+                ON DUPLICATE KEY UPDATE version=version+1, version_value=CAST(version AS CHAR),
+                    updated_at=NOW(3)
                 """);
     }
 

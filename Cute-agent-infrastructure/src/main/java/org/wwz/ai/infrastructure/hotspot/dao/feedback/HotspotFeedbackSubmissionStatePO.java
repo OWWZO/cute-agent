@@ -9,13 +9,16 @@ import org.wwz.ai.infrastructure.hotspot.dao.typehandler.JsonValueTypeHandler;
 import java.time.LocalDateTime;
 
 @Data
-@TableName(value = "hotspot_feedback_submission_state", autoResultMap = true)
+@TableName(value = "runtime_work_items", autoResultMap = true)
 public class HotspotFeedbackSubmissionStatePO {
     @TableId
     private String sourceHash;
-    @TableField(typeHandler = JsonValueTypeHandler.class)
+    @TableField(value = "submission_attempts", typeHandler = JsonValueTypeHandler.class)
     private Object attempts;
     @TableField(typeHandler = JsonValueTypeHandler.class)
     private Object submissions;
     private LocalDateTime expiresAt;
+    private String workClass = "feedback_submission";
+    private String source = "system";
+    private String state = "waiting";
 }

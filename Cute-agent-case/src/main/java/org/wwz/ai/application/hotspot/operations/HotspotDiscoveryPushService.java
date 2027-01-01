@@ -31,7 +31,7 @@ import java.util.Optional;
 import java.util.Set;
 
 /**
- * 搜索引擎主动推送：IndexNow 指纹水位与百度每日配额增量提交，状态保存在 hotspot_discovery_push_state。
+ * 搜索引擎主动推送：IndexNow 指纹水位与百度每日配额增量提交，状态保存在 user_preferences（discovery_push 域）。
  */
 @Service
 public class HotspotDiscoveryPushService {

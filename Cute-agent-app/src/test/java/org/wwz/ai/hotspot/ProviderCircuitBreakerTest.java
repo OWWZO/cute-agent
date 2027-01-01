@@ -18,7 +18,7 @@ import java.time.Duration;
 import java.time.Instant;
 
 /**
- * T124：熔断与服务商暂停状态持久化在 hotspot_setting，同进程线程与重启后共享。
+ * T124：熔断与服务商暂停状态持久化在 user_preferences，同进程线程与重启后共享。
  */
 public class ProviderCircuitBreakerTest extends HotspotMySqlTestSupport {
 
@@ -47,8 +47,8 @@ public class ProviderCircuitBreakerTest extends HotspotMySqlTestSupport {
 
     @Before
     public void cleanSettings() {
-        jdbc.update("DELETE FROM hotspot_setting WHERE `key` LIKE 'model.circuit.%'");
-        jdbc.update("DELETE FROM hotspot_setting WHERE `key` LIKE 'provider.stop.%'");
+        jdbc.update("DELETE FROM user_preferences WHERE `key` LIKE 'model.circuit.%'");
+        jdbc.update("DELETE FROM user_preferences WHERE `key` LIKE 'provider.stop.%'");
     }
 
     @Test
@@ -156,7 +156,7 @@ public class ProviderCircuitBreakerTest extends HotspotMySqlTestSupport {
     }
 
     private static void shiftOpenIntoPast() {
-        jdbc.update("UPDATE hotspot_setting SET `value` = JSON_SET(`value`, '$.openUntil', ?) "
+        jdbc.update("UPDATE user_preferences SET `value` = JSON_SET(`value`, '$.openUntil', ?) "
                 + "WHERE `key` = ?", System.currentTimeMillis() - 1_000L, CIRCUIT_KEY);
     }
 

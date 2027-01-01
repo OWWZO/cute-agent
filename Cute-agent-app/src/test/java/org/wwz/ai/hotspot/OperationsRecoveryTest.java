@@ -79,9 +79,9 @@ public class OperationsRecoveryTest extends HotspotMySqlTestSupport {
 
     @Before
     public void cleanTables() {
-        for (String table : List.of("hotspot_discovery_push_state", "hotspot_delivery_lease",
-                "hotspot_delivery", "hotspot_notify_target", "hotspot_ingest_event",
-                "hotspot_setting", "hotspot_audit_log")) {
+        for (String table : List.of("user_preferences", "runtime_work_items",
+                "runtime_outbox", "scheduler_delivery_targets", "hotspot_ingest_event",
+                "user_preferences", "runtime_events")) {
             jdbc.update("DELETE FROM " + table);
         }
     }
@@ -101,7 +101,7 @@ public class OperationsRecoveryTest extends HotspotMySqlTestSupport {
         properties.getBackup().setDir(root.resolve("backups").toString());
         properties.getMedia().setCacheDir(root.resolve("media").toString());
         properties.getPrerender().setOutputDir(root.resolve("prerender").toString());
-        String probeSql = "INSERT INTO hotspot_setting (`key`, `value`, `updated_by`) "
+        String probeSql = "INSERT INTO user_preferences (`key`, `value`, `updated_by`) "
                 + "VALUES ('backup.restore.probe', '{\"ok\":true}', 'test');";
         HotspotBackupService service = new HotspotBackupService(properties, admin,
                 (target, url, username, password) -> Files.writeString(target, probeSql));
@@ -112,7 +112,7 @@ public class OperationsRecoveryTest extends HotspotMySqlTestSupport {
         Assert.assertTrue(Files.isRegularFile(dumpFile));
         Assert.assertTrue(admin.findSetting(HotspotBackupService.LAST_KEY).isPresent());
 
-        jdbc.update("DELETE FROM hotspot_setting WHERE `key` = 'backup.restore.probe'");
+        jdbc.update("DELETE FROM user_preferences WHERE `key` = 'backup.restore.probe'");
         jdbc.execute(Files.readString(dumpFile));
         Assert.assertTrue(admin.findSetting("backup.restore.probe").isPresent());
     }
@@ -140,7 +140,7 @@ public class OperationsRecoveryTest extends HotspotMySqlTestSupport {
     @Test
     public void notificationIdempotencySurvivesRepeatedDeliveries() {
         jdbc.update("""
-                INSERT INTO hotspot_notify_target (`key`, purpose, kind, enabled, enabled_at)
+                INSERT INTO scheduler_delivery_targets (`key`, purpose, kind, enabled, enabled_at)
                 VALUES ('log', 'alert', 'log', 1, ?)
                 """, utc(Instant.now()));
         AtomicInteger sends = new AtomicInteger();
@@ -168,7 +168,7 @@ public class OperationsRecoveryTest extends HotspotMySqlTestSupport {
         service.deliver("alert", "alert", "a1", "ops-dedupe", Map.of("title", "告警"));
 
         Assert.assertEquals(1, sends.get());
-        Assert.assertEquals(1, count("SELECT COUNT(*) FROM hotspot_delivery"));
+        Assert.assertEquals(1, count("SELECT COUNT(*) FROM runtime_outbox WHERE projection_kind = 'runtime_outbox'"));
     }
 
     @Test
@@ -202,7 +202,7 @@ public class OperationsRecoveryTest extends HotspotMySqlTestSupport {
         Assert.assertEquals("sent", first.status());
         Assert.assertEquals(2, first.urls());
         Assert.assertEquals(1, count(
-                "SELECT COUNT(*) FROM hotspot_discovery_push_state WHERE `key`='indexnow.watermark'"));
+                "SELECT COUNT(*) FROM user_preferences WHERE preference_scope = 'discovery_push' AND `key`='indexnow.watermark'"));
 
         HotspotDiscoveryPushService.PushResult second = service.submitIndexNow(Instant.now());
         Assert.assertEquals("empty", second.status());
@@ -211,7 +211,7 @@ public class OperationsRecoveryTest extends HotspotMySqlTestSupport {
         HotspotDiscoveryPushService.PushResult baseline = service.submitBaiduPush(Instant.now());
         Assert.assertEquals("baseline", baseline.status());
         Assert.assertEquals(1, count(
-                "SELECT COUNT(*) FROM hotspot_discovery_push_state WHERE `key`='baidu-push.state'"));
+                "SELECT COUNT(*) FROM user_preferences WHERE preference_scope = 'discovery_push' AND `key`='baidu-push.state'"));
     }
 
     private static int count(String sql) {

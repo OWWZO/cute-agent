@@ -54,11 +54,11 @@ public class CleanupRetentionTest extends HotspotMySqlTestSupport {
 
     @Before
     public void cleanTables() {
-        for (String table : java.util.List.of("hotspot_job_run", "hotspot_fetch_run",
+        for (String table : java.util.List.of("scheduler_job_runs", "scheduler_job_runs",
                 "hotspot_ingest_event", "hotspot_story_heat_hourly", "hotspot_grouping_decision",
-                "hotspot_embedding", "hotspot_delivery", "hotspot_delivery_lease",
-                "hotspot_feedback", "hotspot_feedback_ban", "hotspot_feedback_submission_state",
-                "hotspot_media_revocation", "hotspot_receipt")) {
+                "memory_embeddings", "runtime_outbox", "runtime_work_items",
+                "feed_interactions", "feed_interaction_restrictions", "runtime_work_items",
+                "hotspot_media_revocation", "runtime_llm_calls")) {
             jdbc.update("DELETE FROM " + table);
         }
     }
@@ -83,20 +83,20 @@ public class CleanupRetentionTest extends HotspotMySqlTestSupport {
         Path oldScreenshot = feedbackDir.resolve("shot.png");
         Files.writeString(oldScreenshot, "shot");
 
-        jdbc.update("INSERT INTO hotspot_job_run (job, started_at, status) VALUES ('ok-old', ?, 'ok')",
+        jdbc.update("INSERT INTO scheduler_job_runs (job, started_at, status) VALUES ('ok-old', ?, 'ok')",
                 utc(now.minus(Duration.ofDays(31))));
-        jdbc.update("INSERT INTO hotspot_job_run (job, started_at, status) VALUES ('failed-60d', ?, 'failed')",
+        jdbc.update("INSERT INTO scheduler_job_runs (job, started_at, status) VALUES ('failed-60d', ?, 'failed')",
                 utc(now.minus(Duration.ofDays(60))));
-        jdbc.update("INSERT INTO hotspot_job_run (job, started_at, status) VALUES ('failed-91d', ?, 'failed')",
+        jdbc.update("INSERT INTO scheduler_job_runs (job, started_at, status) VALUES ('failed-91d', ?, 'failed')",
                 utc(now.minus(Duration.ofDays(91))));
-        jdbc.update("INSERT INTO hotspot_job_run (job, started_at, status) VALUES ('running-old', ?, 'running')",
+        jdbc.update("INSERT INTO scheduler_job_runs (job, started_at, status) VALUES ('running-old', ?, 'running')",
                 utc(now.minus(Duration.ofDays(120))));
 
-        jdbc.update("INSERT INTO hotspot_fetch_run (source_id, started_at, status) VALUES ('s1', ?, 'ok')",
+        jdbc.update("INSERT INTO scheduler_job_runs (source_id, started_at, status) VALUES ('s1', ?, 'ok')",
                 utc(now.minus(Duration.ofDays(40))));
-        jdbc.update("INSERT INTO hotspot_fetch_run (source_id, started_at, status) VALUES ('s1', ?, 'ok')",
+        jdbc.update("INSERT INTO scheduler_job_runs (source_id, started_at, status) VALUES ('s1', ?, 'ok')",
                 utc(now.minus(Duration.ofDays(2))));
-        jdbc.update("INSERT INTO hotspot_fetch_run (source_id, started_at, status) VALUES ('s2', ?, 'ok')",
+        jdbc.update("INSERT INTO scheduler_job_runs (source_id, started_at, status) VALUES ('s2', ?, 'ok')",
                 utc(now.minus(Duration.ofDays(40))));
 
         jdbc.update("INSERT INTO hotspot_ingest_event (client, kind, status, created_at) VALUES ('c','items','ok',?)",
@@ -108,41 +108,41 @@ public class CleanupRetentionTest extends HotspotMySqlTestSupport {
         jdbc.update("INSERT INTO hotspot_grouping_decision (article_id, verdict, created_at) VALUES ('a','NEW_FACT',?)",
                 utc(now.minus(Duration.ofDays(91))));
         jdbc.update("""
-                INSERT INTO hotspot_embedding (kind, ref_id, model, text_hash, created_at)
+                INSERT INTO memory_embeddings (kind, ref_id, model, text_hash, created_at)
                 VALUES ('article', 'a1', 'm', 'h', ?)
                 """, utc(now.minus(Duration.ofDays(66))));
         jdbc.update("""
-                INSERT INTO hotspot_embedding (kind, ref_id, model, text_hash, created_at)
+                INSERT INTO memory_embeddings (kind, ref_id, model, text_hash, created_at)
                 VALUES ('article', 'a2', 'm', 'h', ?)
                 """, utc(now.minus(Duration.ofDays(64))));
 
         jdbc.update("""
-                INSERT INTO hotspot_delivery (target_key, subject_kind, subject_id, dedupe_key,
-                    status, attempts, payload, sent_at, created_at, updated_at)
-                VALUES ('t','selected','s1','d1','sent',1,'{"a":1}',?,?,?)
+                INSERT INTO runtime_outbox (projection_kind, target_key, subject_kind, subject_id,
+                    dedupe_key, status, attempts, payload, sent_at, created_at, updated_at)
+                VALUES ('hotspot_delivery','t','selected','s1','d1','sent',1,'{"a":1}',?,?,?)
                 """, utc(now.minus(Duration.ofDays(61))), utc(now.minus(Duration.ofDays(61))),
                 utc(now.minus(Duration.ofDays(61))));
-        jdbc.update("INSERT INTO hotspot_delivery_lease (lease_key, holder, expires_at) VALUES ('l','h',?)",
+        jdbc.update("INSERT INTO runtime_work_items (work_class, lease_key, holder, expires_at) VALUES ('delivery_lease','l','h',?)",
                 utc(now.minus(Duration.ofMinutes(1))));
-        jdbc.update("INSERT INTO hotspot_feedback_ban (source_hash, expires_at) VALUES ('b1', ?)",
+        jdbc.update("INSERT INTO feed_interaction_restrictions (source_hash, expires_at) VALUES ('b1', ?)",
                 utc(now.minus(Duration.ofDays(1))));
-        jdbc.update("INSERT INTO hotspot_feedback_submission_state (source_hash, expires_at) VALUES ('b2', ?)",
+        jdbc.update("INSERT INTO runtime_work_items (work_class, source_hash, expires_at) VALUES ('feedback_submission','b2', ?)",
                 utc(now.minus(Duration.ofDays(1))));
         jdbc.update("INSERT INTO hotspot_media_revocation (url_hash, expires_at) VALUES ('m1', ?)",
                 utc(now.minus(Duration.ofDays(1))));
 
         jdbc.update("""
-                INSERT INTO hotspot_feedback (content, kind, source_hash, screenshot_key, created_at)
+                INSERT INTO feed_interactions (content, kind, source_hash, screenshot_key, created_at)
                 VALUES ('反馈', 'bug', 'h1', 'shot.png', ?)
                 """, utc(now.minus(Duration.ofDays(9))));
         jdbc.update("""
-                INSERT INTO hotspot_receipt (logical_key, service, purpose, status, response,
+                INSERT INTO runtime_llm_calls (logical_key, service, purpose, status, response,
                     completed_at, created_at, updated_at)
                 VALUES ('col-1','jina','source_detail','completed','{"data":1}',?,?,?)
                 """, utc(now.minus(Duration.ofDays(4))), utc(now.minus(Duration.ofDays(4))),
                 utc(now.minus(Duration.ofDays(4))));
         jdbc.update("""
-                INSERT INTO hotspot_receipt (logical_key, service, purpose, status, response,
+                INSERT INTO runtime_llm_calls (logical_key, service, purpose, status, response,
                     completed_at, created_at, updated_at)
                 VALUES ('chat-1','llm','analyze','completed','{"content":"answer","usage":{"t":1}}',?,?,?)
                 """, utc(now.minus(Duration.ofDays(31))), utc(now.minus(Duration.ofDays(31))),
@@ -154,31 +154,31 @@ public class CleanupRetentionTest extends HotspotMySqlTestSupport {
                 new InMemoryAdminPort(), properties);
         Map<String, Integer> result = service.cleanup(now);
 
-        Assert.assertEquals(2, count("SELECT COUNT(*) FROM hotspot_job_run"));
-        Assert.assertEquals(1, count("SELECT COUNT(*) FROM hotspot_fetch_run WHERE source_id='s1'"));
-        Assert.assertEquals(1, count("SELECT COUNT(*) FROM hotspot_fetch_run WHERE source_id='s2'"));
+        Assert.assertEquals(2, count("SELECT COUNT(*) FROM scheduler_job_runs WHERE run_kind = 'job'"));
+        Assert.assertEquals(1, count("SELECT COUNT(*) FROM scheduler_job_runs WHERE run_kind = 'fetch' AND source_id='s1'"));
+        Assert.assertEquals(1, count("SELECT COUNT(*) FROM scheduler_job_runs WHERE run_kind = 'fetch' AND source_id='s2'"));
         Assert.assertEquals(1, count("SELECT COUNT(*) FROM hotspot_ingest_event"));
         Assert.assertEquals(0, count("SELECT COUNT(*) FROM hotspot_story_heat_hourly"));
         Assert.assertEquals(0, count("SELECT COUNT(*) FROM hotspot_grouping_decision"));
-        Assert.assertEquals(1, count("SELECT COUNT(*) FROM hotspot_embedding"));
+        Assert.assertEquals(1, count("SELECT COUNT(*) FROM memory_embeddings WHERE kind IS NOT NULL"));
         Assert.assertTrue(jdbc.queryForObject(
-                "SELECT payload FROM hotspot_delivery WHERE dedupe_key='d1'", String.class)
+                "SELECT payload FROM runtime_outbox WHERE dedupe_key='d1'", String.class)
                 .contains("_archived"));
-        Assert.assertEquals(0, count("SELECT COUNT(*) FROM hotspot_delivery_lease"));
-        Assert.assertEquals(0, count("SELECT COUNT(*) FROM hotspot_feedback_ban"));
-        Assert.assertEquals(0, count("SELECT COUNT(*) FROM hotspot_feedback_submission_state"));
+        Assert.assertEquals(0, count("SELECT COUNT(*) FROM runtime_work_items WHERE work_class = 'delivery_lease'"));
+        Assert.assertEquals(0, count("SELECT COUNT(*) FROM feed_interaction_restrictions WHERE restriction_kind = 'feedback_ban'"));
+        Assert.assertEquals(0, count("SELECT COUNT(*) FROM runtime_work_items WHERE work_class = 'feedback_submission'"));
         Assert.assertEquals(0, count("SELECT COUNT(*) FROM hotspot_media_revocation"));
         Assert.assertNull(jdbc.queryForObject(
-                "SELECT screenshot_key FROM hotspot_feedback WHERE source_hash='h1'", String.class));
+                "SELECT screenshot_key FROM feed_interactions WHERE source_hash='h1'", String.class));
         Assert.assertFalse(Files.exists(oldScreenshot));
         Assert.assertFalse(Files.exists(oldImage));
         Assert.assertTrue(Files.exists(newImage));
         Assert.assertFalse(Files.exists(oldOg));
         Assert.assertTrue(jdbc.queryForObject(
-                "SELECT response FROM hotspot_receipt WHERE logical_key='col-1'", String.class)
+                "SELECT response FROM runtime_llm_calls WHERE logical_key='col-1'", String.class)
                 .contains("_archived"));
         String slim = jdbc.queryForObject(
-                "SELECT response FROM hotspot_receipt WHERE logical_key='chat-1'", String.class);
+                "SELECT response FROM runtime_llm_calls WHERE logical_key='chat-1'", String.class);
         Assert.assertTrue(slim.contains("answer"));
         Assert.assertFalse(slim.contains("usage"));
         Assert.assertNotNull(result.get("deletedJobRuns"));

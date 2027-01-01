@@ -119,8 +119,8 @@ public class FaultRecoveryFlowTest extends HotspotMySqlTestSupport {
 
     @Before
     public void cleanState() {
-        for (String table : List.of("hotspot_job", "hotspot_receipt_attempt",
-                "hotspot_receipt", "hotspot_budget", "hotspot_setting")) {
+        for (String table : List.of("runtime_work_items", "runtime_work_items",
+                "runtime_llm_calls", "feed_budgets", "user_preferences")) {
             jdbc.update("DELETE FROM " + table);
         }
         fake.mode("ok");
@@ -198,7 +198,7 @@ public class FaultRecoveryFlowTest extends HotspotMySqlTestSupport {
         HotspotReceiptRecoveryJob.RecoveryResult released = fixture.recovery.runOnce();
         Assert.assertEquals(1, released.autoReleased());
         Assert.assertEquals("failed", receiptStatus("fault:unknown-once"));
-        Assert.assertEquals(1, count("SELECT COUNT(*) FROM hotspot_receipt_attempt "
+        Assert.assertEquals(1, count("SELECT COUNT(*) FROM runtime_work_items "
                 + "WHERE auto_released = 1"));
 
         fake.mode("ok");
@@ -271,14 +271,14 @@ public class FaultRecoveryFlowTest extends HotspotMySqlTestSupport {
                         .request(Map.of("promptVersion", "v1"))
                         .build());
         Assert.assertFalse(pending.isReplayed());
-        jdbc.update("UPDATE hotspot_receipt SET updated_at = ? WHERE logical_key = ?",
+        jdbc.update("UPDATE runtime_llm_calls SET updated_at = ? WHERE logical_key = ?",
                 utc(Instant.now().minus(Duration.ofMinutes(11))), "fault:crash-call");
 
-        jdbc.update("UPDATE hotspot_job SET lease_expires_at = TIMESTAMPADD(SECOND, -1, NOW(3)) "
+        jdbc.update("UPDATE runtime_work_items SET lease_expires_at = TIMESTAMPADD(SECOND, -1, NOW(3)) "
                 + "WHERE id = ?", dead.getId());
         Assert.assertEquals(1, queue.recoverExpiredLeases());
         Assert.assertEquals("pending", jobStatus("crash-job"));
-        jdbc.update("UPDATE hotspot_job SET available_at = TIMESTAMPADD(SECOND, -1, NOW(3)) "
+        jdbc.update("UPDATE runtime_work_items SET available_at = TIMESTAMPADD(SECOND, -1, NOW(3)) "
                 + "WHERE id = ?", dead.getId());
 
         HotspotJobHandler crashingHandler = handler("collect",
@@ -336,7 +336,7 @@ public class FaultRecoveryFlowTest extends HotspotMySqlTestSupport {
                 Instant.now().minusSeconds(1));
         queue.enqueue("collect", "dup-job", Map.of("article", "a2"), 9, 5,
                 Instant.now().minusSeconds(1));
-        Assert.assertEquals(1, count("SELECT COUNT(*) FROM hotspot_job WHERE dedupe_key = 'dup-job'"));
+        Assert.assertEquals(1, count("SELECT COUNT(*) FROM runtime_work_items WHERE queue IS NOT NULL AND dedupe_key = 'dup-job'"));
 
         AtomicInteger sideEffects = new AtomicInteger();
         HotspotJobDispatcher dispatcher = new HotspotJobDispatcher(queue,
@@ -415,29 +415,29 @@ public class FaultRecoveryFlowTest extends HotspotMySqlTestSupport {
     }
 
     private static void backdateReceipt(String logicalKey, Duration age) {
-        jdbc.update("UPDATE hotspot_receipt SET updated_at = ? WHERE logical_key = ?",
+        jdbc.update("UPDATE runtime_llm_calls SET updated_at = ? WHERE logical_key = ?",
                 utc(Instant.now().minus(age)), logicalKey);
     }
 
     private static String receiptStatus(String logicalKey) {
-        return jdbc.queryForObject("SELECT status FROM hotspot_receipt WHERE logical_key = ?",
+        return jdbc.queryForObject("SELECT status FROM runtime_llm_calls WHERE logical_key = ?",
                 String.class, logicalKey);
     }
 
     private static int receiptAttempts(String logicalKey) {
         Integer attempts = jdbc.queryForObject(
-                "SELECT attempts FROM hotspot_receipt WHERE logical_key = ?",
+                "SELECT attempts FROM runtime_llm_calls WHERE logical_key = ?",
                 Integer.class, logicalKey);
         return attempts == null ? 0 : attempts;
     }
 
     private static String jobStatus(String dedupeKey) {
-        return jdbc.queryForObject("SELECT status FROM hotspot_job WHERE dedupe_key = ?",
+        return jdbc.queryForObject("SELECT status FROM runtime_work_items WHERE dedupe_key = ?",
                 String.class, dedupeKey);
     }
 
     private static String jobLastError(String dedupeKey) {
-        return jdbc.queryForObject("SELECT last_error FROM hotspot_job WHERE dedupe_key = ?",
+        return jdbc.queryForObject("SELECT last_error FROM runtime_work_items WHERE dedupe_key = ?",
                 String.class, dedupeKey);
     }
 

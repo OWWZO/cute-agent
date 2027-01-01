@@ -34,8 +34,8 @@ public class HotspotRetentionRepositoryAdapter implements HotspotRetentionReposi
     @Override
     public int deleteJobRuns(Instant normalBefore, Instant failedBefore) {
         return jdbc.update("""
-                DELETE FROM hotspot_job_run
-                WHERE status <> 'running' AND started_at < ?
+                DELETE FROM scheduler_job_runs
+                WHERE run_kind = 'job' AND status <> 'running' AND started_at < ?
                   AND (status <> 'failed' OR started_at < ?)
                 """, utc(normalBefore), utc(failedBefore));
     }
@@ -43,11 +43,12 @@ public class HotspotRetentionRepositoryAdapter implements HotspotRetentionReposi
     @Override
     public int deleteFetchRuns(Instant before) {
         return jdbc.update("""
-                DELETE f FROM hotspot_fetch_run f
+                DELETE f FROM scheduler_job_runs f
                 JOIN (SELECT source_id, MAX(started_at) max_started
-                        FROM hotspot_fetch_run GROUP BY source_id) latest
+                        FROM scheduler_job_runs WHERE run_kind = 'fetch'
+                        GROUP BY source_id) latest
                   ON latest.source_id = f.source_id
-                WHERE f.status <> 'running' AND f.started_at < ?
+                WHERE f.run_kind = 'fetch' AND f.status <> 'running' AND f.started_at < ?
                   AND f.started_at < latest.max_started
                 """, utc(before));
     }
@@ -69,14 +70,14 @@ public class HotspotRetentionRepositoryAdapter implements HotspotRetentionReposi
 
     @Override
     public int deleteEmbeddings(Instant before) {
-        return jdbc.update("DELETE FROM hotspot_embedding WHERE created_at < ?", utc(before));
+        return jdbc.update("DELETE FROM memory_embeddings WHERE kind IS NOT NULL AND created_at < ?", utc(before));
     }
 
     @Override
     public int compactDeliveryPayloads(Instant before) {
         return jdbc.update("""
-                UPDATE hotspot_delivery SET payload = JSON_OBJECT('_archived', true)
-                WHERE status IN ('sent', 'skipped')
+                UPDATE runtime_outbox SET payload = JSON_OBJECT('_archived', true)
+                WHERE projection_kind = 'hotspot_delivery' AND status IN ('sent', 'skipped')
                   AND COALESCE(sent_at, updated_at) < ?
                   AND payload IS NOT NULL
                   AND (JSON_EXTRACT(payload, '$._archived') IS NULL
@@ -86,18 +87,18 @@ public class HotspotRetentionRepositoryAdapter implements HotspotRetentionReposi
 
     @Override
     public int deleteExpiredDeliveryLeases(Instant now) {
-        return jdbc.update("DELETE FROM hotspot_delivery_lease WHERE expires_at < ?", utc(now));
+        return jdbc.update("DELETE FROM runtime_work_items WHERE work_class = 'delivery_lease' AND expires_at < ?", utc(now));
     }
 
     @Override
     public int deleteExpiredFeedbackBans(Instant now) {
-        return jdbc.update("DELETE FROM hotspot_feedback_ban WHERE expires_at IS NOT NULL AND expires_at < ?",
+        return jdbc.update("DELETE FROM feed_interaction_restrictions WHERE restriction_kind = 'feedback_ban' AND expires_at IS NOT NULL AND expires_at < ?",
                 utc(now));
     }
 
     @Override
     public int deleteExpiredFeedbackSubmissionStates(Instant now) {
-        return jdbc.update("DELETE FROM hotspot_feedback_submission_state WHERE expires_at < ?", utc(now));
+        return jdbc.update("DELETE FROM runtime_work_items WHERE work_class = 'feedback_submission' AND expires_at < ?", utc(now));
     }
 
     @Override
@@ -108,11 +109,11 @@ public class HotspotRetentionRepositoryAdapter implements HotspotRetentionReposi
     @Override
     public int compactReceiptResponses(Instant before, Instant collectionBefore) {
         int collections = jdbc.update("""
-                UPDATE hotspot_receipt
+                UPDATE runtime_llm_calls
                 SET response = JSON_OBJECT('_archived', true),
                     status = 'completed',
                     completed_at = COALESCE(completed_at, received_at, updated_at)
-                WHERE (
+                WHERE logical_key IS NOT NULL AND (
                     (status = 'completed' AND COALESCE(completed_at, created_at) < ?)
                     OR (status = 'received' AND COALESCE(received_at, updated_at) < ?
                         AND (service <> 'jina'
@@ -128,14 +129,14 @@ public class HotspotRetentionRepositoryAdapter implements HotspotRetentionReposi
                        OR JSON_EXTRACT(response, '$._archived') <> true)
                 """, utc(collectionBefore), utc(collectionBefore));
         int slimmed = jdbc.update("""
-                UPDATE hotspot_receipt
+                UPDATE runtime_llm_calls
                 SET response = CASE
                     WHEN JSON_CONTAINS_PATH(response, 'one', '$.content')
                         THEN JSON_OBJECT('content',
                             JSON_UNQUOTE(JSON_EXTRACT(response, '$.content')))
                     ELSE JSON_OBJECT('_archived', true)
                 END
-                WHERE status IN ('completed', 'received')
+                WHERE logical_key IS NOT NULL AND status IN ('completed', 'received')
                   AND COALESCE(completed_at, created_at) < ?
                   AND response IS NOT NULL
                   AND JSON_EXTRACT(response, '$._archived') IS NULL
@@ -200,7 +201,7 @@ public class HotspotRetentionRepositoryAdapter implements HotspotRetentionReposi
         int removed = 0;
         List<Map<String, Object>> rows = jdbc.queryForList("""
                 SELECT id, screenshot_key, forwarded_at, created_at
-                FROM hotspot_feedback WHERE screenshot_key IS NOT NULL
+                FROM feed_interactions WHERE screenshot_key IS NOT NULL
                 """);
         for (Map<String, Object> row : rows) {
             Instant forwardedAt = toInstant(row.get("forwarded_at"));
@@ -219,7 +220,7 @@ public class HotspotRetentionRepositoryAdapter implements HotspotRetentionReposi
             } catch (IOException ignored) {
                 // 文件删除失败仍清掉数据库引用
             }
-            jdbc.update("UPDATE hotspot_feedback SET screenshot_key = NULL WHERE id = ?",
+            jdbc.update("UPDATE feed_interactions SET screenshot_key = NULL WHERE id = ?",
                     ((Number) row.get("id")).longValue());
         }
         if (dir != null && Files.isDirectory(dir)) {

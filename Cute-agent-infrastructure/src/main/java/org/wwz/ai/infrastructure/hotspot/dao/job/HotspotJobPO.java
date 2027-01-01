@@ -1,5 +1,6 @@
 package org.wwz.ai.infrastructure.hotspot.dao.job;
 
+import com.baomidou.mybatisplus.annotation.IdType;
 import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
@@ -9,9 +10,9 @@ import org.wwz.ai.infrastructure.hotspot.dao.typehandler.JsonValueTypeHandler;
 import java.time.LocalDateTime;
 
 @Data
-@TableName(value = "hotspot_job", autoResultMap = true)
+@TableName(value = "runtime_work_items", autoResultMap = true)
 public class HotspotJobPO {
-    @TableId
+    @TableId(value = "legacy_id", type = IdType.AUTO)
     private Long id;
     private String queue;
     private String dedupeKey;

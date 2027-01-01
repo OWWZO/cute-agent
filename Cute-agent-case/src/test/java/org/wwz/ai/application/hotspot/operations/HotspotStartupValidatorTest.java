@@ -34,11 +34,11 @@ public class HotspotStartupValidatorTest {
     @Test
     public void missingTableBlocksStartupWithTableName() {
         Set<String> existing = new HashSet<>(HotspotStartupValidator.REQUIRED_TABLES);
-        existing.remove("hotspot_job");
+        existing.remove("runtime_work_items");
         when(checkPort.existingTables()).thenReturn(existing);
 
         IllegalStateException error = expectFailure();
-        Assert.assertTrue(error.getMessage().contains("hotspot_job"));
+        Assert.assertTrue(error.getMessage().contains("runtime_work_items"));
     }
 
     @Test

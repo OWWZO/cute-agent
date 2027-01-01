@@ -7,7 +7,7 @@ import lombok.Data;
 import java.time.LocalDateTime;
 
 @Data
-@TableName("hotspot_cache_version")
+@TableName("runtime_derived_versions")
 public class HotspotCacheVersionPO {
     @TableId
     private String scope;

@@ -26,7 +26,7 @@ public class HotspotDiscoveryPushStateRepositoryAdapter
     @Override
     public Optional<Object> find(String key) {
         List<String> rows = jdbc.queryForList(
-                "SELECT `value` FROM hotspot_discovery_push_state WHERE `key` = ?",
+                "SELECT `value` FROM user_preferences WHERE preference_scope = 'discovery_push' AND `key` = ?",
                 String.class, key);
         if (rows.isEmpty() || rows.get(0) == null) {
             return Optional.empty();
@@ -37,9 +37,14 @@ public class HotspotDiscoveryPushStateRepositoryAdapter
     @Override
     public void save(String key, Object value) {
         jdbc.update("""
-                INSERT INTO hotspot_discovery_push_state (`key`, `value`, updated_at)
-                VALUES (?, ?, UTC_TIMESTAMP(3))
-                ON DUPLICATE KEY UPDATE `value` = VALUES(`value`), updated_at = UTC_TIMESTAMP(3)
-                """, key, JSON.toJSONString(value));
+                INSERT INTO user_preferences
+                    (preference_id, owner_user_id, preference_key, preference_value_json,
+                     preference_scope, `key`, `value`, updated_at)
+                VALUES (UUID(), NULL, ?, CAST(? AS JSON), 'discovery_push', ?, CAST(? AS JSON),
+                        UTC_TIMESTAMP(3))
+                ON DUPLICATE KEY UPDATE `value` = VALUES(`value`),
+                    preference_value_json = VALUES(preference_value_json),
+                    updated_at = UTC_TIMESTAMP(3)
+                """, key, JSON.toJSONString(value), key, JSON.toJSONString(value));
     }
 }
