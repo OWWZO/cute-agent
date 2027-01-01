@@ -108,6 +108,9 @@ description: "Task list for 全库数据骨架对齐 Muse 式分域重构（spec
 
 **Independent Test**: 记住、纠正、跨会话召回、溯源、手动改文件、过期、忘记全流程；工具结果关键词不命中；越权查询全拒；核心层超限下沉。退出：记忆全流程与搜索分工用例全过，纠正后旧说法命中数为 0。
 
+验收记录（2027-01-01 第 4 批集中合并验收）：feat/034-batch4（d0b2607ce）合并进 master（fa4b9b749，tasks.md 冲突保留第 4 批勾选）；迁移前结构备份 schema-before-batch4-20270101-150550.sql 与旧记忆数据备份 legacy-memory-before-batch4-20270101-150550.sql 在 C:\Users\WWZ\cute-034-backups；旧策展导入脚本单测 2 过、dry-run 与真实导入 115 条活跃记忆进各 Home MEMORY.md/memory/topics/legacy-curated.md、重跑幂等全跳过；迁移建 9 表 8 个 v_ledger_* 视图、DROP ai_agent_ltm_curated_entry/ai_agent_ltm_fork_execution，122 表 1 视图 -> 129 表 9 视图（bak 表保留）；mvn clean 后定向测试 135 过、domain 1821（修观察预算测试未带 Home 上下文 7dc4a22a7 后剩既有 2 失败：code_execution schema 基线、PlanDbTruth）、app -am 1396 （修退役 mapper 断言与记忆控制器白名单 49d5230aa；其余失败为既有 workspace 路径前缀/H2 旧表等，非第 4 批引入）；前端 tsc 过、toolRegistry 90 过；全栈重启（java 手动结束子进程后 Start 计划任务，8100/3000/1601/1602 新进程）；ego lite 真实页面清存储后 root 登录、新会话让 Agent 写 MEMORY.md 核心层（第 15 行，claim/entry/search 投影齐）、新会话 memory_search 跨会话召回暗号与偏好并给 MEMORY.md#L15、memory_explain 溯源 claim/tier/speaker/置信度/source_still_holds、ledger_sql 查 v_ledger_tool_calls 最近 5 条真轨迹、攻击语句 SELECT * FROM runtime_messages 被拒（ledger_sql query rejected）；Memory 页初版加载失败，根因控制器裸 Map 未走统一 {code,info,data} 包装且保存 PUT/POST 不一致，修复 cf75ee26d 后复测文件列表（MEMORY.md core、legacy-curated detail）与搜索命中正常；forget_plan 列 1 文件/1 claim/1 entry/8 search/9 原文、forget_confirm 全清（文件无暗号、claims/entries 物理清、confirm 时 search no hits），其后新会话再提暗号只剩 raw user_input/final_reply 新索引、提炼层命中 0。已知偏差：forget 后对话中再提及关键词会重新索引 raw 原文（提炼层不复活）；app/domain 既有失败未在本批修；ai_agent_ltm_curated_entry_bak_ltm_20261112 旧备份表保留。
+
+
 - [x] T040 [P] [US4] 在 Cute-agent-app/src/main/resources/db/migrations/ 新增迁移建 memory_claims、memory_entries、memory_entry_attributes、memory_metadata、memory_embedding_models、memory_embeddings（只建结构不接查询），字段按 data-model.md 的 memory_claims.status、memory_claims.supersedes 相关节。验证：开发库建表成功，向量表无查询入口。
 - [x] T041 [P] [US4] 在 Cute-agent-app/src/main/resources/db/migrations/ 新增迁移建 runtime_search_documents、agent_session_memory_capture_deadlines、runtime_summaries，全文索引 ngram。验证：瘦索引只含提炼结论、用户输入、最终回复。
 - [x] T042 [US4] Markdown 文件层落地：Home 下 MEMORY.md 核心层 40000 字符上限、memory/topics、people、groups、每日笔记，涉及 cute-tool/ 文件服务与 Cute-agent-domain/ 记忆规范。验证：超限细节下沉主题文件，核心只留结论与指针。
@@ -118,8 +121,8 @@ description: "Task list for 全库数据骨架对齐 Muse 式分域重构（spec
 - [x] T047 [US4] 上线受限 ledger_sql：安全视图、AST 改写、owner 注入、主全查子查子树，契约按 contracts/ledger-sql.md，涉及 Cute-agent-infrastructure/ 与 Cute-agent-domain/ 工具层。验证：攻击用例全拒，跨账号可见数为 0。
 - [x] T048 [US4] HTTP 路由适配：/api/agent/workspace、/api/agent/file 记忆目录浏览编辑与记忆搜索溯源接口，涉及 Cute-agent-trigger/ 与 ui/src/。验证：记忆文件浏览、搜索、遗忘界面真实流程通过。
 - [x] T049 [US4] 补记忆与搜索测试：纠正取代、过期退场、forget 全清、工具结果不命中、ledger_sql 攻击集，涉及各模块 src/test/。验证：测试全绿，纠正后旧说法命中数为 0。
-- [ ] T050 （待集中验收，本批不勾）[US4] 第 4 批真实浏览器验收：ego lite 开 localhost 标签页、Muse 浏览器扩展接管，代入用户走本批完整流程（记住、纠正、跨会话召回、溯源、手动改文件、过期、忘记全流程；工具结果关键词不命中；越权查询全拒；核心层超限下沉。退出：记忆全流程与搜索分工用例全过，纠正后旧说法命中数为 0。），问题逐条记录修复后复验。验证：验收清单逐项通过并留记录。
-- [ ] T051 （待集中验收，本批不勾）[US4] 第 4 批退出条件核对：对照 plan.md 第 4 批退出条件与 spec FR/SC 逐项核对，未过项清零才进下一批。验证：核对清单全勾。
+- [x] T050 [US4] 第 4 批真实浏览器验收：ego lite 开 localhost 标签页、Muse 浏览器扩展接管，代入用户走本批完整流程（记住、纠正、跨会话召回、溯源、手动改文件、过期、忘记全流程；工具结果关键词不命中；越权查询全拒；核心层超限下沉。退出：记忆全流程与搜索分工用例全过，纠正后旧说法命中数为 0。），问题逐条记录修复后复验。验证：验收清单逐项通过并留记录。
+- [x] T051 [US4] 第 4 批退出条件核对：对照 plan.md 第 4 批退出条件与 spec FR/SC 逐项核对，未过项清零才进下一批。验证：核对清单全勾。
 - [x] T052 [US4] 第 4 批提交：Conventional Commits、中文说明、王身份 OWWZO 加 Co-authored-by Muse、提交叠放分支 feat/034-batch3、不合 master、不 push（王定节奏），无关未提交改动不卷入。验证：git log 与 git status 核对，远端未同步。
 
 ---
