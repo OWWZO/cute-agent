@@ -341,9 +341,9 @@ CREATE TABLE IF NOT EXISTS feed_surface_state (
     state_json    JSON         NULL COMMENT '展示状态',
     sort_no       INT          NOT NULL DEFAULT 0 COMMENT '排序',
     updated_at    DATETIME(3)  NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
-    article_id   VARCHAR(80)  NULL COMMENT '扩展列：热点精选文章',
+    article_id   VARCHAR(80)  CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL COMMENT '扩展列：热点精选文章',
     in_set       TINYINT(1)   NULL COMMENT '扩展列：热点精选是否在集',
-    payload_hash CHAR(64)     NULL COMMENT '扩展列：热点精选载荷摘要',
+    payload_hash CHAR(64)     CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL COMMENT '扩展列：热点精选载荷摘要',
     last_seq     BIGINT       NULL COMMENT '扩展列：热点精选账本序号',
     UNIQUE KEY uk_feed_surface_state_article (article_id),
     KEY idx_feed_surface_state_selected (surface_key, in_set, article_id),
@@ -820,7 +820,7 @@ CREATE TABLE IF NOT EXISTS feed_content_variants (
     UNIQUE KEY uk_feed_content_variants_tweet (tweet_id),
     KEY idx_feed_content_variants_kind_updated (variant_kind, updated_at),
     KEY idx_feed_content_variants_source (source_kind, source_key, locale, variant_kind)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='内容变体：翻译/英文文案/引用帖译文（spec 034 第8批）';
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='内容变体：翻译/英文文案/引用帖译文（spec 034 第8批）';
 
 CREATE TABLE IF NOT EXISTS feed_analyses (
     analysis_uuid CHAR(36) NOT NULL DEFAULT (UUID()) COMMENT 'canonical UUID',

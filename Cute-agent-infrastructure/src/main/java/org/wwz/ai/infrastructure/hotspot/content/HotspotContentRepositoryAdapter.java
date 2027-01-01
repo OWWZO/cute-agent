@@ -190,7 +190,7 @@ public class HotspotContentRepositoryAdapter
                     SELECT 1 FROM runtime_work_items j
                     WHERE j.queue IN ('events.group', 'events.group-signal')
                       AND j.status IN ('pending', 'running')
-                      AND j.dedupe_key IN (CONCAT('group:', a.id, ':', a.revision),
+                      AND j.dedupe_key COLLATE utf8mb4_0900_ai_ci IN (CONCAT('group:', a.id, ':', a.revision),
                                            CONCAT('article:', a.id, ':', a.revision, ':group-signal'),
                                            a.id))
                   AND (
