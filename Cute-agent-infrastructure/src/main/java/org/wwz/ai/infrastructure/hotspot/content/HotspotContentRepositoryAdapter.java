@@ -236,7 +236,7 @@ public class HotspotContentRepositoryAdapter
                     SELECT 1 FROM runtime_work_items j
                     WHERE j.queue IN ('content.analyze', 'content.extract-body', 'events.group-signal')
                       AND j.status IN ('pending', 'running')
-                      AND j.dedupe_key IN (CONCAT('article:', a.id, ':', a.revision, ':analyze'),
+                      AND j.dedupe_key COLLATE utf8mb4_0900_ai_ci IN (CONCAT('article:', a.id, ':', a.revision, ':analyze'),
                                            CONCAT('article:', a.id, ':', a.revision, ':extract'),
                                            CONCAT('article:', a.id, ':', a.revision, ':group-signal')))
                 ORDER BY a.discovered_at ASC, a.id ASC
