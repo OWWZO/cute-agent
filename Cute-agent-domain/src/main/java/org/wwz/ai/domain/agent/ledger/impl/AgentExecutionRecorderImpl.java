@@ -184,6 +184,7 @@ public class AgentExecutionRecorderImpl implements AgentExecutionRecorder {
             // run 是整条执行账本的根事实，必须先落库，后续 LLM、tool 和 artifact 才能挂载到 runId。
             inserted = executionLedgerWriteRepository.insertRun(entity);
         } catch (Exception e) {
+            log.error("createRun insertRun failed requestId={} sessionId={}", record.getRequestId(), record.getSessionId(), e);
             // 并发请求可能越过先查窗口：唯一索引拒绝重复插入后，再按 requestId 回查；
             // 同会话则确定性复用，跨会话或查不到则失败，不再依赖驱动受影响行数猜结果。
             DialogueRun raced = queryRunByRequestIdQuietly(record.getRequestId());

@@ -3,6 +3,7 @@ package org.wwz.ai.domain.agent.runtime.cancel;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 import org.wwz.ai.domain.agent.ledger.ISubagentLedgerRepository;
 import org.wwz.ai.domain.agent.ledger.model.ExecutionLedgerConstants;
@@ -30,6 +31,7 @@ public class DefaultRunCanceller implements RunCanceller {
     private final ObjectProvider<RunSettlementService> settlementProvider;
     private final ObjectProvider<ISubagentLedgerRepository> subagentLedgerProvider;
 
+    @Autowired
     public DefaultRunCanceller(ActiveAgentRunRegistry activeRunRegistry,
                                ObjectProvider<RunSettlementService> settlementProvider,
                                ObjectProvider<ISubagentLedgerRepository> subagentLedgerProvider) {

@@ -77,23 +77,15 @@
     <!-- 子 Agent 请求因果：父请求取派发账本，根请求沿父链上溯一跳（父行已写 root）。 -->
     <update id="updateRequestCausality">
         UPDATE runtime_requests r
-        SET r.parent_request_id = (
-                SELECT sp.parent_request_id FROM agent_subagent_spawns sp
-                WHERE sp.child_session_id = r.session_id
-                  AND sp.parent_request_id IS NOT NULL
-                ORDER BY sp.run_no DESC LIMIT 1),
-            r.root_request_id = COALESCE(
-                (SELECT parent.root_request_id FROM runtime_requests parent
-                  WHERE parent.request_id = (
-                      SELECT sp2.parent_request_id FROM agent_subagent_spawns sp2
-                      WHERE sp2.child_session_id = r.session_id
-                        AND sp2.parent_request_id IS NOT NULL
-                      ORDER BY sp2.run_no DESC LIMIT 1)),
-                (SELECT sp3.parent_request_id FROM agent_subagent_spawns sp3
-                  WHERE sp3.child_session_id = r.session_id
-                    AND sp3.parent_request_id IS NOT NULL
-                  ORDER BY sp3.run_no DESC LIMIT 1),
-                r.root_request_id)
+        LEFT JOIN (
+            SELECT sp.child_session_id, sp.parent_request_id,
+                   ROW_NUMBER() OVER (PARTITION BY sp.child_session_id ORDER BY sp.run_no DESC) AS rn
+            FROM agent_subagent_spawns sp
+            WHERE sp.parent_request_id IS NOT NULL
+        ) latest ON latest.child_session_id = r.session_id AND latest.rn = 1
+        LEFT JOIN runtime_requests parent ON parent.request_id = latest.parent_request_id
+        SET r.parent_request_id = latest.parent_request_id,
+            r.root_request_id = COALESCE(parent.root_request_id, latest.parent_request_id, r.root_request_id)
         WHERE r.request_id = #{requestId}
     </update>
 
