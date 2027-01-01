@@ -108,8 +108,13 @@ const TOOL_LABELS: Record<string, string> = {
   recall_schema: "召回数据",
   get_model_schema: "表结构",
   skills_search: "技能搜索",
-  memory: "记忆",
-  session_search: "会话检索",
+  memory_search: "记忆检索",
+  memory_get: "读取记忆",
+  memory_explain: "记忆溯源",
+  chat_read_messages: "读取会话",
+  forget_plan: "遗忘计划",
+  forget_confirm: "确认遗忘",
+  ledger_sql: "轨迹查询",
   get_ui_components: "UI 组件",
   image_generation: "生成图片",
   multimodal_agent: "多模态检索",
@@ -379,40 +384,32 @@ export function toolSummary(
         const server = str(d.server)?.trim();
         return server ? c(`服务 ${server}`) : "列出全部 MCP 资源";
       }
-      case "memory": {
-        const operations = Array.isArray(d.operations) ? d.operations : null;
-        if (operations && operations.length > 0) {
-          return c(`批量记忆 · ${operations.length} 项`);
-        }
-        const action = str(d.action)?.trim().toLowerCase();
-        const target = str(d.target)?.trim().toLowerCase();
-        const actionLabel =
-          action === "add"
-            ? "新增记忆"
-            : action === "replace"
-              ? "替换记忆"
-              : action === "remove"
-                ? "删除记忆"
-                : "记忆操作";
-        const targetLabel =
-          target === "user"
-            ? "用户画像"
-            : target === "curated"
-              ? "Agent 笔记"
-              : "";
-        return targetLabel ? c(`${actionLabel} · ${targetLabel}`) : actionLabel;
+      case "memory_search": {
+        const queries = Array.isArray(d.queries) ? d.queries : null;
+        const first = queries && queries.length > 0 ? str(queries[0])?.trim() : undefined;
+        return first ? c(`搜索记忆 ${first}`) : "搜索记忆";
       }
-      case "session_search": {
+      case "memory_get": {
+        const path = str(d.path)?.trim();
+        return path ? c(`读取 ${path}`) : "读取记忆文件";
+      }
+      case "memory_explain": {
+        const target = str(d.target)?.trim();
+        return target ? c(`溯源 ${target}`) : "记忆溯源";
+      }
+      case "chat_read_messages": {
+        const chatId = str(d.chat_id)?.trim();
+        return chatId ? c(`读取会话 ${chatId}`) : "读取会话消息";
+      }
+      case "forget_plan": {
         const query = str(d.query)?.trim();
-        const sessionId = str(d.session_id)?.trim();
-        const around = num(d.around_message_id);
-        if (around !== undefined) {
-          return c(`定位会话消息 #${around}`);
-        }
-        if (query && sessionId) return c(`在会话内搜索 ${query}`);
-        if (query) return c(`搜索 ${query}`);
-        if (sessionId) return c(`读取会话 ${sessionId}`);
-        return "浏览最近会话";
+        return query ? c(`遗忘计划 · ${query}`) : "生成遗忘计划";
+      }
+      case "forget_confirm": {
+        return "确认遗忘";
+      }
+      case "ledger_sql": {
+        return "查询执行轨迹";
       }
       case "run_sql": {
         return d.dryRun === true ? "校验 SQL 执行计划" : "执行只读查询";

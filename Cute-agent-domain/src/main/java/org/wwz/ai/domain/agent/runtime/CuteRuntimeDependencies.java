@@ -35,10 +35,9 @@ import org.wwz.ai.domain.agent.runtime.tasklist.TasklistPersistencePort;
 import org.wwz.ai.domain.agent.memory.SessionContextCompactionService;
 import org.wwz.ai.domain.agent.memory.SessionContextChainService;
 import org.wwz.ai.domain.agent.memory.ltm.BackgroundReviewService;
-import org.wwz.ai.domain.agent.memory.ltm.CuratedMemoryStore;
+import org.wwz.ai.domain.agent.memory.file.MemoryIndexPort;
 import org.wwz.ai.domain.agent.memory.ltm.LtmManager;
 import org.wwz.ai.domain.agent.memory.ltm.MemoryFlushService;
-import org.wwz.ai.domain.agent.memory.ltm.SessionSearchService;
 import org.wwz.ai.domain.agent.cute.config.CuteConfig;
 import org.wwz.ai.domain.agent.image.service.IImageGenerationExecutionKernel;
 import org.wwz.ai.types.agent.config.CodeModeProperties;
@@ -151,11 +150,8 @@ public class CuteRuntimeDependencies {
     /** 可选：长期记忆编排（策展 + 深度 Provider） */
     LtmManager ltmManager;
 
-    /** 可选：用户级策展记忆存储 */
-    CuratedMemoryStore curatedMemoryStore;
-
-    /** 可选：情节按需检索（ledger） */
-    SessionSearchService sessionSearchService;
+    /** 可选：长期记忆文件层 + 索引端口（spec 034 第 4 批） */
+    MemoryIndexPort memoryIndexPort;
 
     /** 可选：进程内数据查询（run_sql 工具直连，不走 HTTP） */
     DataAgentQueryService dataAgentQueryService;
@@ -390,12 +386,8 @@ public class CuteRuntimeDependencies {
         return ltmManager;
     }
 
-    public CuratedMemoryStore getOptionalCuratedMemoryStore() {
-        return curatedMemoryStore;
-    }
-
-    public SessionSearchService getOptionalSessionSearchService() {
-        return sessionSearchService;
+    public MemoryIndexPort getOptionalMemoryIndexPort() {
+        return memoryIndexPort;
     }
 
     public DataAgentQueryService getOptionalDataAgentQueryService() {

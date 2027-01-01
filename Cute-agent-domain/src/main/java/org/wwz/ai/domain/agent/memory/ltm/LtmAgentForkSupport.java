@@ -15,8 +15,8 @@ import org.wwz.ai.domain.agent.runtime.tool.mcp.model.McpToolInfo;
 import org.wwz.ai.domain.agent.runtime.printer.LogPrinter;
 import org.wwz.ai.domain.agent.runtime.tool.BaseTool;
 import org.wwz.ai.domain.agent.runtime.tool.ToolCollection;
-import org.wwz.ai.domain.agent.runtime.tool.common.MemoryTool;
-import org.wwz.ai.domain.agent.runtime.tool.contract.ToolNameAliases;
+import org.wwz.ai.domain.agent.adapter.port.HomeFileClient;
+import org.wwz.ai.domain.agent.memory.file.MemoryPaths;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -35,7 +35,7 @@ import java.util.concurrent.ThreadPoolExecutor;
  * LTM fork：对齐 Hermes background_review 前缀缓存策略。
  * <ul>
  *   <li>system 原样复用父 frozen prompt（不追加 fork directive）</li>
- *   <li>tools[] schema 与父全量一致（runtime whitelist 只放行 memory）</li>
+ *   <li>tools[] schema 与父全量一致（runtime whitelist 只放行 workspace 文件工具）</li>
  *   <li>历史 messages 前缀重放；review/flush 指令仅作为尾部 user</li>
  * </ul>
  */
@@ -65,36 +65,7 @@ public final class LtmAgentForkSupport {
     private LtmAgentForkSupport() {
     }
 
-    /**
-     * @deprecated 使用 {@link #runParityFork}；保留签名以免外部编译断裂。
-     */
-    @Deprecated
-    public static LtmForkRunResult runMemoryOnlyFork(CuteRuntimeDependencies deps,
-                                                    CuratedMemoryStore store,
-                                                    LtmOwner owner,
-                                                    String sessionId,
-                                                    String parentRequestId,
-                                                    String parentSystemPrompt,
-                                                    List<Message> conversationSnapshot,
-                                                    String userDirective,
-                                                    int maxSteps,
-                                                    long timeoutSeconds,
-                                                    String forkLabel) {
-        return runParityFork(
-                deps,
-                store,
-                owner,
-                sessionId,
-                parentRequestId,
-                LtmForkParity.of(parentSystemPrompt, null, conversationSnapshot),
-                userDirective,
-                maxSteps,
-                timeoutSeconds,
-                forkLabel);
-    }
-
     public static LtmForkRunResult runParityFork(CuteRuntimeDependencies deps,
-                                                CuratedMemoryStore store,
                                                 LtmOwner owner,
                                                 String sessionId,
                                                 String parentRequestId,
@@ -103,8 +74,8 @@ public final class LtmAgentForkSupport {
                                                 int maxSteps,
                                                 long timeoutSeconds,
                                                 String forkLabel) {
-        if (deps == null || store == null || owner == null) {
-            return LtmForkRunResult.skipped("deps-or-store-or-owner-null");
+        if (deps == null || owner == null) {
+            return LtmForkRunResult.skipped("deps-or-owner-null");
         }
         if (parity == null) {
             return LtmForkRunResult.skipped("parity-null");
@@ -119,7 +90,6 @@ public final class LtmAgentForkSupport {
         final String sid = sessionId;
         final String reqId = parentRequestId;
         final LtmOwner forkOwner = owner;
-        final CuratedMemoryStore forkStore = store;
         final CuteRuntimeDependencies forkDeps = deps;
         final LtmForkParity forkParity = parity;
         final String forkRequestId = StringUtils.defaultIfBlank(reqId, "ltm") + "-" + label;
@@ -128,9 +98,9 @@ public final class LtmAgentForkSupport {
         // 超时不仅中断线程，还要置协作取消：底层模型/SSE 不响应中断时，
         // Agent 在下一步检查会看到取消标记，停止继续向共享记忆库写入。
         RunCancellation forkCancellation = new RunCancellation();
-        Map<String, CuratedMemoryEntry> beforeMap;
+        Map<String, String> beforeMap;
         try {
-            beforeMap = snapshotActiveEntries(forkStore, forkOwner);
+            beforeMap = snapshotMemoryLines(forkDeps, forkOwner);
         } catch (Exception e) {
             // 快照失败不能继续跑：否则 after 成功时会把所有既有条目误判成「本轮新增」。
             return LtmForkRunResult.failed(forkRequestId, label, 0,
@@ -153,6 +123,7 @@ public final class LtmAgentForkSupport {
                     .skipMemory(false)
                     .ltmSideEffectsDisabled(true)
                     .compactionSuppressed(true)
+                    .userId(forkOwner.getId())
                     .ltmOwner(forkOwner)
                     .ltmMemoryContext(null)
                     .toolDispatchWhitelist(forkParity.getDispatchWhitelist())
@@ -178,7 +149,7 @@ public final class LtmAgentForkSupport {
                 agent.setSystemPrompt(forkParity.getFrozenSystemPrompt());
             }
             agent.run(directive);
-            Map<String, CuratedMemoryEntry> afterMap = snapshotActiveEntries(forkStore, forkOwner);
+            Map<String, String> afterMap = snapshotMemoryLines(forkDeps, forkOwner);
             String writtenJson = buildWrittenEntriesJson(beforeMap, afterMap);
             int applied = countAdded(beforeMap, afterMap);
             return LtmForkRunResult.builder()
@@ -236,7 +207,8 @@ public final class LtmAgentForkSupport {
     }
 
     /**
-     * 复制父 tools 映射（schema 对齐），再 bind 到 fork context；保证 memory 可执行。
+     * 复制父 tools 映射（schema 对齐），再 bind 到 fork context；
+     * fork 工具池即父池中的 workspace 文件工具（whitelist 在执行层收敛）。
      */
     public static ToolCollection copyParentToolsForFork(ToolCollection parent, AgentContext child) {
         ToolCollection copy = new ToolCollection();
@@ -261,42 +233,54 @@ public final class LtmAgentForkSupport {
                 copy.setDeferredToolCatalog(parent.getDeferredToolCatalog());
             }
         }
-        if (copy.getTool(ToolNameAliases.MEMORY) == null) {
-            MemoryTool memoryTool = new MemoryTool();
-            copy.addTool(memoryTool);
-        }
         // 工具全部无状态：context 由 execute(input, context) 传入，只需绑 collection 自身。
         copy.setAgentContext(child);
         return copy;
     }
 
-    private static Map<String, CuratedMemoryEntry> snapshotActiveEntries(CuratedMemoryStore store, LtmOwner owner) {
-        Map<String, CuratedMemoryEntry> out = new LinkedHashMap<>();
-        if (store == null || owner == null) {
+    /**
+     * 记忆文件行快照：MEMORY.md + memory/topics/*.md 的非空行集合，
+     * 用于估算 fork 本轮新增条目（文件层为真相源，spec 034 第 4 批）。
+     * Home 不可用时返回空快照（applied 估算为 0，不阻断 fork）。
+     */
+    private static Map<String, String> snapshotMemoryLines(CuteRuntimeDependencies deps,
+                                                           LtmOwner owner) {
+        Map<String, String> out = new LinkedHashMap<>();
+        HomeFileClient client = deps == null ? null : deps.getOptionalHomeFileClient();
+        if (client == null || !client.isAvailable() || owner == null) {
             return out;
         }
-        // 失败必须上抛：部分快照会让 buildWrittenEntriesJson/countAdded 产出错误的 diff。
-        for (CuratedMemoryScope scope : List.of(CuratedMemoryScope.USER, CuratedMemoryScope.CURATED)) {
-            List<CuratedMemoryEntry> rows = store.listActive(owner, scope);
-            if (rows == null) {
-                continue;
+        List<String> paths = new ArrayList<>(List.of(MemoryPaths.CORE_PATH));
+        try {
+            HomeFileClient.HomeGlob glob = client.glob(owner.getId(),
+                    "memory/topics/*.md", "", "", 100);
+            if (glob != null && glob.filenames() != null) {
+                paths.addAll(glob.filenames());
             }
-            if (rows.size() >= CuratedMemoryStore.DEFAULT_LIST_LIMIT) {
-                log.warn("ltm fork snapshot reached limit owner={} scope={} limit={}",
-                        owner, scope, CuratedMemoryStore.DEFAULT_LIST_LIMIT);
-            }
-            for (CuratedMemoryEntry e : rows) {
-                if (e == null || StringUtils.isBlank(e.getContent())) {
+        } catch (RuntimeException e) {
+            log.debug("ltm fork snapshot glob failed: {}", e.toString());
+        }
+        for (String path : paths) {
+            try {
+                HomeFileClient.HomeRead read = client.read(owner.getId(), path, "",
+                        HomeFileClient.ReadOptions.bytes(0, 1024L * 1024));
+                if (read == null || !read.exists() || read.content() == null) {
                     continue;
                 }
-                String scopeCode = e.getScope() == null ? scope.getCode() : e.getScope().getCode();
-                out.put(scopeCode + "\u0001" + e.getContent().trim(), e);
+                for (String line : read.content().split("\n")) {
+                    String trimmed = line.trim();
+                    if (trimmed.startsWith("- ") || trimmed.startsWith("* ")) {
+                        out.put(path + "\u0001" + trimmed, trimmed);
+                    }
+                }
+            } catch (RuntimeException e) {
+                log.debug("ltm fork snapshot read failed path={}: {}", path, e.toString());
             }
         }
         return out;
     }
 
-    private static int countAdded(Map<String, CuratedMemoryEntry> before, Map<String, CuratedMemoryEntry> after) {
+    private static int countAdded(Map<String, String> before, Map<String, String> after) {
         if (after == null || after.isEmpty()) {
             return 0;
         }
@@ -310,26 +294,24 @@ public final class LtmAgentForkSupport {
         return n;
     }
 
-    private static String buildWrittenEntriesJson(Map<String, CuratedMemoryEntry> before,
-                                                 Map<String, CuratedMemoryEntry> after) {
+    private static String buildWrittenEntriesJson(Map<String, String> before,
+                                                  Map<String, String> after) {
         JSONArray added = new JSONArray();
         JSONArray removed = new JSONArray();
         Set<String> beforeKeys = before == null ? Set.of() : before.keySet();
         Set<String> afterKeys = after == null ? Set.of() : after.keySet();
         if (after != null) {
-            for (Map.Entry<String, CuratedMemoryEntry> e : after.entrySet()) {
-                if (beforeKeys.contains(e.getKey())) {
-                    continue;
+            for (Map.Entry<String, String> e : after.entrySet()) {
+                if (!beforeKeys.contains(e.getKey())) {
+                    added.add(toEntryJson(e.getKey()));
                 }
-                added.add(toEntryJson(e.getValue(), e.getKey()));
             }
         }
         if (before != null) {
-            for (Map.Entry<String, CuratedMemoryEntry> e : before.entrySet()) {
-                if (afterKeys.contains(e.getKey())) {
-                    continue;
+            for (Map.Entry<String, String> e : before.entrySet()) {
+                if (!afterKeys.contains(e.getKey())) {
+                    removed.add(toEntryJson(e.getKey()));
                 }
-                removed.add(toEntryJson(e.getValue(), e.getKey()));
             }
         }
         JSONObject root = new JSONObject(true);
@@ -340,18 +322,14 @@ public final class LtmAgentForkSupport {
         return root.toJSONString();
     }
 
-    private static JSONObject toEntryJson(CuratedMemoryEntry e, String key) {
+    private static JSONObject toEntryJson(String key) {
         JSONObject o = new JSONObject(true);
-        if (e != null) {
-            o.put("id", e.getId());
-            o.put("scope", e.getScope() == null ? null : e.getScope().getCode());
-            o.put("content", e.getContent());
-            o.put("write_origin", e.getWriteOrigin());
-            o.put("source_request_id", e.getSourceRequestId());
-        } else if (key != null && key.contains("\u0001")) {
+        if (key != null && key.contains("\u0001")) {
             int i = key.indexOf('\u0001');
-            o.put("scope", key.substring(0, i));
+            o.put("path", key.substring(0, i));
             o.put("content", key.substring(i + 1));
+        } else {
+            o.put("content", key);
         }
         return o;
     }

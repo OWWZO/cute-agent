@@ -7,7 +7,7 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
 import org.wwz.ai.domain.agent.ledger.IExecutionLedgerReadRepository;
 import org.wwz.ai.domain.agent.ledger.entity.DialogueSession;
-import org.wwz.ai.domain.agent.memory.ltm.CuratedMemoryStore;
+import org.wwz.ai.domain.agent.memory.file.MemoryIndexPort;
 import org.wwz.ai.domain.agent.memory.ltm.LtmAgentForkSupport;
 import org.wwz.ai.domain.agent.memory.ltm.LtmForkExecutionEvent;
 import org.wwz.ai.domain.agent.memory.ltm.LtmForkParity;
@@ -19,7 +19,6 @@ import org.wwz.ai.domain.agent.memory.ltm.MemoryFlushService;
 import org.wwz.ai.domain.agent.runtime.CuteRuntimeDependencies;
 import org.wwz.ai.domain.agent.runtime.dto.Message;
 import org.wwz.ai.domain.agent.runtime.tool.ToolCollection;
-import org.wwz.ai.infrastructure.dao.cute.ILtmForkExecutionDao;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -35,9 +34,8 @@ import java.util.concurrent.ConcurrentHashMap;
 public class MemoryFlushServiceImpl implements MemoryFlushService {
 
     private final ObjectProvider<CuteRuntimeDependencies> runtimeDependenciesProvider;
-    private final ObjectProvider<CuratedMemoryStore> curatedMemoryStoreProvider;
+    private final ObjectProvider<MemoryIndexPort> memoryIndexPortProvider;
     private final ObjectProvider<IExecutionLedgerReadRepository> ledgerReadRepositoryProvider;
-    private final ObjectProvider<ILtmForkExecutionDao> ltmForkExecutionDaoProvider;
 
     private final Set<String> flushedRequests = ConcurrentHashMap.newKeySet();
 
@@ -97,11 +95,10 @@ public class MemoryFlushServiceImpl implements MemoryFlushService {
                 recordSkip(sessionId, requestId, resolvedOwner, messagesAboutToCompact, "min-turns", userTurns);
                 return FlushResult.ofSkipped();
             }
-            CuratedMemoryStore store = curatedMemoryStoreProvider.getIfAvailable();
             CuteRuntimeDependencies deps = runtimeDependenciesProvider.getIfAvailable();
-            if (store == null || deps == null) {
+            if (deps == null) {
                 recordSkip(sessionId, requestId, resolvedOwner, messagesAboutToCompact,
-                        store == null ? "store-null" : "deps-null", userTurns);
+                        "deps-null", userTurns);
                 return FlushResult.ofSkipped();
             }
 
@@ -112,7 +109,6 @@ public class MemoryFlushServiceImpl implements MemoryFlushService {
                     sessionId, userTurns, snapshot.size(), parity.hasSystemPrompt(), parity.hasParentTools());
             LtmForkRunResult result = LtmAgentForkSupport.runParityFork(
                     deps,
-                    store,
                     resolvedOwner,
                     sessionId,
                     requestId,
@@ -195,15 +191,38 @@ public class MemoryFlushServiceImpl implements MemoryFlushService {
                 .deleted(0);
     }
 
+    /** fork 执行记录改走 runtime_work_items（work_class=memory_capture）。 */
     private void persist(LtmForkExecutionEvent event) {
         try {
-            ILtmForkExecutionDao dao = ltmForkExecutionDaoProvider.getIfAvailable();
-            if (dao == null || event == null) {
+            MemoryIndexPort port = memoryIndexPortProvider.getIfAvailable();
+            if (port == null || event == null) {
                 return;
             }
-            dao.insertEvent(event);
+            String state = switch (event.getStatus() == null ? 0 : event.getStatus()) {
+                case LtmForkExecutionEvent.STATUS_SUCCESS -> "completed";
+                case LtmForkExecutionEvent.STATUS_SKIPPED -> "cancelled";
+                default -> "failed";
+            };
+            java.util.Map<String, Object> detail = new java.util.LinkedHashMap<>();
+            detail.put("fork_kind", event.getForkKind());
+            detail.put("fork_request_id", event.getForkRequestId());
+            detail.put("skip_reason", event.getSkipReason());
+            detail.put("owner_type", event.getOwnerType());
+            detail.put("user_turns", event.getUserTurns());
+            detail.put("snapshot_message_count", event.getSnapshotMessageCount());
+            detail.put("max_steps", event.getMaxSteps());
+            detail.put("timeout_seconds", event.getTimeoutSeconds());
+            detail.put("duration_ms", event.getDurationMs());
+            detail.put("entries_before", event.getEntriesBefore());
+            detail.put("entries_after", event.getEntriesAfter());
+            detail.put("applied_count", event.getAppliedCount());
+            detail.put("error_message", event.getErrorMessage());
+            detail.put("written_entries", event.getDetailJson());
+            port.recordForkWork(event.getOwnerId(), event.getSessionId(),
+                    event.getTriggerRequestId(), event.getForkKind(), state,
+                    com.alibaba.fastjson.JSON.toJSONString(detail), event.getDurationMs());
         } catch (Exception e) {
-            log.warn("record ltm fork flush event failed sessionId={}: {}",
+            log.warn("record ltm fork work item failed sessionId={}: {}",
                     event == null ? null : event.getSessionId(), e.toString());
         }
     }

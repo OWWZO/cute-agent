@@ -26,6 +26,7 @@ const FeaturedConversationDetail = React.lazy(
   () => import('@/pages/FeaturedConversationDetail')
 );
 const NotFound = React.lazy(() => import('@/components/NotFound'));
+const MemoryPage = React.lazy(() => import('@/pages/Memory'));
 const AuthPage = React.lazy(() => import('@/pages/Auth'));
 const HotspotAgentConnect = React.lazy(
   () => import('@/pages/Hotspot/Public/AgentConnect')
@@ -198,7 +199,19 @@ const router = createBrowserRouter([
             <RequireAuth />
           </Suspense>
         ),
-        children: [{ index: true, element: <Home /> }],
+        children: [
+          { index: true, element: <Home /> },
+          {
+            path: ROUTES.MEMORY,
+            element: (
+              <Suspense fallback={<Loading loading={true} branded className="h-full" />}>
+                <RouteEnter>
+                <MemoryPage />
+                </RouteEnter>
+              </Suspense>
+            ),
+          },
+        ],
       },
       {
         path: ROUTES.LOGIN,

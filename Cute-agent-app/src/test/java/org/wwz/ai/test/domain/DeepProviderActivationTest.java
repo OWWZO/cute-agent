@@ -6,9 +6,10 @@ import org.wwz.ai.domain.agent.memory.ltm.LtmManager;
 import org.wwz.ai.domain.agent.memory.ltm.LtmOwner;
 import org.wwz.ai.domain.agent.memory.ltm.MemoryContextFence;
 import org.wwz.ai.infrastructure.memory.BuiltinMemoryProvider;
-import org.wwz.ai.infrastructure.memory.InMemoryCuratedMemoryStore;
 import org.wwz.ai.infrastructure.memory.holographic.HolographicMemoryProvider;
 import org.wwz.ai.infrastructure.memory.openviking.OpenVikingMemoryProvider;
+
+import org.springframework.beans.factory.support.DefaultListableBeanFactory;
 
 import java.util.Map;
 
@@ -16,9 +17,11 @@ public class DeepProviderActivationTest {
 
     @Test
     public void holographicPrefetchAndSingleExternal() {
-        InMemoryCuratedMemoryStore store = new InMemoryCuratedMemoryStore();
+        DefaultListableBeanFactory beanFactory = new DefaultListableBeanFactory();
         LtmManager manager = new LtmManager(200);
-        Assert.assertTrue(manager.addProvider(new BuiltinMemoryProvider(store)));
+        Assert.assertTrue(manager.addProvider(new BuiltinMemoryProvider(
+                        beanFactory.getBeanProvider(org.wwz.ai.domain.agent.memory.file.MemoryIndexPort.class),
+                        beanFactory.getBeanProvider(org.wwz.ai.domain.agent.adapter.port.HomeFileClient.class))));
         HolographicMemoryProvider holo = new HolographicMemoryProvider();
         Assert.assertTrue(manager.addProvider(holo));
         Assert.assertFalse(manager.addProvider(new OpenVikingMemoryProvider("")));

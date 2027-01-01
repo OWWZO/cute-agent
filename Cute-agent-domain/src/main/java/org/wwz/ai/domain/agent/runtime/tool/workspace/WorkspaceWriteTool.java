@@ -147,6 +147,11 @@ public class WorkspaceWriteTool extends AbstractWorkspacePathTool {
                     "Use a concrete file path inside the workspace, or skills/<name>/...");
         }
         String logical = stat.path();
+        if (memoryWriteDenied(context, logical)) {
+            return argumentError("memory_write_denied",
+                    org.wwz.ai.domain.agent.memory.ltm.LtmMemoryGuard.deniedMessage(),
+                    "Long-term memory files are writable only by the main agent and memory forks.");
+        }
         String agentPath = logicalToAgentPath(logical, context);
         if (stat.isDir()) {
             return argumentError("write_path_is_directory",
@@ -199,6 +204,9 @@ public class WorkspaceWriteTool extends AbstractWorkspacePathTool {
         // 文件已由 Home API 落位，只登记记录/预览/产物关联，不重传字节。
         WorkspaceFileRegistration.registerExistingHomeFile(context, logical,
                 newSize, result.hash());
+        // spec 034 第 4 批：记忆文件写入触发投影（claims/entries/search 同步）
+        notifyMemoryProjection(context, logical);
+
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("type", result.type());
         data.put("filePath", agentPath);

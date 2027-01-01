@@ -79,9 +79,9 @@ public class SubAgentDefinitionAdminController {
                  "recall_schema",
                  "get_model_schema",
                  "run_sql",
-                // LTM / session（子 Agent 运行时默认剥离写记忆与 session_search）
+                // LTM / session（子 Agent 运行时默认剥离写记忆与 forget 工具）
                 "memory",
-                "session_search",
+                "forget_plan", "forget_confirm",
                 // plan mode / task
                 "todo_write",
                 "task_stop",

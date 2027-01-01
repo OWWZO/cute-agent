@@ -2043,7 +2043,7 @@ describe("ZCode 对齐 · 专用工具卡", () => {
     expect(html).toContain("1301 / 1375 字符");
     expect(html).toContain("调用详情");
     expect(html).not.toContain("owner_id");
-    expect(html).not.toContain("MyBatisCuratedMemoryStore");
+    expect(html).not.toContain("owner_type");
   });
 
   it("run_sql 渲染结果表格与 CSV 文件卡，不展示原始 JSON", () => {

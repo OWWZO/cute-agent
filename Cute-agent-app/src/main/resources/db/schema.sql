@@ -336,58 +336,10 @@ CREATE TABLE IF NOT EXISTS ai_agent_featured_conversation (
     KEY idx_featured_conversation_status_sort (status, deleted, sort_order DESC, id DESC)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='精品会话发布表';
 
-CREATE TABLE IF NOT EXISTS ai_agent_ltm_curated_entry (
-    id                  BIGINT       NOT NULL AUTO_INCREMENT COMMENT '主键ID',
-    stream_id           BIGINT       NULL COMMENT '可选 FK -> prompt_memory_stream.id',
-    owner_type          VARCHAR(16)  NOT NULL COMMENT 'USER/VISITOR',
-    owner_id            VARCHAR(64)  NOT NULL COMMENT '归属键',
-    scope               VARCHAR(32)  NOT NULL COMMENT 'curated/user',
-    content             TEXT         NOT NULL COMMENT '条目正文',
-    status              VARCHAR(32)  NOT NULL DEFAULT 'ACTIVE' COMMENT 'ACTIVE/PENDING_APPROVAL/DELETED',
-    source_session_id   VARCHAR(128)  NULL COMMENT '写入来源 session',
-    source_request_id   VARCHAR(64)  NULL COMMENT '写入来源 request',
-    write_origin        VARCHAR(32)  NULL COMMENT 'tool/background_review/system',
-    create_time         DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
-    update_time         DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
-    deleted             TINYINT(1)   NOT NULL DEFAULT 0 COMMENT '软删除',
-    PRIMARY KEY (id),
-    KEY idx_ltm_curated_owner_scope (owner_type, owner_id, scope, deleted, status),
-    KEY idx_ltm_curated_stream (stream_id, deleted)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='用户级策展记忆条目（无向量）';
 
 
 
 
--- LTM memory-only fork 执行观测（压缩前 flush / background review）
-CREATE TABLE IF NOT EXISTS ai_agent_ltm_fork_execution (
-    id                      BIGINT        NOT NULL AUTO_INCREMENT COMMENT '主键ID',
-    session_id              VARCHAR(128)   NOT NULL COMMENT '会话ID',
-    trigger_request_id      VARCHAR(64)   NULL COMMENT '触发本 fork 的父 requestId',
-    fork_request_id         VARCHAR(128)  NULL COMMENT 'fork 自身 requestId',
-    fork_kind               VARCHAR(32)   NOT NULL COMMENT 'flush / bg-review',
-    status                  TINYINT       NOT NULL DEFAULT 1 COMMENT '1=SUCCESS 2=FAILED 3=SKIPPED 4=TIMEOUT',
-    skip_reason             VARCHAR(64)   NULL COMMENT '跳过原因: disabled/duplicate/min-turns/interval/in-flight/null-owner/...',
-    owner_type              VARCHAR(16)   NULL COMMENT 'USER/VISITOR',
-    owner_id                VARCHAR(64)   NULL COMMENT '归属键',
-    user_turns              INT           NULL COMMENT '触发时 user turn 数（flush）',
-    snapshot_message_count  INT           NULL COMMENT '重放消息条数',
-    max_steps               INT           NULL COMMENT 'fork 最大步数',
-    timeout_seconds         BIGINT        NULL COMMENT 'fork 超时秒数',
-    duration_ms             BIGINT        NULL COMMENT '执行耗时毫秒',
-    entries_before          INT           NULL COMMENT 'fork 前 curated+user 活跃条数',
-    entries_after           INT           NULL COMMENT 'fork 后 curated+user 活跃条数',
-    applied_count           INT           NOT NULL DEFAULT 0 COMMENT '估算新增条数 after-before',
-    error_message           VARCHAR(1024) NULL COMMENT '失败/超时信息',
-    detail_json             MEDIUMTEXT    NULL COMMENT '扩展观测 JSON',
-    create_time             DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
-    update_time             DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
-    deleted                 TINYINT(1)    NOT NULL DEFAULT 0 COMMENT '软删除',
-    PRIMARY KEY (id),
-    KEY idx_ltm_fork_session (session_id, deleted, id DESC),
-    KEY idx_ltm_fork_trigger (trigger_request_id, deleted),
-    KEY idx_ltm_fork_kind_status (fork_kind, status, deleted),
-    KEY idx_ltm_fork_owner (owner_type, owner_id, deleted, id DESC)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='LTM memory-only fork 执行观测';
 
 -- 会话 Todo + 后台运行任务（非 Execution Ledger）
 
@@ -2049,3 +2001,230 @@ LEFT JOIN (
     FROM agent_token_usage GROUP BY run_id
 ) u ON u.run_id = w.legacy_id
 WHERE w.work_class = 'run';
+
+CREATE TABLE IF NOT EXISTS memory_claims (
+    claim_id VARCHAR(128) NOT NULL COMMENT 'UUID 或导入确定性 ID',
+    owner_user_id VARCHAR(64) NOT NULL COMMENT '归属，必填',
+    tier VARCHAR(32) NOT NULL COMMENT 'core/detail',
+    kind VARCHAR(32) NOT NULL DEFAULT 'fact' COMMENT 'preference/decision/fact/commitment/correction',
+    subject_key VARCHAR(255) NOT NULL COMMENT '主题键：路径+标题+条目标签派生，纠正取代按此匹配',
+    claim_text TEXT NOT NULL COMMENT '结论',
+    quote_text TEXT NULL COMMENT '原话',
+    speaker VARCHAR(32) NULL COMMENT '说话者',
+    salience DECIMAL(4,3) NOT NULL DEFAULT 0.500,
+    confidence DECIMAL(4,3) NOT NULL DEFAULT 0.500,
+    status VARCHAR(32) NOT NULL DEFAULT 'active' COMMENT 'active/superseded/expired/deleted/pending_review',
+    source_session_id VARCHAR(128) NULL,
+    source_request_id VARCHAR(128) NULL,
+    source_message_id VARCHAR(128) NULL,
+    source_path VARCHAR(512) NULL COMMENT '记忆文件 Home 相对路径',
+    source_line INT NULL COMMENT '文件行号',
+    evidence_json JSON NULL,
+    supersedes_claim_id VARCHAR(128) NULL COMMENT '取代链',
+    first_seen_at DATETIME(3) NOT NULL,
+    last_reinforced_at DATETIME(3) NOT NULL,
+    valid_until DATETIME(3) NULL COMMENT '有效期，过期退场',
+    content_hash CHAR(64) NOT NULL COMMENT '幂等哈希',
+    write_origin VARCHAR(32) NOT NULL DEFAULT 'inline' COMMENT 'inline/flush/distill/import/manual',
+    created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+    PRIMARY KEY (claim_id),
+    UNIQUE KEY uk_memory_claims_owner_hash (owner_user_id, content_hash),
+    KEY idx_memory_claims_owner_status_tier (owner_user_id, status, tier),
+    KEY idx_memory_claims_owner_subject_status (owner_user_id, subject_key, status),
+    KEY idx_memory_claims_owner_path (owner_user_id, source_path, status)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='结构化记忆结论索引（spec 034 第4批，文件层为真相源）';
+
+CREATE TABLE IF NOT EXISTS memory_entries (
+    entry_id VARCHAR(128) NOT NULL COMMENT 'UUID',
+    owner_user_id VARCHAR(64) NOT NULL,
+    memory_uri VARCHAR(512) NOT NULL COMMENT 'memory://<path>#<chunk>',
+    chunk_id VARCHAR(128) NOT NULL COMMENT '切块标识（标题路径派生）',
+    source_type VARCHAR(32) NOT NULL DEFAULT 'markdown' COMMENT 'markdown/import',
+    source_path VARCHAR(512) NOT NULL,
+    line_start INT NOT NULL DEFAULT 1,
+    line_end INT NOT NULL DEFAULT 1,
+    title_text VARCHAR(512) NULL,
+    body_text MEDIUMTEXT NOT NULL,
+    content_hash CHAR(64) NOT NULL,
+    privacy_class VARCHAR(32) NOT NULL DEFAULT 'private',
+    status VARCHAR(32) NOT NULL DEFAULT 'active' COMMENT 'active/deleted/pending_review',
+    updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+    PRIMARY KEY (entry_id),
+    UNIQUE KEY uk_memory_entries_owner_uri_chunk (owner_user_id, memory_uri, chunk_id),
+    KEY idx_memory_entries_owner_path (owner_user_id, source_path, status),
+    KEY idx_memory_entries_owner_hash (owner_user_id, content_hash)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Markdown 切块索引（spec 034 第4批）';
+
+CREATE TABLE IF NOT EXISTS memory_entry_attributes (
+    entry_id VARCHAR(128) NOT NULL,
+    owner_user_id VARCHAR(64) NOT NULL,
+    attr_key VARCHAR(128) NOT NULL,
+    attr_value VARCHAR(512) NOT NULL,
+    PRIMARY KEY (entry_id, attr_key),
+    KEY idx_memory_entry_attrs_owner_key_value (owner_user_id, attr_key, attr_value)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='记忆切块属性（spec 034 第4批）';
+
+CREATE TABLE IF NOT EXISTS memory_metadata (
+    metadata_key VARCHAR(128) NOT NULL COMMENT '含 owner 前缀的系统元数据键',
+    owner_user_id VARCHAR(64) NULL COMMENT '空为系统级',
+    metadata_value_json JSON NULL,
+    updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+    PRIMARY KEY (metadata_key),
+    KEY idx_memory_metadata_owner (owner_user_id, metadata_key)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='记忆索引水位/重建状态/forget 计划（spec 034 第4批）';
+
+CREATE TABLE IF NOT EXISTS memory_embedding_models (
+    model_id VARCHAR(128) NOT NULL,
+    model_name VARCHAR(128) NOT NULL,
+    provider_name VARCHAR(64) NULL,
+    dimension INT NOT NULL DEFAULT 0,
+    status VARCHAR(32) NOT NULL DEFAULT 'inactive',
+    created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    PRIMARY KEY (model_id),
+    UNIQUE KEY uk_memory_embedding_models_name (model_name)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='向量模型登记，只建结构（spec 034 第4批）';
+
+CREATE TABLE IF NOT EXISTS memory_embeddings (
+    embedding_id VARCHAR(128) NOT NULL,
+    owner_user_id VARCHAR(64) NOT NULL,
+    entry_id VARCHAR(128) NULL,
+    claim_id VARCHAR(128) NULL,
+    model_id VARCHAR(128) NOT NULL,
+    dimension INT NOT NULL DEFAULT 0,
+    vector_blob BLOB NULL COMMENT 'float 数组二进制，不存 JSON',
+    content_hash CHAR(64) NOT NULL,
+    created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    PRIMARY KEY (embedding_id),
+    KEY idx_memory_embeddings_owner_model (owner_user_id, model_id),
+    KEY idx_memory_embeddings_owner_claim (owner_user_id, claim_id),
+    KEY idx_memory_embeddings_owner_entry (owner_user_id, entry_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='记忆向量，只建结构不接查询（spec 034 第4批）';
+
+CREATE TABLE IF NOT EXISTS runtime_search_documents (
+    search_document_id VARCHAR(128) NOT NULL COMMENT 'UUID',
+    owner_user_id VARCHAR(64) NULL COMMENT '归属，空为系统/热点全局',
+    owner_type VARCHAR(32) NOT NULL COMMENT 'message/memory_claim/memory_entry/markdown_chunk/feed_article',
+    owner_key VARCHAR(128) NOT NULL COMMENT '源标识',
+    session_id VARCHAR(128) NULL,
+    agent_id VARCHAR(128) NULL,
+    message_id VARCHAR(128) NULL,
+    claim_id VARCHAR(128) NULL,
+    kind VARCHAR(32) NULL COMMENT 'user_input/final_reply/claim/chunk 等',
+    role VARCHAR(32) NULL,
+    title_text VARCHAR(512) NULL,
+    search_text MEDIUMTEXT NOT NULL COMMENT '只含提炼结论、用户输入、最终回复、Markdown 切块',
+    content_hash CHAR(64) NOT NULL,
+    source_path VARCHAR(512) NULL,
+    line_start INT NULL,
+    line_end INT NULL,
+    updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+    PRIMARY KEY (search_document_id),
+    UNIQUE KEY uk_search_documents_owner_type_key (owner_type, owner_key),
+    KEY idx_search_documents_owner_type (owner_user_id, owner_type),
+    KEY idx_search_documents_owner_session (owner_user_id, session_id),
+    KEY idx_search_documents_claim (claim_id),
+    FULLTEXT KEY ft_search_documents_text (search_text) WITH PARSER ngram
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='瘦搜索索引（spec 034 第4批，工具结果不进）';
+
+CREATE TABLE IF NOT EXISTS agent_session_memory_capture_deadlines (
+    deadline_id VARCHAR(128) NOT NULL COMMENT 'UUID',
+    owner_user_id VARCHAR(64) NOT NULL,
+    session_id VARCHAR(128) NOT NULL,
+    agent_id VARCHAR(128) NOT NULL,
+    capture_kind VARCHAR(32) NOT NULL COMMENT 'flush/distill/review',
+    watermark_event_seq BIGINT NOT NULL DEFAULT 0 COMMENT '已处理水位',
+    deadline_at DATETIME(3) NOT NULL,
+    state VARCHAR(32) NOT NULL DEFAULT 'pending' COMMENT 'pending/done/skipped',
+    last_work_id VARCHAR(128) NULL,
+    updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+    PRIMARY KEY (deadline_id),
+    UNIQUE KEY uk_capture_deadlines_session_kind (session_id, capture_kind),
+    KEY idx_capture_deadlines_owner_state_deadline (owner_user_id, state, deadline_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='记忆捕获水位线，防漏防重（spec 034 第4批）';
+
+CREATE TABLE IF NOT EXISTS runtime_summaries (
+    summary_id VARCHAR(128) NOT NULL COMMENT 'UUID',
+    owner_user_id VARCHAR(64) NOT NULL,
+    summary_kind VARCHAR(32) NOT NULL COMMENT 'session/report/memory',
+    source_key VARCHAR(128) NOT NULL,
+    summary_text MEDIUMTEXT NULL,
+    status VARCHAR(32) NOT NULL DEFAULT 'active',
+    invalidated_at DATETIME(3) NULL,
+    created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    PRIMARY KEY (summary_id),
+    UNIQUE KEY uk_runtime_summaries_owner_kind_key (owner_user_id, summary_kind, source_key)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='摘要登记（spec 034 第4批）';
+
+CREATE OR REPLACE VIEW v_ledger_events AS
+SELECT event_seq, event_id, owner_user_id, event_kind, event_name, visibility,
+       session_id, agent_id, request_id, root_request_id, message_id, source,
+       role, created_at
+FROM runtime_events
+WHERE owner_user_id IS NOT NULL;
+
+CREATE OR REPLACE VIEW v_ledger_messages AS
+SELECT message_id, owner_user_id, session_id, agent_id, request_id, run_id,
+       role, message_kind, is_final, visibility,
+       LEFT(body_text, 1000) AS body_text, created_at
+FROM runtime_messages
+WHERE owner_user_id IS NOT NULL AND role <> 'system';
+
+CREATE OR REPLACE VIEW v_ledger_tool_calls AS
+SELECT legacy_id AS tool_call_legacy_id, tool_call_uuid AS tool_call_id,
+       owner_user_id, session_id, agent_id, request_id, run_uid, tool_name,
+       tool_provider, status, error_msg,
+       LEFT(REGEXP_REPLACE(CAST(arguments_json AS CHAR),
+            '(?i)("(api[_-]?key|password|secret|token|authorization)"[[:space:]]*:[[:space:]]*")[^"]*(")',
+            '$1***$3'), 1000) AS arguments_text,
+       started_at, finished_at, duration_ms, create_time AS created_at
+FROM runtime_tool_calls
+WHERE owner_user_id IS NOT NULL AND deleted = 0;
+
+CREATE OR REPLACE VIEW v_ledger_tool_outputs AS
+SELECT o.tool_output_id, o.owner_user_id, c.session_id, c.agent_id,
+       o.tool_call_id, o.status, LEFT(o.output_text, 1000) AS output_text,
+       LEFT(o.error_text, 500) AS error_text, o.structured_output_type,
+       o.created_at
+FROM runtime_tool_outputs o
+JOIN runtime_tool_calls c ON c.legacy_id = o.tool_call_legacy_id
+WHERE o.owner_user_id IS NOT NULL;
+
+CREATE OR REPLACE VIEW v_ledger_llm_calls AS
+SELECT legacy_id AS llm_call_legacy_id, llm_call_uuid AS llm_call_id,
+       owner_user_id, session_id, agent_id, request_id, run_id, invocation_seq,
+       retry_attempt, step_no, call_kind, streaming, model_name, tool_call_count,
+       finish_reason, failure_code, failure_stage, status,
+       LEFT(error_text, 500) AS error_text,
+       started_at, first_token_at, finished_at, duration_ms,
+       create_time AS created_at
+FROM runtime_llm_calls
+WHERE owner_user_id IS NOT NULL AND deleted = 0;
+
+CREATE OR REPLACE VIEW v_ledger_work_items AS
+SELECT work_id, owner_user_id, parent_work_id, root_work_id, session_id,
+       agent_id, request_id, source, work_class, state, phase, priority,
+       deadline_at, heartbeat_at, attempt_count, terminal_reason,
+       LEFT(terminal_detail, 500) AS terminal_detail,
+       created_at, updated_at, terminalized_at
+FROM runtime_work_items
+WHERE owner_user_id IS NOT NULL AND deleted = 0;
+
+CREATE OR REPLACE VIEW v_ledger_agents AS
+SELECT agent_id, owner_user_id, session_id, root_session_id, kind,
+       parent_agent_id, depth, agent_type, status, model_name,
+       created_at, updated_at, terminal_at
+FROM agent_agents
+WHERE owner_user_id IS NOT NULL;
+
+CREATE OR REPLACE VIEW v_ledger_run AS
+SELECT work_id AS run_id, owner_user_id, session_id, agent_id, request_id,
+       turn_id, entry_agent, trigger_source, state, status_code AS status,
+       LEFT(query_text, 1000) AS query_text,
+       LEFT(final_summary_text, 1000) AS final_summary_text,
+       llm_call_count, tool_call_count, artifact_count,
+       prompt_tokens_total, completion_tokens_total, total_tokens_total,
+       error_code, LEFT(error_msg, 500) AS error_msg,
+       started_at, finished_at, duration_ms, created_at, updated_at
+FROM runtime_work_items
+WHERE owner_user_id IS NOT NULL AND work_class = 'run' AND deleted = 0;

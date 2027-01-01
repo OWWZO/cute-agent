@@ -1462,15 +1462,14 @@ public class ToolDisplayProjectorTest {
     @Test
     public void projectsMemoryToKeyValueWithoutInternalFields() {
         ToolDisplayProjector.Projection projection = ToolDisplayProjector.project(
-                "memory",
-                Map.of("action", "add", "target", "user"),
+                "forget_confirm",
+                Map.of("plan_id", "plan-1"),
                 Map.of(
                         "success", true,
-                        "message", "added",
+                        "message", "removed",
                         "used_chars", 1301,
-                        "limit_chars", 1375,
+                        "limit_chars", 40000,
                         "staged", false,
-                        "store", "MyBatisCuratedMemoryStore",
                         "owner_id", "bd6d94ad",
                         "owner_type", "USER"
                 ),
@@ -1482,10 +1481,9 @@ public class ToolDisplayProjectorTest {
 
         Assert.assertEquals("keyvalue", projection.display().kind());
         ToolDisplay.KeyValue keyValue = (ToolDisplay.KeyValue) projection.display();
-        Assert.assertTrue(keyValue.summary().contains("新增记忆"));
         Assert.assertTrue(keyValue.fields().stream()
                 .anyMatch(field -> "用量".equals(field.label())
-                        && field.value().equals("1301 / 1375 字符")));
+                        && field.value().equals("1301 / 40000 字符")));
         Assert.assertFalse(keyValue.fields().stream()
                 .anyMatch(field -> "owner_id".equals(field.label())
                         || "store".equals(field.label())));
@@ -1546,18 +1544,18 @@ public class ToolDisplayProjectorTest {
     }
 
     @Test
-    public void projectsSessionSearchAndUiComponentsAsLists() {
+    public void projectsMemorySearchAndUiComponentsAsLists() {
         ToolDisplayProjector.Projection search = ToolDisplayProjector.project(
-                "session_search",
-                Map.of("query", "报销"),
+                "memory_search",
+                Map.of("queries", List.of("报销")),
                 Map.of(
-                        "mode", "discover",
-                        "results", List.of(Map.of(
-                                "session_id", "s-1",
-                                "title", "差旅报销",
-                                "snippet", "报销流程如下",
-                                "last_active_at", "2026-12-17"
-                        ))
+                        "refined", List.of(Map.of(
+                                "path", "memory/topics/travel.md",
+                                "line", 5,
+                                "text", "报销流程如下",
+                                "score", 0.9
+                        )),
+                        "raw", List.of()
                 ),
                 null,
                 Map.of(),
@@ -1576,7 +1574,7 @@ public class ToolDisplayProjectorTest {
 
         Assert.assertEquals("list", search.display().kind());
         ToolDisplay.ListView searchList = (ToolDisplay.ListView) search.display();
-        Assert.assertEquals("差旅报销", searchList.items().get(0).title());
+        Assert.assertEquals("memory/topics/travel.md#L5", searchList.items().get(0).title());
         Assert.assertEquals("list", components.display().kind());
         ToolDisplay.ListView componentList = (ToolDisplay.ListView) components.display();
         Assert.assertEquals(2, componentList.items().size());

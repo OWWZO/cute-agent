@@ -60,7 +60,7 @@ public class Message {
 
     /**
      * 仅模型可见：随上下文链持久化、参与下一轮 hydrate，但不进入用户可见 transcript，
-     * 也不被 LTM / session_search 采集。后台任务完成通知、附件清单等使用。
+     * 也不被 LTM / memory_search 采集。后台任务完成通知、附件清单等使用。
      */
     private Boolean modelOnly;
 

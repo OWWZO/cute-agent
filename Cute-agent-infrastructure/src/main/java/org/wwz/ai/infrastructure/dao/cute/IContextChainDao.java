@@ -3,7 +3,6 @@ package org.wwz.ai.infrastructure.dao.cute;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 import org.wwz.ai.domain.agent.memory.ContextChainMessage;
-import org.wwz.ai.domain.agent.memory.ContextSearchMessage;
 
 import java.util.List;
 import java.util.Map;
@@ -99,51 +98,4 @@ public interface IContextChainDao {
 
     Map<String, Object> queryResumeProjection(@Param("sessionId") String sessionId);
 
-    // ---- session_search 过渡读面（第 4 批退役）：改指上下文链，LIKE 扫描 ----
-    List<ContextSearchMessage> searchFullTextBySession(@Param("sessionId") String sessionId,
-                                                       @Param("query") String query,
-                                                       @Param("limit") int limit,
-                                                       @Param("roles") List<String> roles);
-
-    List<ContextSearchMessage> searchFullTextByUserId(@Param("userId") String userId,
-                                                      @Param("query") String query,
-                                                      @Param("limit") int limit,
-                                                      @Param("roles") List<String> roles);
-
-    List<ContextSearchMessage> scanBySession(@Param("sessionId") String sessionId,
-                                             @Param("query") String query,
-                                             @Param("limit") int limit,
-                                             @Param("roles") List<String> roles);
-
-    List<ContextSearchMessage> scanByUserId(@Param("userId") String userId,
-                                            @Param("query") String query,
-                                            @Param("limit") int limit,
-                                            @Param("roles") List<String> roles);
-
-    List<ContextTermScanHit> scanTerms(@Param("userId") String userId,
-                                       @Param("sessionId") String sessionId,
-                                       @Param("terms") List<ContextTermScanTerm> terms,
-                                       @Param("roles") List<String> roles);
-
-    ContextSearchMessage selectScrollAnchor(@Param("sessionId") String sessionId,
-                                            @Param("messageId") long messageId);
-
-    List<ContextSearchMessage> selectScrollBefore(@Param("sessionId") String sessionId,
-                                                  @Param("messageId") long messageId,
-                                                  @Param("limit") int limit,
-                                                  @Param("roles") List<String> roles);
-
-    List<ContextSearchMessage> selectScrollAfter(@Param("sessionId") String sessionId,
-                                                 @Param("messageId") long messageId,
-                                                 @Param("limit") int limit,
-                                                 @Param("roles") List<String> roles);
-
-    List<ContextSearchMessage> selectHistoryBySession(@Param("sessionId") String sessionId);
-
-    List<Map<String, Object>> selectRecentSessions(@Param("userId") String userId,
-                                                   @Param("limit") int limit);
-
-    Map<String, Object> selectSessionSummary(@Param("sessionId") String sessionId);
-
-    List<Map<String, Object>> selectSessionSummaries(@Param("sessionIds") List<String> sessionIds);
 }

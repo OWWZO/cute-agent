@@ -36,8 +36,7 @@ import org.wwz.ai.domain.agent.runtime.tool.common.ImageGenerationTool;
 import org.wwz.ai.domain.agent.runtime.tool.common.cuteui.GetUiComponentsTool;
 import org.wwz.ai.domain.agent.runtime.tool.common.cuteui.CuteUiToolNames;
 import org.wwz.ai.domain.agent.runtime.tool.common.docread.ImageOcrTool;
-import org.wwz.ai.domain.agent.runtime.tool.common.MemoryTool;
-import org.wwz.ai.domain.agent.runtime.tool.common.SessionSearchTool;
+import org.wwz.ai.domain.agent.runtime.tool.common.memory.MemoryTools;
 import org.wwz.ai.domain.agent.runtime.tool.cli.HostCliTool;
 import org.wwz.ai.domain.agent.runtime.tool.codemode.CodeModeTool;
 import org.wwz.ai.domain.agent.runtime.tool.browser.BrowserTool;
@@ -206,15 +205,11 @@ public class AgentToolCollectionFactory {
         toolCollection.setAgentContext(agentContext);
         toolCollection.setMcpToolExecutor(runtimeDependencies.getOptionalMcpToolExecutor());
 
-        // 长期记忆工具（有界策展）；依赖 LTM 装配时可用
-        if (runtimeDependencies.getOptionalCuratedMemoryStore() != null
-                || runtimeDependencies.getOptionalLtmManager() != null) {
-            MemoryTool memoryTool = new MemoryTool();
-            toolCollection.addTool(memoryTool);
-        }
-        if (runtimeDependencies.getOptionalSessionSearchService() != null) {
-            SessionSearchTool sessionSearchTool = new SessionSearchTool();
-            toolCollection.addTool(sessionSearchTool);
+        // 长期记忆工具组（spec 034 第 4 批）：memory_search/get/explain、
+        // chat_read_messages、forget_plan/confirm、ledger_sql；
+        // 专用 memory 读写工具已退役，写入走 workspace 文件工具。
+        if (runtimeDependencies.getOptionalMemoryIndexPort() != null) {
+            MemoryTools.all().forEach(toolCollection::addTool);
         }
 
         // dataAgent 独立产品类型已下线：主对话是唯一入口。

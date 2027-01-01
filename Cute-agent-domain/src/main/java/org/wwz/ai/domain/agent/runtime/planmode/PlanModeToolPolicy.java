@@ -69,7 +69,8 @@ public final class PlanModeToolPolicy {
             "workspace_edit",
             "image_generation",
             DataQueryToolNames.RUN_SQL,
-            "multimodal_agent"
+            "multimodal_agent",
+            "forget_confirm"
     );
 
     private PlanModeToolPolicy() {

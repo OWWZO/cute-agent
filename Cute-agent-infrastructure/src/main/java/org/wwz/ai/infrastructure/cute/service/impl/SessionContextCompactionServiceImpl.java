@@ -270,7 +270,7 @@ public class SessionContextCompactionServiceImpl implements SessionContextCompac
                 compactor.estimateTokens(compacted),
                 changed ? (force ? "manual" : "threshold")
                         : StringUtils.defaultIfBlank(error, "nothing-to-compact"));
-        // 压缩后提醒：可用 memory / session_search 找回耐久事实与账本细节
+        // 压缩后提醒：可用 memory_search / ledger_sql 找回耐久事实与账本细节
         return new CompactResult(MemoryFlushPolicy.prependPostCompactReminder(compacted), outcome);
     }
 

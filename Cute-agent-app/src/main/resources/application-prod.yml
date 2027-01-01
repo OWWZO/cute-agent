@@ -138,7 +138,7 @@ cute:
         - 30
       reply-window-seconds: 300
 
-#长期记忆 策展有界、单外部 Provider、无 curated 向量
+#长期记忆 文件层（MEMORY.md + memory/**）+ 索引投影、单外部 Provider
 memory:
   ltm:
     enabled: true
@@ -152,9 +152,6 @@ memory:
       timeout-seconds: 45
       material-max-messages: 40
       material-max-chars-per-msg: 1200
-    curated:
-      char-limit: 2200
-      user-char-limit: 1375
     background-review:
       enabled: true
       #10
@@ -309,7 +306,7 @@ autobots:
     # 必须与 @Value("${autobots.autoagent.tool_list}") 同级；挂在 task: 下不会绑定。
     tool_list: '{"default":"search,web_fetch,web_search,code_execution,image_ocr,image_generation,list_data_sources,recall_schema,get_model_schema,run_sql,openui"}'
     # PlanSolve 主 Agent 只负责编排；完整 tool_list 仍作为子 Agent 的工具来源。
-    plan-solve-main-tool-list: "agent,todo_write,task_stop,agent_list,send_message,enter_plan_mode,exit_plan_mode,ask_user_question,tool_search,tool_describe,tool_call,list_mcp_resources,list_mcp_resource_templates,read_mcp_resource,workspace_read,workspace_list,workspace_glob,workspace_grep,workspace_write,workspace_edit,workspace_cd,code_mode,skill_view,skills_search,memory,session_search,image_ocr,get_ui_components"
+    plan-solve-main-tool-list: "agent,todo_write,task_stop,agent_list,send_message,enter_plan_mode,exit_plan_mode,ask_user_question,tool_search,tool_describe,tool_call,list_mcp_resources,list_mcp_resource_templates,read_mcp_resource,workspace_read,workspace_list,workspace_glob,workspace_grep,workspace_write,workspace_edit,workspace_cd,code_mode,skill_view,skills_search,memory_search,memory_get,memory_explain,chat_read_messages,ledger_sql,image_ocr,get_ui_components"
     cute_tool_url: "http://127.0.0.1:1601"
     deep_search_url: "http://127.0.0.1:1601"
     web_fetch_url: "http://cute-tool:1601"

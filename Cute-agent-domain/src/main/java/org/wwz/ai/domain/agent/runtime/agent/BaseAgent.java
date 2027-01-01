@@ -38,7 +38,6 @@ import org.wwz.ai.domain.agent.runtime.prompt.PromptBundle;
 import org.wwz.ai.domain.agent.runtime.tool.BaseTool;
 import org.wwz.ai.domain.agent.runtime.tool.ToolCollection;
 import org.wwz.ai.domain.agent.runtime.tool.ToolObservationSerializer;
-import org.wwz.ai.domain.agent.runtime.tool.common.SessionSearchTool;
 import org.wwz.ai.domain.agent.runtime.tool.common.skill.SkillViewTool;
 import org.wwz.ai.domain.agent.runtime.tool.contract.ToolNameAliases;
 import org.wwz.ai.domain.agent.runtime.subagent.SubAgentRegistry;
@@ -707,12 +706,12 @@ public abstract class BaseAgent {
         if (extraPlaceholder != null && !extraPlaceholder.isEmpty()) {
             systemTemplate = systemTemplate.replace(extraPlaceholder, extraValue == null ? "" : extraValue);
         }
-        // Tool guidance (WHEN/SKIP) + curated snapshot; skip_memory 不注入
+        // Tool guidance (WHEN/SKIP) + MEMORY.md 核心层; skip_memory 不注入
         if (context != null && !Boolean.TRUE.equals(context.getSkipMemory())) {
             var tools = context.getToolCollection();
-            boolean memoryToolPresent = tools != null && tools.getTool(ToolNameAliases.MEMORY) != null;
-            boolean sessionSearchPresent = tools != null && tools.getTool(SessionSearchTool.TOOL_NAME) != null;
-            String ltmGuidance = LtmPromptGuidance.forLoadedTools(memoryToolPresent, sessionSearchPresent);
+            boolean fileToolsPresent = tools != null && tools.getTool("workspace_write") != null;
+            boolean memorySearchPresent = tools != null && tools.getTool("memory_search") != null;
+            String ltmGuidance = LtmPromptGuidance.forLoadedTools(fileToolsPresent, memorySearchPresent);
             if (StringUtils.isNotBlank(ltmGuidance) && !systemTemplate.contains(LtmPromptGuidance.MEMORY_GUIDANCE)
                     && !systemTemplate.contains(ltmGuidance)) {
                 systemTemplate = systemTemplate.trim() + "\n\n" + ltmGuidance.trim() + "\n";
@@ -720,7 +719,7 @@ public abstract class BaseAgent {
             if (context.getRuntimeDependencies() != null) {
                 var ltmManager = context.getRuntimeDependencies().getOptionalLtmManager();
                 if (ltmManager != null) {
-                    String ltmBlock = ltmManager.buildSystemPrompt();
+                    String ltmBlock = ltmManager.buildSystemPrompt(context.getLtmOwner());
                     if (StringUtils.isNotBlank(ltmBlock) && !systemTemplate.contains(ltmBlock)) {
                         systemTemplate = systemTemplate.trim() + "\n\n" + ltmBlock.trim() + "\n";
                     }

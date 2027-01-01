@@ -12,7 +12,6 @@ import java.util.Set;
  */
 public final class ToolNameAliases {
 
-    public static final String MEMORY = "memory";
     public static final String SKILL_VIEW = "skill_view";
 
     private static final Map<String, String> LEGACY_TO_CANONICAL = Map.ofEntries(

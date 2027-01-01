@@ -5,7 +5,6 @@ import org.wwz.ai.domain.agent.runtime.tool.mcp.model.McpToolInfo;
 import org.wwz.ai.domain.agent.runtime.tool.BaseTool;
 import org.wwz.ai.domain.agent.runtime.tool.ToolCollection;
 import org.wwz.ai.domain.agent.runtime.tool.common.AgentDispatchTool;
-import org.wwz.ai.domain.agent.runtime.tool.common.SessionSearchTool;
 import org.wwz.ai.domain.agent.runtime.tool.common.mcp.McpToolNames;
 import org.wwz.ai.domain.agent.runtime.tool.common.mcp.ToolCallTool;
 import org.wwz.ai.domain.agent.runtime.tool.common.mcp.ToolDescribeTool;
@@ -71,7 +70,9 @@ public final class SubAgentToolFilter {
         disallowed.add(org.wwz.ai.domain.agent.runtime.tool.common.planmode.AskUserQuestionTool.NAME);
         disallowed.add(org.wwz.ai.domain.agent.runtime.tool.common.planmode.RequestDesktopControlTool.NAME);
         disallowed.addAll(LtmMemoryGuard.MEMORY_WRITE_TOOLS);
-        disallowed.add(SessionSearchTool.TOOL_NAME);
+        // 遗忘是破坏性操作，子 Agent 不可用；memory_search / ledger_sql 可用
+        // （ledger_sql 在服务层限 agent 子树）。forget_confirm 已在 MEMORY_WRITE_TOOLS。
+        disallowed.add("forget_plan");
         if (isLeafQueryAgent(definition)) {
             // 取数子 Agent 是叶子 worker，不参与派发树；即使它继承的是父级全量工具视图，
             // 也不能把父 Agent 已装配的管理工具带进来。

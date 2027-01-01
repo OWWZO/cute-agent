@@ -48,7 +48,7 @@ public class PlanModeCchahaParityTest {
         PlanModeState state = PlanModeState.builder().build();
         state.enterPlanMode();
 
-        Assert.assertNotNull(PlanModeToolPolicy.denyReason(state, "code_interpreter", Map.of()));
+        Assert.assertNotNull(PlanModeToolPolicy.denyReason(state, "forget_confirm", Map.of()));
         Assert.assertNotNull(PlanModeToolPolicy.denyReason(state, "run_sql", Map.of()));
         Assert.assertNotNull(PlanModeToolPolicy.denyReason(state, "workspace_write", Map.of("path", "src/Main.java")));
         Assert.assertNull(PlanModeToolPolicy.denyReason(state, "workspace_write", Map.of("path", ".cute/plan.md")));
@@ -85,7 +85,7 @@ public class PlanModeCchahaParityTest {
         Assert.assertNull(PlanModeToolPolicy.denyReason(state, "WebSearch", Map.of()));
         Assert.assertNull(PlanModeToolPolicy.denyReason(state, "deep_search", Map.of()));
         Assert.assertNull(PlanModeToolPolicy.denyReason(state, "web_fetch", Map.of()));
-        Assert.assertNull(PlanModeToolPolicy.denyReason(state, "session_search", Map.of()));
+        Assert.assertNull(PlanModeToolPolicy.denyReason(state, "memory_search", Map.of()));
         Assert.assertNull(PlanModeToolPolicy.denyReason(state, "skills_search", Map.of()));
     }
 

@@ -3,7 +3,6 @@ package org.wwz.ai.test.domain;
 import org.junit.Assert;
 import org.junit.Test;
 import org.wwz.ai.domain.agent.memory.ltm.BackgroundReviewService;
-import org.wwz.ai.domain.agent.memory.ltm.CuratedMemoryScope;
 import org.wwz.ai.domain.agent.memory.ltm.LtmManager;
 import org.wwz.ai.domain.agent.memory.ltm.LtmMemoryGuard;
 import org.wwz.ai.domain.agent.memory.ltm.LtmOwner;
@@ -16,10 +15,6 @@ import org.wwz.ai.domain.agent.runtime.subagent.SubAgentDefinition;
 import org.wwz.ai.domain.agent.runtime.subagent.SubAgentToolFilter;
 import org.wwz.ai.domain.agent.runtime.tool.BaseTool;
 import org.wwz.ai.domain.agent.runtime.tool.ToolCollection;
-import org.wwz.ai.domain.agent.runtime.tool.common.MemoryTool;
-import org.wwz.ai.domain.agent.runtime.tool.common.SessionSearchTool;
-import org.wwz.ai.domain.agent.runtime.tool.contract.ToolNameAliases;
-import org.wwz.ai.infrastructure.memory.InMemoryCuratedMemoryStore;
 
 import java.util.Map;
 
@@ -29,25 +24,21 @@ import static org.mockito.Mockito.verifyNoInteractions;
 public class SkipMemoryGuardTest {
 
     @Test
-    public void memoryToolRejectsWhenSkipMemory() {
-        InMemoryCuratedMemoryStore store = new InMemoryCuratedMemoryStore();
+    public void memoryPathWriteDeniedWhenSkipMemory() {
         AgentContext ctx = AgentContext.builder()
                 .sessionId("s1")
                 .requestId("r1")
                 .skipMemory(true)
                 .ltmOwner(LtmOwner.user("u1"))
-                .runtimeDependencies(CuteRuntimeDependencies.builder()
-                        .curatedMemoryStore(store)
-                        .build())
                 .build();
-        MemoryTool tool = new MemoryTool();
-        Object out = tool.execute(Map.of(
-                "action", "add",
-                "target", "user",
-                "content", "should not persist"), ctx);
-        Assert.assertNotNull(out);
-        Assert.assertTrue(String.valueOf(out).contains("skip_memory"));
-        Assert.assertTrue(store.listActive(LtmOwner.user("u1"), CuratedMemoryScope.USER).isEmpty());
+        Assert.assertTrue(LtmMemoryGuard.isMemoryWriteDenied(ctx, "MEMORY.md"));
+        Assert.assertTrue(LtmMemoryGuard.isMemoryWriteDenied(ctx, "memory/topics/prefs.md"));
+        Assert.assertFalse(LtmMemoryGuard.isMemoryWriteDenied(ctx, "notes/todo.md"));
+        Assert.assertTrue(LtmMemoryGuard.deniedMessage().contains("skip_memory"));
+        Assert.assertTrue(LtmMemoryGuard.MEMORY_WRITE_TOOLS.contains("forget_confirm"));
+
+        AgentContext normal = AgentContext.builder().skipMemory(false).build();
+        Assert.assertFalse(LtmMemoryGuard.isMemoryWriteDenied(normal, "MEMORY.md"));
     }
 
     @Test
@@ -69,20 +60,23 @@ public class SkipMemoryGuardTest {
     }
 
     @Test
-    public void subAgentToolFilterStripsLongTermMemoryTools() {
+    public void subAgentToolFilterStripsLongTermMemoryWriteTools() {
         ToolCollection parent = new ToolCollection();
-        MemoryTool memoryTool = new MemoryTool();
-        SessionSearchTool searchTool = new SessionSearchTool();
-        parent.addTool(memoryTool);
-        parent.addTool(searchTool);
+        parent.addTool(new StubTool("forget_plan"));
+        parent.addTool(new StubTool("forget_confirm"));
         parent.addTool(new StubTool("fact_store"));
         parent.addTool(new StubTool("viking_memory"));
+        parent.addTool(new StubTool("memory_search"));
+        parent.addTool(new StubTool("ledger_sql"));
 
         ToolCollection child = SubAgentToolFilter.filter(parent, defWithAllowAll());
-        Assert.assertNull(child.getToolMap().get(ToolNameAliases.MEMORY));
+        Assert.assertNull(child.getToolMap().get("forget_plan"));
+        Assert.assertNull(child.getToolMap().get("forget_confirm"));
         Assert.assertNull(child.getToolMap().get("fact_store"));
         Assert.assertNull(child.getToolMap().get("viking_memory"));
-        Assert.assertNull(child.getToolMap().get(SessionSearchTool.TOOL_NAME));
+        // 只读检索子 Agent 可用（ledger_sql 在服务层限 agent 子树）。
+        Assert.assertNotNull(child.getToolMap().get("memory_search"));
+        Assert.assertNotNull(child.getToolMap().get("ledger_sql"));
     }
 
     @Test

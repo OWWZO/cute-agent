@@ -167,16 +167,7 @@ public final class EvalBenchmarkLiveRunnerCli {
 
         String suffix = UUID.randomUUID().toString().replace("-", "");
         String sessionId = "eval-benchmark-session-" + suffix;
-        JSONObject memorySeed = evalCase.getJSONObject("memorySeed");
-        if (memorySeed != null) {
-            JSONObject seedPayload = new JSONObject();
-            seedPayload.putAll(memorySeed);
-            seedPayload.putIfAbsent("userId", userId);
-            seedPayload.putIfAbsent(
-                    "namespace",
-                    "eval-seed-" + caseId.replaceAll("[^A-Za-z0-9_-]", "-"));
-            EvalMemorySeedCli.seed(seedPayload, applicationContext);
-        }
+        // memorySeed 已随策展记忆退役（spec 034 第 4 批）：记忆种子改写 Home 记忆文件。
         String toolMode = evalCase.getString("toolMode");
         if (toolMode == null || toolMode.isBlank()) {
             toolMode = environment.getString("toolMode");
