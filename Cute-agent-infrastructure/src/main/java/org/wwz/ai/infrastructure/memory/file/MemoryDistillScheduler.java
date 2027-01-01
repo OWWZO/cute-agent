@@ -6,8 +6,13 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.wwz.ai.domain.agent.adapter.port.HomeFileClient;
+import org.wwz.ai.domain.agent.cute.config.CuteConfig;
 import org.wwz.ai.domain.agent.memory.file.MemoryIndexPort;
 import org.wwz.ai.domain.agent.memory.file.MemoryPaths;
+import org.wwz.ai.domain.agent.runtime.CuteRuntimeDependencies;
+import org.wwz.ai.domain.agent.runtime.agent.AgentContext;
+import org.wwz.ai.domain.agent.runtime.dto.Message;
+import org.wwz.ai.domain.agent.runtime.llm.LLM;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -24,8 +29,11 @@ import java.util.UUID;
  * runtime_messages.event_seq；到期（空闲 30 分钟或凌晨兜底）后只处理
  * 水位之后的用户输入/最终回复，产出写每日笔记并触发投影，
  * 同时登记 runtime_summaries 与 memory_capture work item。</p>
- * <p>蒸馏为抽取式（用户原话要点 + 最终回复结论截断），不冒充 LLM
- * 提炼；耐久结论的 LLM 策展仍走 background review fork 写记忆文件。</p>
+ * <p>蒸馏走 LLM 提炼（现有模型配置：summary → react → planner 模型名，
+ * 与上下文压缩同一口径），产出带 quote/speaker/kind 标记的结论条目；
+ * 模型未配置/调用失败/产出不合格式时回退抽取式（用户原话要点 +
+ * 最终回复结论截断），并在笔记小节标题与 work item 详情中标明
+ * 回退模式与原因，不冒充 LLM 提炼。</p>
  */
 @Slf4j
 @Component
@@ -36,13 +44,19 @@ public class MemoryDistillScheduler {
     private final JdbcTemplate jdbc;
     private final ObjectProvider<HomeFileClient> homeFileClientProvider;
     private final ObjectProvider<MemoryIndexPort> memoryIndexPortProvider;
+    private final ObjectProvider<CuteRuntimeDependencies> runtimeDependenciesProvider;
 
     public MemoryDistillScheduler(JdbcTemplate jdbc,
                                   ObjectProvider<HomeFileClient> homeFileClientProvider,
-                                  ObjectProvider<MemoryIndexPort> memoryIndexPortProvider) {
+                                  ObjectProvider<MemoryIndexPort> memoryIndexPortProvider,
+                                  ObjectProvider<CuteRuntimeDependencies> runtimeDependenciesProvider) {
         this.jdbc = jdbc;
         this.homeFileClientProvider = homeFileClientProvider;
         this.memoryIndexPortProvider = memoryIndexPortProvider;
+        this.runtimeDependenciesProvider = runtimeDependenciesProvider;
+    }
+
+    record DistillResult(String note, String mode) {
     }
 
     /** 每日凌晨兜底蒸馏 + 手动改文件对账。 */
@@ -118,7 +132,8 @@ public class MemoryDistillScheduler {
                         + "ORDER BY created_at ASC LIMIT 200",
                 owner, sessionId, watermark);
         long maxSeq = watermark;
-        StringBuilder note = new StringBuilder();
+        StringBuilder extractive = new StringBuilder();
+        StringBuilder transcript = new StringBuilder();
         for (Map<String, Object> message : messages) {
             if (message.get("event_seq") instanceof Number n) {
                 maxSeq = Math.max(maxSeq, n.longValue());
@@ -128,22 +143,32 @@ public class MemoryDistillScheduler {
                 continue;
             }
             String label = "user".equals(message.get("role")) ? "用户" : "结论";
-            note.append("- **").append(label).append("**: ")
+            extractive.append("- **").append(label).append("**: ")
                     .append(truncate(body.replaceAll("\\s+", " ").trim(), 300))
                     .append("\n");
+            if (transcript.length() < 12_000) {
+                transcript.append(label).append(": ")
+                        .append(truncate(body.replaceAll("\\s+", " ").trim(), 2000))
+                        .append("\n");
+            }
         }
+        DistillResult distilled = extractive.isEmpty()
+                ? new DistillResult("", "none")
+                : distillWithLlm(owner, sessionId, transcript.toString(),
+                        extractive.toString());
+        String note = distilled.note();
         String workId = "memory-capture-" + UUID.randomUUID();
-        if (!note.isEmpty()) {
+        if (!note.isBlank()) {
             LocalDate today = LocalDate.now(ZONE);
             String path = MemoryPaths.dailyNotePath(today);
-            appendDailyNote(owner, path, sessionId, note.toString());
+            appendDailyNote(owner, path, sessionId, note, distilled.mode());
             jdbc.update("INSERT INTO runtime_summaries (summary_id, owner_user_id, "
                             + "summary_kind, source_key, summary_text, status, created_at) "
                             + "VALUES (?, ?, 'memory', ?, ?, 'active', NOW(3)) "
                             + "ON DUPLICATE KEY UPDATE summary_text = VALUES(summary_text), "
                             + "status = 'active'",
                     UUID.randomUUID().toString(), owner,
-                    sessionId + ":" + today, truncate(note.toString(), 4000));
+                    sessionId + ":" + today, truncate(note, 4000));
         }
         jdbc.update("UPDATE agent_session_memory_capture_deadlines "
                         + "SET watermark_event_seq = ?, state = 'done', last_work_id = ?, "
@@ -152,12 +177,87 @@ public class MemoryDistillScheduler {
         MemoryIndexPort port = memoryIndexPortProvider.getIfAvailable();
         if (port != null) {
             port.recordForkWork(owner, sessionId, null, "distill", "completed",
-                    "{\"messages\":" + messages.size() + ",\"watermark\":" + maxSeq + "}",
+                    "{\"messages\":" + messages.size() + ",\"watermark\":" + maxSeq
+                            + ",\"mode\":\"" + distilled.mode() + "\"}",
                     null);
         }
     }
 
-    private void appendDailyNote(String owner, String path, String sessionId, String note) {
+    DistillResult distillWithLlm(String owner, String sessionId,
+                                 String transcript, String extractiveFallback) {
+        try {
+            CuteRuntimeDependencies deps = runtimeDependenciesProvider == null
+                    ? null : runtimeDependenciesProvider.getIfAvailable();
+            if (deps == null) {
+                return new DistillResult(extractiveFallback,
+                        "extractive-fallback:no-runtime-deps");
+            }
+            CuteConfig config = deps.requireCuteConfig();
+            String modelName = firstNonBlank(config.getSummaryModelName(),
+                    config.getReactModelName(), config.getPlannerModelName());
+            if (modelName == null) {
+                return new DistillResult(extractiveFallback,
+                        "extractive-fallback:no-model-configured");
+            }
+            String system = "你是长期记忆蒸馏器。从对话中只提炼耐久结论："
+                    + "用户偏好、决定、事实、承诺、纠正。闲聊、一次性任务过程、"
+                    + "工具细节不要。每条一行 Markdown 列表，格式："
+                    + "- **主题**: 结论 quote:\"支撑原话\" speaker:user kind:fact"
+                    + "（kind 取 preference/decision/fact/commitment/correction；"
+                    + "speaker 取 user/assistant）。原话必须逐字来自对话，不得编造。"
+                    + "最多 10 条。没有耐久结论时只输出 NONE。不要输出解释。";
+            AgentContext context = AgentContext.builder()
+                    .requestId("distill-" + UUID.randomUUID())
+                    .sessionId(sessionId)
+                    .userId(owner)
+                    .query("memory distill")
+                    .triggerSource("memory-distill")
+                    .model(modelName)
+                    .build();
+            LLM llm = new LLM(modelName, "", deps);
+            String raw = llm.ask(context,
+                            List.of(Message.userMessage(transcript, null)),
+                            List.of(Message.systemMessage(system, null)),
+                            false, false, 0.2)
+                    .get(60, java.util.concurrent.TimeUnit.SECONDS);
+            if (raw == null || raw.isBlank()) {
+                return new DistillResult(extractiveFallback,
+                        "extractive-fallback:empty-llm-output");
+            }
+            String trimmed = raw.strip();
+            if ("NONE".equalsIgnoreCase(trimmed)) {
+                return new DistillResult("", "llm-none:" + modelName);
+            }
+            List<String> items = trimmed.lines()
+                    .map(String::strip)
+                    .filter(line -> line.startsWith("- "))
+                    .limit(10)
+                    .toList();
+            if (items.isEmpty()) {
+                return new DistillResult(extractiveFallback,
+                        "extractive-fallback:unparsable-llm-output");
+            }
+            return new DistillResult(String.join("\n", items) + "\n",
+                    "llm:" + modelName);
+        } catch (Exception e) {
+            log.warn("memory distill LLM failed, extractive fallback session={}: {}",
+                    sessionId, e.toString());
+            return new DistillResult(extractiveFallback,
+                    "extractive-fallback:llm-error");
+        }
+    }
+
+    private static String firstNonBlank(String... values) {
+        for (String value : values) {
+            if (value != null && !value.isBlank()) {
+                return value.trim();
+            }
+        }
+        return null;
+    }
+
+    private void appendDailyNote(String owner, String path, String sessionId,
+                                 String note, String mode) {
         HomeFileClient client = homeFileClientProvider.getIfAvailable();
         if (client == null || !client.isAvailable()) {
             return;
@@ -172,7 +272,8 @@ public class MemoryDistillScheduler {
         }
         String header = "# " + LocalDate.now(ZONE) + " 每日笔记\n\n";
         String section = "## 会话 " + sessionId + "（"
-                + LocalDateTime.now(ZONE).withNano(0) + " 蒸馏）\n\n" + note + "\n";
+                + LocalDateTime.now(ZONE).withNano(0) + " 蒸馏，模式 " + mode
+                + "）\n\n" + note + "\n";
         String content = (existing == null || existing.isBlank() ? header : existing + "\n")
                 + section;
         client.write(owner, path, "", new HomeFileClient.WriteOptions(
