@@ -642,7 +642,7 @@ SET @ddl = (SELECT IF(COUNT(*) = 0, 'ALTER TABLE runtime_work_items ADD UNIQUE K
 PREPARE stmt FROM @ddl; EXECUTE stmt; DEALLOCATE PREPARE stmt;
 ALTER TABLE runtime_work_items MODIFY COLUMN work_id VARCHAR(128) NOT NULL DEFAULT (UUID()) COMMENT 'run_uid / task_id 等稳定标识';
 ALTER TABLE runtime_work_items MODIFY COLUMN work_class VARCHAR(32) NOT NULL DEFAULT 'scheduled' COMMENT 'run/background/memory_capture/delivery/probe/translation/todo/scheduled/receipt_attempt/delivery_lease/feedback_submission';
-SET @ddl = (SELECT IF(COUNT(*) = 0, 'ALTER TABLE runtime_outbox ADD COLUMN id BIGINT NOT NULL AUTO_INCREMENT COMMENT ''legacy 主键'' ', 'SELECT 1') FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'runtime_outbox' AND column_name = 'id');
+SET @ddl = (SELECT IF(COUNT(*) = 0, 'ALTER TABLE runtime_outbox ADD COLUMN id BIGINT NOT NULL AUTO_INCREMENT COMMENT ''legacy 主键'', ADD UNIQUE KEY uk_outbox_legacy (id) ', 'SELECT 1') FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'runtime_outbox' AND column_name = 'id');
 PREPARE stmt FROM @ddl; EXECUTE stmt; DEALLOCATE PREPARE stmt;
 SET @ddl = (SELECT IF(COUNT(*) = 0, 'ALTER TABLE runtime_outbox ADD COLUMN target_key VARCHAR(64) NULL COMMENT ''扩展列：投递目标'' ', 'SELECT 1') FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'runtime_outbox' AND column_name = 'target_key');
 PREPARE stmt FROM @ddl; EXECUTE stmt; DEALLOCATE PREPARE stmt;
