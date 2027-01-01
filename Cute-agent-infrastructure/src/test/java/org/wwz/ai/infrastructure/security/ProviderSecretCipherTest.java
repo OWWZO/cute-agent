@@ -25,6 +25,7 @@ public class ProviderSecretCipherTest {
 
     @Test
     public void legacyPlainMigratesAndNeedsReencryptOnceMasterKeyConfigured() {
+        System.setProperty("cute.secret.master-key", "");
         ProviderSecretCipher.EncryptedSecret legacy = ProviderSecretCipher.encrypt("sk-legacy-key");
         Assert.assertEquals(ProviderSecretCipher.REF_LEGACY_PLAIN, legacy.secretRef());
         Assert.assertEquals("sk-legacy-key",

@@ -108,9 +108,11 @@ public final class ProviderSecretCipher {
 
     private static byte[] masterKey() {
         String raw = System.getProperty("cute.secret.master-key");
-        if (raw == null || raw.isBlank()) {
+        if (raw == null) {
             raw = System.getenv("CUTE_SECRET_MASTER_KEY");
         }
+        // system property present but blank = explicitly no master key
+        // (keeps tests hermetic when the env var is configured).
         if (raw == null || raw.isBlank()) {
             return null;
         }
