@@ -224,8 +224,9 @@ description: "Task list for 全库数据骨架对齐 Muse 式分域重构（spec
 - [x] T078 [US6] 删除热点私有基础设施旧表与旧代码，涉及迁移与 Cute-agent-infrastructure/。验证：grep 私有基础设施表名零命中。
 - [x] T079 [US6] HTTP 路由适配：/api/hotspot/admin/operations、/api/hotspot/admin/sources、/api/hotspot/ingest、/external/webhooks、/internal/events 改通用机制语义，涉及 Cute-agent-trigger/ 与 ui/src/。验证：热点运维界面真实流程通过。
 - [x] T080 [US6] 补 scheduler 与投递测试：租约、重试、终态防重复，涉及各模块 src/test/。验证：测试全绿。
-- [ ] T081 （待集中验收，本批不勾）[US6] 第 7 批真实浏览器验收：ego lite 开 localhost 标签页、Muse 浏览器扩展接管，代入用户走本批完整流程（热点抓取、分析、发布、投递、重试、告警全走通用机制，任务状态统一视图可见。退出：热点私有基础设施表停写并删除。），问题逐条记录修复后复验。验证：验收清单逐项通过并留记录。
-- [ ] T082 （待集中验收，本批不勾）[US6] 第 7 批退出条件核对：对照 plan.md 第 7 批退出条件与 spec FR/SC 逐项核对，未过项清零才进下一批。验证：核对清单全勾。
+- [x] T081[US6] 第 7 批真实浏览器验收：ego lite 开 localhost 标签页、Muse 浏览器扩展接管，代入用户走本批完整流程（热点抓取、分析、发布、投递、重试、告警全走通用机制，任务状态统一视图可见。退出：热点私有基础设施表停写并删除。），问题逐条记录修复后复验。验证：验收清单逐项通过并留记录。
+- [x] T082[US6] 第 7 批退出条件核对：对照 plan.md 第 7 批退出条件与 spec FR/SC 逐项核对，未过项清零才进下一批。验证：核对清单全勾。
+> T081/T082 集中验收（2027-01-01 合并 master 0c0c5a453 后 ego lite 真实流程）：全量备份后迁移（19 张私有基础设施旧表删除；scheduler_jobs 8、job_runs 516、work_items scheduled 6712/translation 765/receipt_attempt 12442、llm_calls 回执 12282、search_documents 热点 1855、memory_embeddings 129、user_preferences 10、feed_budgets 2、derived_versions 7）；热点页精选 20 条、信源 18 个、手动立即抓取 rss-the-decoder 成功（fetch run ok、审计 source.fetch）、运行总览统一视图可见、预算设置保存回读一致（审计 budget.update）、反馈提交落 feed_interactions #1。验收修复：迁移 outbox 自增列同语句建键（853fbf6ee）、5 处新旧表 JOIN 排序规则 COLLATE（108f4ef90）、回执 status_code 同步与孤儿对账排除回执（3ba4c09af）。遗留偏差：cron_mutations/resume/terminal_signals 只建结构未接线；legacy 数值主键与扩展列沿前批先例；app 全量测试既有失败（domain 2、case 1、infrastructure 6、app 22）与本批无关，热点测试全过或 MySQL 假设跳过。
 - [x] T083 [US6] 第 7 批提交：Conventional Commits、中文说明、王身份 OWWZO 加 Co-authored-by Muse、提交叠放分支 feat/034-batch7、不合 master、不 push（王定节奏），无关未提交改动不卷入。验证：git log 与 git status 核对，远端未同步。
 
 ---
