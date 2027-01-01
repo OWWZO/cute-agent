@@ -9,7 +9,7 @@ import org.wwz.ai.domain.agent.ledger.ExecutionLedgerRunSupport;
 import org.wwz.ai.domain.agent.ledger.model.ExecutionLedgerConstants;
 import org.wwz.ai.domain.agent.ledger.model.ToolInvocationFinishRecord;
 import org.wwz.ai.domain.agent.runtime.llm.content.ModelContent;
-import org.wwz.ai.domain.agent.memory.SessionWorkingMemoryService;
+import org.wwz.ai.domain.agent.memory.SessionContextChainService;
 import org.wwz.ai.domain.agent.memory.ltm.LtmOwner;
 import org.wwz.ai.domain.agent.memory.ltm.LtmOwnerResolver;
 import org.wwz.ai.domain.agent.runtime.yield.PendingYieldToolCalls;
@@ -28,7 +28,7 @@ import java.util.UUID;
 public class DesktopControlYieldService {
 
     private final IDesktopControlRepository desktopControlRepository;
-    private final SessionWorkingMemoryService sessionWorkingMemoryService;
+    private final SessionContextChainService sessionContextChainService;
     private final org.wwz.ai.domain.agent.runtime.yieldcard.AfterCommitCardSender afterCommitCardSender;
 
     @Transactional(rollbackFor = Exception.class)
@@ -82,13 +82,13 @@ public class DesktopControlYieldService {
                 .build();
 
         desktopControlRepository.insert(record);
-        if (sessionWorkingMemoryService != null && executor != null) {
-            sessionWorkingMemoryService.persistTurn(
+        if (sessionContextChainService != null && executor != null) {
+            sessionContextChainService.persistTurn(
                     agentContext.getSessionId(),
                     agentContext.getRequestId(),
                     runId,
                     entryAgent,
-                    executor.exportWorkingMemoryDelta()
+                    executor.exportContextDelta()
             );
         }
         if (toolInvocationId != null && agentContext.getExecutionRecorder() != null) {

@@ -50,7 +50,7 @@ def _trace() -> dict:
                 "timestamp": "2026-11-08T13:00:00",
             }
         ],
-        "conversationSource": "working_memory",
+        "conversationSource": "context_chain",
         "environmentEvents": [],
         "environmentSource": "unavailable",
         "environmentSnapshots": [],
@@ -66,7 +66,7 @@ def test_conversation_and_source_fields_are_valid_trace_facts() -> None:
 
     trace = RunTrace.from_dict(raw)
 
-    assert trace.conversation_source == "working_memory"
+    assert trace.conversation_source == "context_chain"
     assert trace.environment_source == "unavailable"
     assert trace.snapshot_source == "unavailable"
     assert trace.conversation[0]["turnIndex"] == 1

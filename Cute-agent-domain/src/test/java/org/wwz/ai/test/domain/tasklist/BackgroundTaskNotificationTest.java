@@ -3,8 +3,8 @@ package org.wwz.ai.test.domain.tasklist;
 import org.junit.After;
 import org.junit.Assert;
 import org.junit.Test;
-import org.wwz.ai.domain.agent.memory.WorkingMemoryMessage;
-import org.wwz.ai.domain.agent.memory.WorkingMemoryProjector;
+import org.wwz.ai.domain.agent.memory.ContextChainMessage;
+import org.wwz.ai.domain.agent.memory.ContextMessageProjector;
 import org.wwz.ai.domain.agent.runtime.dto.Message;
 import org.wwz.ai.domain.agent.runtime.subagent.SubAgentResult;
 import org.wwz.ai.domain.agent.runtime.tasklist.BackgroundTaskNotificationFormatter;
@@ -160,11 +160,11 @@ public class BackgroundTaskNotificationTest {
     }
 
     @Test
-    public void workingMemoryProjectionKeepsModelOnlyVisibility() {
-        WorkingMemoryProjector projector = new WorkingMemoryProjector();
+    public void contextChainProjectionKeepsModelOnlyVisibility() {
+        ContextMessageProjector projector = new ContextMessageProjector();
         Message notification = Message.modelOnlyUserMessage("<task-notification>done</task-notification>");
 
-        List<WorkingMemoryMessage> rows = projector.project(List.of(notification), "s1", "r1", 1L);
+        List<ContextChainMessage> rows = projector.project(List.of(notification), "s1", "r1", 1L);
         Assert.assertEquals(1, rows.size());
         Assert.assertEquals("MODEL_ONLY", rows.get(0).getVisibility());
         Assert.assertEquals("background_notification", rows.get(0).getMessageKind());

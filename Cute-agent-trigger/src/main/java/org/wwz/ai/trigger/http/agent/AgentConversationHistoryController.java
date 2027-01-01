@@ -561,6 +561,12 @@ public class AgentConversationHistoryController {
                 .desktopControl(hitlPendingRespMapper.desktopControlList(bootstrap.getDesktopControl()))
                 .planApproval(hitlPendingRespMapper.planApprovalList(bootstrap.getPlanApproval()))
                 .sessionTasks(hitlPendingRespMapper.sessionTasks(bootstrap.getSessionTasks()))
+                .contextResume(bootstrap.getContextResume() == null ? null
+                        : ConversationSessionBootstrapRespVO.ContextResumeRespVO.builder()
+                                .currentContextSeq(bootstrap.getContextResume().currentContextSeq())
+                                .activeCompactionId(bootstrap.getContextResume().activeCompactionId())
+                                .lastEventSeq(bootstrap.getContextResume().lastEventSeq())
+                                .build())
                 .build();
     }
 

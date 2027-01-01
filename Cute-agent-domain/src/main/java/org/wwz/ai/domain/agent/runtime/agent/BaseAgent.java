@@ -6,7 +6,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
 import org.wwz.ai.domain.agent.memory.ltm.LtmMemoryGuard;
 import org.wwz.ai.domain.agent.memory.ltm.LtmPromptGuidance;
-import org.wwz.ai.domain.agent.memory.SessionWorkingMemoryService;
+import org.wwz.ai.domain.agent.memory.SessionContextChainService;
 import org.wwz.ai.domain.agent.runtime.stream.ToolResultStreamPayload;
 import org.wwz.ai.domain.agent.runtime.artifact.ToolArtifactFormatter;
 import org.wwz.ai.domain.agent.runtime.budget.RunBudget;
@@ -68,7 +68,7 @@ import java.util.concurrent.ExecutionException;
  * 固定执行主循环，并统一承接记忆管理、工具执行和执行账本接入。
  * <p>
  * 子类只需要实现 {@link #step()}，本类负责保证每一步都经过取消检查、运行位置刷新、
- * 工作记忆压缩和最大步数保护；工具执行则统一经过 observation、账本和产物收口。
+ * 上下文链压缩和最大步数保护；工具执行则统一经过 observation、账本和产物收口。
  */
 @Slf4j
 @Data
@@ -159,7 +159,7 @@ public abstract class BaseAgent {
 
     protected void appendAssistantMessage(LLM.ToolCallResponse response) {
         // Responses 的协议凭据按 invocation 存入 LLM 请求账本；这里用稳定 key 把
-        // assistant 消息和 invocation 行关联起来，避免把大字段塞进 working_memory 大表。
+        // assistant 消息和 invocation 行关联起来，避免把大字段塞进 context_chain 大表。
         String originMessageKey = response.getProviderStateJson() != null
                 && response.getLlmInvocationId() != null
                 ? "llm:" + response.getLlmInvocationId()
@@ -271,15 +271,15 @@ public abstract class BaseAgent {
     public String run(String query) {
         setState(AgentState.IDLE);
 
-        // 多轮 cache 关键：有 working memory 时只 preload+append query，禁止重插 session_env 打乱前缀
+        // 多轮 cache 关键：有 context chain 时只 preload+append query，禁止重插 session_env 打乱前缀
         // 首轮：seed env → query；结束时把 env+本轮轨迹一并 persist
                 boolean hasWorking = context != null
-                && context.getWorkingMemoryMessages() != null
-                && !context.getWorkingMemoryMessages().isEmpty();
+                && context.getContextMessages() != null
+                && !context.getContextMessages().isEmpty();
 
         if (hasWorking) {
             // 跨轮：用历史整段替换 memory，再 append 本轮 query（严格前缀续写）
-            memory.replaceMessages(new ArrayList<>(context.getWorkingMemoryMessages()));
+            memory.replaceMessages(new ArrayList<>(context.getContextMessages()));
         } else {
             // 首轮：session_env + query
             if (memory != null) {
@@ -347,13 +347,13 @@ public abstract class BaseAgent {
                     // Plan Mode：sparse/full 提醒只进入消息上下文
                     PlanModePromptInjector.injectStepReminders(this);
                     //每步 LLM 前再判一次上下文水位（含 tool 后中途）
-                    compactWorkingMemoryIfNeeded("step");
+                    compactContextIfNeeded("step");
                 }
                 log.info("{} {} Executing step {}/{}", context.getRequestId(), getName(), currentStep, maxSteps);
                 results.add(step());
-                // 每个 step 结束立刻把新增消息追加到工作记忆：中途被停止时只丢最后半步，
+                // 每个 step 结束立刻把新增消息追加到上下文链：中途被停止时只丢最后半步，
                 // 而不是整轮失忆。失败只告警，run 结束时的幂等 append 会兜底。
-                persistStepWorkingMemory();
+                persistStepContextChain();
             }
 
             if (currentStep >= maxSteps && !state.isTerminal()) {
@@ -828,7 +828,7 @@ public abstract class BaseAgent {
 
 
     /**
-     * 会话级 env（date）预置到 memory 前缀；history 走 workingMemoryMessages preload
+     * 会话级 env（date）预置到 memory 前缀；history 走 contextMessages preload
      */
     protected void seedSessionContextMessages() {
         if (context == null || memory == null) {
@@ -1037,15 +1037,15 @@ public abstract class BaseAgent {
         return toolPipeline.preRegisterToolInvocations(commands);
     }
 
-    public List<Message> exportWorkingMemoryDelta() {
+    public List<Message> exportContextDelta() {
         List<Message> all = memory == null ? List.of() : memory.getMessages();
         if (all == null || all.isEmpty()) {
             return List.of();
         }
-        // mid-run compact 后 workingMemoryMessages 已同步为新前缀：只 persist 后缀 delta
+        // mid-run compact 后 contextMessages 已同步为新前缀：只 persist 后缀 delta
         int preloadSize = 0;
-        if (context != null && context.getWorkingMemoryMessages() != null) {
-            preloadSize = context.getWorkingMemoryMessages().size();
+        if (context != null && context.getContextMessages() != null) {
+            preloadSize = context.getContextMessages().size();
         }
         if (preloadSize <= 0) {
             return new ArrayList<>(all);
@@ -1053,16 +1053,16 @@ public abstract class BaseAgent {
         if (preloadSize >= all.size()) {
             return List.of();
         }
-        // 持久化只写本轮新增后缀，避免把跨轮前缀重复写入 working_memory 投影表。
+        // 持久化只写本轮新增后缀，避免把跨轮前缀重复写入 context_chain 投影表。
         return new ArrayList<>(all.subList(preloadSize, all.size()));
     }
 
     /**
-     * 步进边界的工作记忆增量落库。
-     * <p>成功后把 {@code context.workingMemoryMessages} 推进到当前位置，
+     * 步进边界的上下文链增量落库。
+     * <p>成功后把 {@code context.contextMessages} 推进到当前位置，
      * 下一 step 的 delta 只包含新增消息；失败不阻断 ReAct 循环。</p>
      */
-    protected void persistStepWorkingMemory() {
+    protected void persistStepContextChain() {
         if (context == null || memory == null) {
             return;
         }
@@ -1075,41 +1075,40 @@ public abstract class BaseAgent {
         if (context.getRuntimeDependencies() == null) {
             return;
         }
-        if (!context.getRuntimeDependencies().isIncrementalWorkingMemoryEnabled()) {
+        if (!context.getRuntimeDependencies().isIncrementalContextChainEnabled()) {
             return;
         }
-        SessionWorkingMemoryService workingMemory =
-                context.getRuntimeDependencies().getOptionalSessionWorkingMemoryService();
-        if (workingMemory == null) {
+        SessionContextChainService contextChain =
+                context.getRuntimeDependencies().getOptionalSessionContextChainService();
+        if (contextChain == null) {
             return;
         }
-        List<Message> delta = exportWorkingMemoryDelta();
+        List<Message> delta = exportContextDelta();
         if (delta.isEmpty()) {
             return;
         }
         Long runId = context.getAgentRunState() == null
                 ? null
                 : context.getAgentRunState().getRunId();
-        boolean appended = workingMemory.appendTurnMessages(
+        boolean appended = contextChain.appendTurnMessages(
                 context.getSessionId(),
-                context.resolveMemoryScope(),
                 context.getRequestId(),
                 runId,
                 getName(),
                 delta);
         if (!appended) {
-            log.warn("{} {} step working memory append failed step={}",
+            log.warn("{} {} step context chain append failed step={}",
                     context.getRequestId(), getName(), currentStep);
             return;
         }
-        context.setWorkingMemoryMessages(new ArrayList<>(memory.getMessages()));
+        context.setContextMessages(new ArrayList<>(memory.getMessages()));
     }
 
     /**
      * 每次即将调用主模型前，对当前 Memory 做阈值压缩。
-     * 成功后同步 memory + context.workingMemoryMessages，保证 export delta 正确。
+     * 成功后同步 memory + context.contextMessages，保证 export delta 正确。
      */
-    protected void compactWorkingMemoryIfNeeded(String phase) {
+    protected void compactContextIfNeeded(String phase) {
         if (context == null || memory == null) {
             return;
         }
@@ -1142,8 +1141,7 @@ public abstract class BaseAgent {
             ContextTokenTracker.Snapshot tokenSnapshot = context.contextTokenTracker().snapshot();
             List<Message> compacted = compaction.applyIfNeededMidRun(
                     context.getSessionId(),
-                    context.resolveMemoryScope(),
-                    context.getRequestId(),
+                        context.getRequestId(),
                     current,
                     flushParity,
                     promptShape,
@@ -1153,7 +1151,7 @@ public abstract class BaseAgent {
             }
             // 压缩后的列表同时替换 Agent Memory 和上下文快照，否则后续导出 delta 会从旧前缀计算。
             memory.replaceMessages(new ArrayList<>(compacted));
-            context.setWorkingMemoryMessages(new ArrayList<>(compacted));
+            context.setContextMessages(new ArrayList<>(compacted));
             context.contextTokenTracker().reset();
             // 压缩后清重复读取围栏：正文/目录已不在上下文时，下一次调用必须能重新拿到完整内容。
             clearReloadGuardsAfterCompaction();

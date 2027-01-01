@@ -23,7 +23,7 @@ import org.wwz.ai.domain.agent.ledger.model.SessionKind;
 import org.wwz.ai.domain.agent.ledger.model.SessionTitlePolicy;
 import org.wwz.ai.domain.agent.ledger.model.SubagentDispatchView;
 import org.wwz.ai.domain.agent.ledger.model.ToolInvocationView;
-import org.wwz.ai.domain.agent.ledger.model.WorkingMemoryConversationRow;
+import org.wwz.ai.domain.agent.ledger.model.ContextConversationRow;
 import org.wwz.ai.domain.agent.ledger.model.tooloutput.ToolOutputPersistCommand;
 import org.wwz.ai.domain.agent.ledger.model.tooloutput.ToolOutputView;
 import org.wwz.ai.domain.agent.ledger.model.tooloutput.ToolStructuredOutput;
@@ -46,7 +46,7 @@ import org.wwz.ai.domain.agent.ledger.timeline.LedgerTimelineProjectionWriter;
 import org.wwz.ai.domain.agent.ledger.timeline.TimelineItem;
 import org.wwz.ai.domain.agent.ledger.tooloutput.ToolOutputReader;
 import org.wwz.ai.domain.agent.ledger.tooloutput.ToolOutputWriter;
-import org.wwz.ai.domain.agent.memory.WorkingMemoryCompactionEvent;
+import org.wwz.ai.domain.agent.memory.ContextCompactionEvent;
 import org.wwz.ai.domain.agent.memory.ltm.LtmForkExecutionEvent;
 import org.wwz.ai.infrastructure.adapter.repository.ExecutionLedgerReadRepository;
 import org.wwz.ai.infrastructure.adapter.repository.ExecutionLedgerWriteRepository;
@@ -55,9 +55,9 @@ import org.wwz.ai.infrastructure.dao.cute.IDialogueRunLedgerDao;
 import org.wwz.ai.infrastructure.dao.cute.IDialogueSessionLedgerDao;
 import org.wwz.ai.infrastructure.dao.cute.ILlmInvocationLedgerDao;
 import org.wwz.ai.infrastructure.dao.cute.IToolInvocationLedgerDao;
-import org.wwz.ai.infrastructure.dao.cute.IWorkingMemoryCompactionReadDao;
+import org.wwz.ai.infrastructure.dao.cute.IContextCompactionReadDao;
 import org.wwz.ai.infrastructure.dao.cute.ILtmForkExecutionReadDao;
-import org.wwz.ai.infrastructure.dao.cute.IWorkingMemoryConversationReadDao;
+import org.wwz.ai.infrastructure.dao.cute.IContextConversationReadDao;
 
 import java.time.Duration;
 import java.time.LocalDateTime;
@@ -85,12 +85,12 @@ public final class ExecutionLedgerFixtureFactory {
         InMemoryArtifactLedgerDao artifactDao = new InMemoryArtifactLedgerDao(store);
         InMemoryTimelineItemRepository timelineItemRepository =
                 new InMemoryTimelineItemRepository(store);
-        InMemoryWorkingMemoryCompactionReadDao compactionReadDao =
-                new InMemoryWorkingMemoryCompactionReadDao(store);
+        InMemoryContextChainCompactionReadDao compactionReadDao =
+                new InMemoryContextChainCompactionReadDao(store);
         InMemoryLtmForkExecutionReadDao ltmForkReadDao =
                 new InMemoryLtmForkExecutionReadDao(store);
-        InMemoryWorkingMemoryConversationReadDao conversationReadDao =
-                new InMemoryWorkingMemoryConversationReadDao(store);
+        InMemoryContextChainConversationReadDao conversationReadDao =
+                new InMemoryContextChainConversationReadDao(store);
         InMemoryToolOutputWriter toolOutputWriter = new InMemoryToolOutputWriter(store);
         InMemoryToolOutputReader toolOutputReader = new InMemoryToolOutputReader(store);
         ExecutionLedgerReadRepository readRepository = new ExecutionLedgerReadRepository(
@@ -244,9 +244,9 @@ public final class ExecutionLedgerFixtureFactory {
         final ILlmInvocationLedgerDao llmDao;
         final IToolInvocationLedgerDao toolDao;
         final IArtifactLedgerDao artifactDao;
-        final IWorkingMemoryCompactionReadDao compactionReadDao;
+        final IContextCompactionReadDao compactionReadDao;
         final ILtmForkExecutionReadDao ltmForkReadDao;
-        final IWorkingMemoryConversationReadDao conversationReadDao;
+        final IContextConversationReadDao conversationReadDao;
         final ToolOutputWriter toolOutputWriter;
         final ToolOutputReader toolOutputReader;
         final ITimelineItemRepository timelineItemRepository;
@@ -262,9 +262,9 @@ public final class ExecutionLedgerFixtureFactory {
                                   ILlmInvocationLedgerDao llmDao,
                                   IToolInvocationLedgerDao toolDao,
                                   IArtifactLedgerDao artifactDao,
-                                  IWorkingMemoryCompactionReadDao compactionReadDao,
+                                  IContextCompactionReadDao compactionReadDao,
                                   ILtmForkExecutionReadDao ltmForkReadDao,
-                                  IWorkingMemoryConversationReadDao conversationReadDao,
+                                  IContextConversationReadDao conversationReadDao,
                                   ToolOutputWriter toolOutputWriter,
                                   ToolOutputReader toolOutputReader,
                                   ITimelineItemRepository timelineItemRepository) {
@@ -306,9 +306,9 @@ public final class ExecutionLedgerFixtureFactory {
         Map<Long, ToolInvocation> toolInvocations = new LinkedHashMap<>();
         Map<Long, ArtifactRecord> artifacts = new LinkedHashMap<>();
         Map<String, TimelineItem> timelineItems = new LinkedHashMap<>();
-        Map<Long, WorkingMemoryCompactionEvent> compactionEvents = new LinkedHashMap<>();
+        Map<String, ContextCompactionEvent> compactionEvents = new LinkedHashMap<>();
         Map<Long, LtmForkExecutionEvent> ltmForkEvents = new LinkedHashMap<>();
-        List<WorkingMemoryConversationRow> conversationRows = new ArrayList<>();
+        List<ContextConversationRow> conversationRows = new ArrayList<>();
         Map<String, Map<Long, ToolOutputView>> toolOutputsByToolAndInvocationId = new LinkedHashMap<>();
         Map<String, Map<String, ToolOutputView>> toolOutputsByToolAndDirectKey = new LinkedHashMap<>();
         int queryRunByRequestIdCount;
@@ -2292,27 +2292,28 @@ public final class ExecutionLedgerFixtureFactory {
         }
     }
 
-    static final class InMemoryWorkingMemoryCompactionReadDao
-            implements IWorkingMemoryCompactionReadDao {
+    static final class InMemoryContextChainCompactionReadDao
+            implements IContextCompactionReadDao {
         private final InMemoryLedgerStore store;
 
-        private InMemoryWorkingMemoryCompactionReadDao(InMemoryLedgerStore store) {
+        private InMemoryContextChainCompactionReadDao(InMemoryLedgerStore store) {
             this.store = store;
         }
 
         @Override
-        public List<WorkingMemoryCompactionEvent> queryByTriggerRequestIds(
+        public List<ContextCompactionEvent> queryByTriggerRequestIds(
                 List<String> triggerRequestIds) {
             store.queryCompactionByRequestIdsCount++;
             if (triggerRequestIds == null || triggerRequestIds.isEmpty()) {
                 return List.of();
             }
             return store.compactionEvents.values().stream()
-                    .filter(item -> item.getDeleted() == 0
-                            && triggerRequestIds.contains(item.getTriggerRequestId()))
-                    .sorted(Comparator.comparing(WorkingMemoryCompactionEvent::getTriggerRequestId)
-                            .thenComparing(WorkingMemoryCompactionEvent::getCreateTime)
-                            .thenComparing(WorkingMemoryCompactionEvent::getId))
+                    .filter(item -> triggerRequestIds.contains(item.getTriggerRequestId()))
+                    .sorted(Comparator.comparing(ContextCompactionEvent::getTriggerRequestId)
+                            .thenComparing(ContextCompactionEvent::getCreateTime,
+                                    Comparator.nullsLast(Comparator.naturalOrder()))
+                            .thenComparing(ContextCompactionEvent::getCompactionId,
+                                    Comparator.nullsLast(Comparator.naturalOrder())))
                     .map(ExecutionLedgerFixtureFactory::cloneCompaction)
                     .toList();
         }
@@ -2344,16 +2345,16 @@ public final class ExecutionLedgerFixtureFactory {
         }
     }
 
-    static final class InMemoryWorkingMemoryConversationReadDao
-            implements IWorkingMemoryConversationReadDao {
+    static final class InMemoryContextChainConversationReadDao
+            implements IContextConversationReadDao {
         private final InMemoryLedgerStore store;
 
-        private InMemoryWorkingMemoryConversationReadDao(InMemoryLedgerStore store) {
+        private InMemoryContextChainConversationReadDao(InMemoryLedgerStore store) {
             this.store = store;
         }
 
         @Override
-        public List<WorkingMemoryConversationRow> queryBySessionIds(
+        public List<ContextConversationRow> queryBySessionIds(
                 List<String> sessionIds) {
             store.queryConversationBySessionIdsCount++;
             if (store.failConversationRead) {
@@ -2365,10 +2366,11 @@ public final class ExecutionLedgerFixtureFactory {
             return store.conversationRows.stream()
                     .filter(row -> sessionIds.contains(row.getSessionId()))
                     .filter(row -> !"MODEL_ONLY".equals(row.getVisibility()))
-                    .sorted(Comparator.comparing(WorkingMemoryConversationRow::getSessionId)
-                            .thenComparing(WorkingMemoryConversationRow::getTurnSeq)
-                            .thenComparing(WorkingMemoryConversationRow::getSeqNo)
-                            .thenComparing(WorkingMemoryConversationRow::getMessageId))
+                    .sorted(Comparator.comparing(ContextConversationRow::getSessionId)
+                            .thenComparing(ContextConversationRow::getSeq,
+                                    Comparator.nullsLast(Comparator.naturalOrder()))
+                            .thenComparing(ContextConversationRow::getMessageId,
+                                    Comparator.nullsLast(Comparator.naturalOrder())))
                     .map(ExecutionLedgerFixtureFactory::cloneConversationRow)
                     .toList();
         }
@@ -2589,27 +2591,28 @@ public final class ExecutionLedgerFixtureFactory {
                 .build();
     }
 
-    private static WorkingMemoryCompactionEvent cloneCompaction(
-            WorkingMemoryCompactionEvent event) {
-        return WorkingMemoryCompactionEvent.builder()
-                .id(event.getId())
+    private static ContextCompactionEvent cloneCompaction(
+            ContextCompactionEvent event) {
+        return ContextCompactionEvent.builder()
+                .compactionId(event.getCompactionId())
                 .sessionId(event.getSessionId())
+                .agentId(event.getAgentId())
                 .triggerRequestId(event.getTriggerRequestId())
                 .compactRequestId(event.getCompactRequestId())
                 .strategy(event.getStrategy())
                 .status(event.getStatus())
-                .beforeTokens(event.getBeforeTokens())
-                .afterTokens(event.getAfterTokens())
-                .beforeMessageCount(event.getBeforeMessageCount())
-                .afterMessageCount(event.getAfterMessageCount())
-                .thresholdTokens(event.getThresholdTokens())
                 .summaryText(event.getSummaryText())
-                .beforeMessagesJson(event.getBeforeMessagesJson())
-                .afterMessagesJson(event.getAfterMessagesJson())
+                .replacedFirstSeq(event.getReplacedFirstSeq())
+                .replacedLastSeq(event.getReplacedLastSeq())
+                .firstKeptSeq(event.getFirstKeptSeq())
+                .previousCompactionId(event.getPreviousCompactionId())
+                .tokensBefore(event.getTokensBefore())
+                .tokensAfter(event.getTokensAfter())
+                .thresholdTokens(event.getThresholdTokens())
+                .modelName(event.getModelName())
                 .errorMessage(event.getErrorMessage())
                 .createTime(event.getCreateTime())
-                .updateTime(event.getUpdateTime())
-                .deleted(event.getDeleted())
+                .completedAt(event.getCompletedAt())
                 .build();
     }
 
@@ -2640,22 +2643,21 @@ public final class ExecutionLedgerFixtureFactory {
                 .build();
     }
 
-    private static WorkingMemoryConversationRow cloneConversationRow(
-            WorkingMemoryConversationRow row) {
-        return WorkingMemoryConversationRow.builder()
-                .turnId(row.getTurnId())
+    private static ContextConversationRow cloneConversationRow(
+            ContextConversationRow row) {
+        return ContextConversationRow.builder()
                 .messageId(row.getMessageId())
                 .sessionId(row.getSessionId())
                 .requestId(row.getRequestId())
                 .runId(row.getRunId())
-                .turnSeq(row.getTurnSeq())
-                .seqNo(row.getSeqNo())
+                .seq(row.getSeq())
                 .role(row.getRole())
                 .content(row.getContent())
                 .toolCallId(row.getToolCallId())
                 .toolCallsJson(row.getToolCallsJson())
                 .messageKind(row.getMessageKind())
                 .visibility(row.getVisibility())
+                .variantJson(row.getVariantJson())
                 .tokenEstimate(row.getTokenEstimate())
                 .createTime(row.getCreateTime())
                 .build();

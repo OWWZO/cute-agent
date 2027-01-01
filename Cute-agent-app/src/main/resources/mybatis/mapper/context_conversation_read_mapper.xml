@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="org.wwz.ai.infrastructure.dao.cute.IContextConversationReadDao">
+
+    <resultMap id="ContextConversationRowMap"
+               type="org.wwz.ai.domain.agent.ledger.model.ContextConversationRow">
+        <result column="message_id" property="messageId"/>
+        <result column="session_id" property="sessionId"/>
+        <result column="request_id" property="requestId"/>
+        <result column="run_id" property="runId"/>
+        <result column="seq" property="seq"/>
+        <result column="role" property="role"/>
+        <result column="content" property="content"/>
+        <result column="tool_call_id" property="toolCallId"/>
+        <result column="tool_calls_json" property="toolCallsJson"/>
+        <result column="message_kind" property="messageKind"/>
+        <result column="visibility" property="visibility"/>
+        <result column="variant_json" property="variantJson"/>
+        <result column="token_estimate" property="tokenEstimate"/>
+        <result column="create_time" property="createTime"/>
+    </resultMap>
+
+    <select id="queryBySessionIds" resultMap="ContextConversationRowMap">
+        SELECT ci.message_id,
+               ci.session_id,
+               ci.request_id,
+               ci.run_id,
+               ci.seq,
+               UPPER(rm.role) AS role,
+               rm.body_text AS content,
+               NULL AS tool_call_id,
+               NULL AS tool_calls_json,
+               rm.message_kind,
+               CASE WHEN rm.visibility = 'hidden' THEN 'MODEL_ONLY' ELSE 'ALL' END AS visibility,
+               CAST(ci.variant_json AS CHAR) AS variant_json,
+               ci.token_estimate,
+               ci.created_at AS create_time
+        FROM agent_context_items ci
+        INNER JOIN runtime_messages rm ON rm.message_id = ci.message_id
+            AND rm.owner_user_id = ci.owner_user_id
+        WHERE ci.session_id IN
+        <foreach collection="sessionIds" item="sessionId" open="(" separator="," close=")">
+            #{sessionId}
+        </foreach>
+          AND rm.visibility &lt;&gt; 'hidden'
+        ORDER BY ci.session_id ASC, ci.seq ASC
+    </select>
+</mapper>

@@ -11,7 +11,7 @@ import org.wwz.ai.application.agent.stream.AgentSessionStream;
 import org.wwz.ai.domain.agent.ledger.ExecutionLedgerRunSupport;
 import org.wwz.ai.domain.agent.ledger.model.ExecutionLedgerConstants;
 import org.wwz.ai.domain.agent.memory.SessionContextMemoryService;
-import org.wwz.ai.domain.agent.memory.SessionWorkingMemoryService;
+import org.wwz.ai.domain.agent.memory.SessionContextChainService;
 import org.wwz.ai.domain.agent.runtime.agent.AgentContext;
 import org.wwz.ai.domain.agent.runtime.askuser.IUserQuestionRepository;
 import org.wwz.ai.domain.agent.runtime.cancel.ActiveAgentRunRegistry;
@@ -57,7 +57,7 @@ public class AgentExecuteStrategy implements IExecuteStrategy {
     private SessionContextMemoryService sessionContextMemoryService;
 
     @Resource
-    private SessionWorkingMemoryService sessionWorkingMemoryService;
+    private SessionContextChainService sessionContextChainService;
 
     @Resource
     private ActiveAgentRunRegistry activeAgentRunRegistry;
@@ -80,8 +80,8 @@ public class AgentExecuteStrategy implements IExecuteStrategy {
     @Override
     public void execute(AgentExecutionCommand request, AgentSessionStream stream) throws Exception {
         Link link = resolveLink(request);
-        // 先 hydrate 跨轮工作记忆，再进入 Agent 内核；记忆加载失败不应改变 case 的执行边界。
-        enrichWorkingMemory(request);
+        // 先 hydrate 跨轮上下文链，再进入 Agent 内核；记忆加载失败不应改变 case 的执行边界。
+        enrichContextChain(request);
         // 注册活动 run 后，stop 请求才能通过 requestId 找到同一条执行流。
         // begin 对已注册的 requestId 是幂等空操作，因此 GptQuery 侧已注册时这里不会重复建。
         activeAgentRunRegistry.begin(
@@ -188,10 +188,10 @@ public class AgentExecuteStrategy implements IExecuteStrategy {
         }
     }
 
-    private void enrichWorkingMemory(AgentExecutionCommand request) {
-        WorkingMemoryHydration.enrich(
+    private void enrichContextChain(AgentExecutionCommand request) {
+        ContextChainHydration.enrich(
                 request,
-                sessionWorkingMemoryService,
+                sessionContextChainService,
                 sessionContextMemoryService,
                 userQuestionRepository,
                 desktopControlRepository,

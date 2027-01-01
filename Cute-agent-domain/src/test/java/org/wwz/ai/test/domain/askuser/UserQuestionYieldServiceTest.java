@@ -2,7 +2,7 @@ package org.wwz.ai.test.domain.askuser;
 
 import org.junit.Assert;
 import org.junit.Test;
-import org.wwz.ai.domain.agent.memory.SessionWorkingMemoryService;
+import org.wwz.ai.domain.agent.memory.SessionContextChainService;
 import org.wwz.ai.domain.agent.runtime.agent.AgentContext;
 import org.wwz.ai.domain.agent.runtime.askuser.IUserQuestionRepository;
 import org.wwz.ai.domain.agent.runtime.askuser.UserInputRequiredException;
@@ -26,7 +26,7 @@ public class UserQuestionYieldServiceTest {
         IUserQuestionRepository repository = mock(IUserQuestionRepository.class);
         UserQuestionYieldService service = new UserQuestionYieldService(
                 repository,
-                mock(SessionWorkingMemoryService.class),
+                mock(SessionContextChainService.class),
                 mock(AfterCommitCardSender.class));
         AgentContext context = AgentContext.builder()
                 .requestId("req-1")

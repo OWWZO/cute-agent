@@ -27,8 +27,8 @@ import org.wwz.ai.infrastructure.dao.cute.IDialogueSessionLedgerDao;
 import org.wwz.ai.infrastructure.dao.cute.ILlmInvocationLedgerDao;
 import org.wwz.ai.infrastructure.dao.cute.ILtmForkExecutionReadDao;
 import org.wwz.ai.infrastructure.dao.cute.IToolInvocationLedgerDao;
-import org.wwz.ai.infrastructure.dao.cute.IWorkingMemoryCompactionReadDao;
-import org.wwz.ai.infrastructure.dao.cute.IWorkingMemoryConversationReadDao;
+import org.wwz.ai.infrastructure.dao.cute.IContextCompactionReadDao;
+import org.wwz.ai.infrastructure.dao.cute.IContextConversationReadDao;
 import org.wwz.ai.application.agent.authorization.ConversationSessionAuthorizationService;
 import org.wwz.ai.application.agent.conversation.SessionTitleApplicationService;
 import org.wwz.ai.application.agent.dataquery.initialization.DataAgentInitializationApplicationService;
@@ -123,8 +123,8 @@ public class ReplayProjectorBeanTopologyTest {
         }
 
         @Bean
-        public IWorkingMemoryCompactionReadDao workingMemoryCompactionReadDao() {
-            return Mockito.mock(IWorkingMemoryCompactionReadDao.class);
+        public IContextCompactionReadDao contextCompactionReadDao() {
+            return Mockito.mock(IContextCompactionReadDao.class);
         }
 
         @Bean
@@ -133,8 +133,8 @@ public class ReplayProjectorBeanTopologyTest {
         }
 
         @Bean
-        public IWorkingMemoryConversationReadDao workingMemoryConversationReadDao() {
-            return Mockito.mock(IWorkingMemoryConversationReadDao.class);
+        public IContextConversationReadDao contextConversationReadDao() {
+            return Mockito.mock(IContextConversationReadDao.class);
         }
 
         @Bean

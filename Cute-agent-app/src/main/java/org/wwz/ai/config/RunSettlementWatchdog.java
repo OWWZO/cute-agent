@@ -158,6 +158,6 @@ public class RunSettlementWatchdog {
                 .taskId(row.getTaskId())
                 .rootSessionId(row.getRootSessionId())
                 .dependencies(dependencies)
-                .replayWorkingMemory(true);
+                .replayContextChain(true);
     }
 }

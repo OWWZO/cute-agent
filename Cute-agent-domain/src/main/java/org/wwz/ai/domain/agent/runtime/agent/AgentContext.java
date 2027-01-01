@@ -29,7 +29,6 @@ import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspacePaths;
 import org.wwz.ai.domain.agent.runtime.CuteRuntimeDependencies;
 import org.wwz.ai.domain.agent.runtime.llm.ContextTokenTracker;
 import org.wwz.ai.domain.agent.ledger.AgentExecutionRecorder;
-import org.wwz.ai.domain.agent.memory.WorkingMemoryScopes;
 import org.wwz.ai.domain.agent.memory.ltm.LtmOwner;
 
 import java.util.ArrayList;
@@ -261,9 +260,9 @@ public class AgentContext {
 
     // ---- 5. 跨轮记忆（run 前 hydrate）----
     /**
-     * 跨轮工作记忆消息链（ledger hydrate 结果），run 前 preload 进 Memory。
+     * 跨轮上下文链消息链（ledger hydrate 结果），run 前 preload 进 Memory。
      */
-    List<Message> workingMemoryMessages;
+    List<Message> contextMessages;
 
     /**
      * 用户级策展记忆归属（LTM）。
@@ -301,10 +300,9 @@ public class AgentContext {
     }
 
     /**
-     * working_memory 投影作用域：main 或 sub:{agentId}。
+     * context_chain 投影作用域：main 或 sub:{agentId}。
      */
     @Builder.Default
-    String memoryScope = WorkingMemoryScopes.MAIN;
 
     // ---- 6. 工具产物、执行账本与子 Agent 嵌套（run 内演化）----
     /**
@@ -526,8 +524,8 @@ public class AgentContext {
     }
 
     /** resume 路径把 hydrate 出的历史消息注入子 Agent。 */
-    public void setWorkingMemoryMessages(List<Message> workingMemoryMessages) {
-        this.workingMemoryMessages = workingMemoryMessages;
+    public void setContextMessages(List<Message> contextMessages) {
+        this.contextMessages = contextMessages;
     }
 
     /** LTM bootstrap 在 run 前注入围栏文本（可为 null 清除）。 */
@@ -588,15 +586,12 @@ public class AgentContext {
         this.resolvedSystemPrompt = resolvedSystemPrompt;
     }
 
-    /** resume 需要唯一 requestId，否则 working_memory persist 幂等跳过。 */
+    /** resume 需要唯一 requestId，否则 context_chain persist 幂等跳过。 */
     public void setRequestId(String requestId) {
         this.requestId = requestId;
     }
 
-    /** 子 Agent 的 working_memory 投影作用域。 */
-    public void setMemoryScope(String memoryScope) {
-        this.memoryScope = memoryScope;
-    }
+    /** 子 Agent 的 context_chain 投影作用域。 */
 
     /** 子 Agent 树身份由创建方在 spawn 时补齐。 */
     public void setTreeIdentity(String rootSessionId,
@@ -823,9 +818,6 @@ public class AgentContext {
         return drained;
     }
 
-    public String resolveMemoryScope() {
-        return WorkingMemoryScopes.normalize(memoryScope);
-    }
 
     public void bindCurrentToolArtifactSource(ToolArtifactSource toolArtifactSource) {
         // 当前来源通过 ThreadLocal 绑定到一次工具调用；异步回调不能隐式依赖
@@ -1183,7 +1175,7 @@ public class AgentContext {
                 .isStream(isStream)
                 .streamMessageType(streamMessageType)
                 .basePrompt(basePrompt)
-                .workingMemoryMessages(workingMemoryMessages)
+                .contextMessages(contextMessages)
                 .agentType(agentType)
                 .toolArtifactRegistry(toolArtifactRegistry)
                 .currentToolArtifactSourceHolder(new ThreadLocal<>())
@@ -1198,7 +1190,6 @@ public class AgentContext {
                 .skipMemory(skipMemory)
                 .ltmSideEffectsDisabled(ltmSideEffectsDisabled)
                 .compactionSuppressed(compactionSuppressed)
-                .memoryScope(memoryScope)
                 // run 级控制面必须独立：fork 是并发子任务，它的 finishRun 不得关闭父回合，
                 // 也不得与父共用 inject 队列（否则并发子任务的步进边界会互相吃掉对方的指导）。
                 // 父的取消令牌经 parentCancellation 只读透传：/stop 仍杀得到并发子任务。

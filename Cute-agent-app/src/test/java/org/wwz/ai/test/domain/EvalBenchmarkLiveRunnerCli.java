@@ -200,7 +200,7 @@ public final class EvalBenchmarkLiveRunnerCli {
         if (maxTurns <= 0) {
             maxTurns = dynamicTurns ? 20 : turns.size();
         }
-        List<Message> workingMemory = new ArrayList<>();
+        List<Message> contextChain = new ArrayList<>();
         JSONArray turnResults = new JSONArray();
         JSONArray tracePaths = new JSONArray();
         String finalText = "";
@@ -230,8 +230,8 @@ public final class EvalBenchmarkLiveRunnerCli {
                     .agentType(AgentType.REACT.getValue())
                     .isStream(Boolean.TRUE)
                     .workspaceRoot(workspaceRoot);
-            if (!independentTurns && !workingMemory.isEmpty()) {
-                requestBuilder.workingMemoryMessages(new ArrayList<>(workingMemory));
+            if (!independentTurns && !contextChain.isEmpty()) {
+                requestBuilder.contextMessages(new ArrayList<>(contextChain));
             }
             AgentExecutionCommand request = requestBuilder.build();
 
@@ -409,7 +409,7 @@ public final class EvalBenchmarkLiveRunnerCli {
             turnResults.add(turnResult);
 
             if (!independentTurns && agent.getMemory() != null) {
-                workingMemory = new ArrayList<>(agent.getMemory().getMessages());
+                contextChain = new ArrayList<>(agent.getMemory().getMessages());
             }
             finalText = turnText == null ? "" : turnText;
             if (status != ExecutionLedgerConstants.STATUS_SUCCESS) {

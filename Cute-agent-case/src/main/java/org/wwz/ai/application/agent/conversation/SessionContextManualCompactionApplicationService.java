@@ -4,7 +4,6 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.wwz.ai.application.agent.authorization.ConversationSessionAuthorizationService;
 import org.wwz.ai.domain.agent.memory.SessionContextCompactionService;
-import org.wwz.ai.domain.agent.memory.WorkingMemoryScopes;
 import org.wwz.ai.domain.agent.runtime.cancel.ActiveAgentRunRegistry;
 import org.wwz.ai.domain.agent.runtime.llm.ContextUsageBreakdownItem;
 import org.wwz.ai.domain.agent.runtime.llm.ContextUsageEstimator;
@@ -82,7 +81,7 @@ public class SessionContextManualCompactionApplicationService {
                 CompletableFuture.supplyAsync(() -> {
                     try {
                         return compactionService.compactNow(
-                                sessionId, WorkingMemoryScopes.MAIN, requestId);
+                                sessionId, requestId);
                     } finally {
                         activeAgentRunRegistry.endCompaction(sessionId, requestId);
                     }

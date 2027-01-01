@@ -10,16 +10,15 @@ import org.wwz.ai.Application;
 import org.wwz.ai.domain.agent.memory.CompactionBudget;
 import org.wwz.ai.domain.agent.memory.CompactionPrompt;
 import org.wwz.ai.domain.agent.memory.SessionContextCompactionService;
-import org.wwz.ai.domain.agent.memory.SessionWorkingMemoryService;
-import org.wwz.ai.domain.agent.memory.WorkingMemoryCompactionEvent;
-import org.wwz.ai.domain.agent.memory.WorkingMemoryCompactor;
+import org.wwz.ai.domain.agent.memory.SessionContextChainService;
+import org.wwz.ai.domain.agent.memory.ContextCompactionEvent;
+import org.wwz.ai.domain.agent.memory.ContextCompactor;
 import org.wwz.ai.domain.agent.runtime.CuteRuntimeDependencies;
 import org.wwz.ai.domain.agent.runtime.dto.Message;
 import org.wwz.ai.domain.agent.runtime.dto.tool.ToolCall;
 import org.wwz.ai.domain.agent.runtime.enums.RoleType;
 import org.wwz.ai.domain.agent.runtime.llm.content.ModelContent;
 import org.wwz.ai.infrastructure.cute.service.impl.SessionContextCompactionServiceImpl;
-import org.wwz.ai.infrastructure.dao.cute.IWorkingMemoryCompactionDao;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -80,36 +79,86 @@ public final class EvalCompactionCli {
             throw new IllegalArgumentException("messages must not be empty");
         }
         CompactionBudget requestedBudget = toBudget(request.getJSONObject("budget"));
-        WorkingMemoryCompactor compactor = new WorkingMemoryCompactor();
+        ContextCompactor compactor = new ContextCompactor();
         CompactionBudget budget = request.getBooleanValue("force")
                 ? requestedBudget.toBuilder()
                         .contextWindow(Math.max(2, compactor.estimateTokens(before)))
                         .build()
                 : requestedBudget;
-        SessionWorkingMemoryService workingMemory =
-                context.getBean(SessionWorkingMemoryService.class);
-        AtomicReference<WorkingMemoryCompactionEvent> inserted = new AtomicReference<>();
-        IWorkingMemoryCompactionDao recordingDao;
-        if (request.getBooleanValue("persistAudit")) {
-            IWorkingMemoryCompactionDao persistentDao =
-                    context.getBean(IWorkingMemoryCompactionDao.class);
-            recordingDao = event -> {
-                int rows = persistentDao.insertEvent(event);
-                inserted.set(event);
-                return rows;
-            };
-        } else {
-            recordingDao = event -> {
-                inserted.set(event);
-                return 1;
-            };
-        }
+        SessionContextChainService persistentChain =
+                context.getBean(SessionContextChainService.class);
+        AtomicReference<ContextCompactionEvent> inserted = new AtomicReference<>();
+        boolean persistAudit = request.getBooleanValue("persistAudit");
+        SessionContextChainService contextChain = new SessionContextChainService() {
+            @Override
+            public List<Message> loadReadyMessages(String sid, String currentRequestId) {
+                return persistentChain.loadReadyMessages(sid, currentRequestId);
+            }
+
+            @Override
+            public boolean appendTurnMessages(String sid, String rid, Long runId,
+                                              String entryAgent, List<Message> messages) {
+                return persistentChain.appendTurnMessages(sid, rid, runId, entryAgent, messages);
+            }
+
+            @Override
+            public String applyCompaction(String sid, String triggerRequestId, String compactRequestId,
+                                          List<Message> original, List<Message> result, String strategy,
+                                          int tokensBefore, int tokensAfter, int thresholdTokens,
+                                          String modelName, String errorMessage) {
+                String summary = null;
+                for (Message message : result) {
+                    if (message != null && message.getContent() != null
+                            && message.getContent().contains(CompactionPrompt.CONTEXT_COMPACTION_PREFIX)) {
+                        summary = message.getContent();
+                        break;
+                    }
+                }
+                inserted.set(ContextCompactionEvent.builder()
+                        .compactionId(compactRequestId)
+                        .sessionId(sid)
+                        .triggerRequestId(triggerRequestId)
+                        .compactRequestId(compactRequestId)
+                        .strategy(strategy)
+                        .status(ContextCompactionEvent.STATUS_COMPLETED)
+                        .summaryText(summary)
+                        .tokensBefore(tokensBefore)
+                        .tokensAfter(tokensAfter)
+                        .thresholdTokens(thresholdTokens)
+                        .errorMessage(errorMessage)
+                        .build());
+                return persistAudit
+                        ? persistentChain.applyCompaction(sid, triggerRequestId, compactRequestId,
+                                original, result, strategy, tokensBefore, tokensAfter,
+                                thresholdTokens, modelName, errorMessage)
+                        : compactRequestId;
+            }
+
+            @Override
+            public void recordCompactionFailure(String sid, String triggerRequestId, String strategy,
+                                                int tokensBefore, int thresholdTokens,
+                                                String errorMessage) {
+                inserted.set(ContextCompactionEvent.builder()
+                        .sessionId(sid)
+                        .triggerRequestId(triggerRequestId)
+                        .strategy(strategy)
+                        .status(ContextCompactionEvent.STATUS_FAILED)
+                        .tokensBefore(tokensBefore)
+                        .tokensAfter(tokensBefore)
+                        .thresholdTokens(thresholdTokens)
+                        .errorMessage(errorMessage)
+                        .build());
+                if (persistAudit) {
+                    persistentChain.recordCompactionFailure(sid, triggerRequestId, strategy,
+                            tokensBefore, thresholdTokens, errorMessage);
+                }
+            }
+        };
 
         SessionContextCompactionService service =
                 new SessionContextCompactionServiceImpl(
                         context.getBeanProvider(CuteRuntimeDependencies.class),
-                        workingMemory,
-                        recordingDao,
+                        contextChain,
                         budget,
                         null) {
                     @Override
@@ -119,10 +168,9 @@ public final class EvalCompactionCli {
                 };
         List<Message> after = service.applyIfNeeded(
                 sessionId,
-                "main",
                 requestId,
                 before);
-        WorkingMemoryCompactionEvent event = inserted.get();
+        ContextCompactionEvent event = inserted.get();
         String summary = compactSummary(after);
         String summaryBody = checkpointBody(summary);
 
@@ -132,18 +180,18 @@ public final class EvalCompactionCli {
         response.put("requestId", requestId);
         response.put("messages", toJson(after));
         response.put("compactionTriggered", event != null);
-        response.put("eventId", event == null || event.getId() == null
+        response.put("eventId", event == null || event.getCompactionId() == null
                 ? null
-                : "compaction:" + event.getId());
+                : "compaction:" + event.getCompactionId());
         response.put("status", event == null ? "not-triggered" : statusName(event.getStatus()));
         response.put("strategy", event == null ? "none" : event.getStrategy());
         response.put("failureReason", event == null ? null : event.getErrorMessage());
         response.put("beforeTokens", event == null
                 ? compactor.estimateTokens(before)
-                : event.getBeforeTokens());
+                : event.getTokensBefore());
         response.put("afterTokens", event == null
                 ? compactor.estimateTokens(after)
-                : event.getAfterTokens());
+                : event.getTokensAfter());
         response.put("summaryText", summaryBody);
         response.put("summaryHash", summaryBody == null ? null : "sha256:" + sha256(summaryBody));
         return response;
@@ -257,12 +305,11 @@ public final class EvalCompactionCli {
                 .midRunEnabled(false)
                 .persistProjection(false)
                 .auditEnabled(true)
-                .auditStoreMessages(false)
                 .build();
     }
 
     static String compactSummary(List<Message> messages) {
-        WorkingMemoryCompactor compactor = new WorkingMemoryCompactor();
+        ContextCompactor compactor = new ContextCompactor();
         if (messages == null) {
             return null;
         }
@@ -348,11 +395,11 @@ public final class EvalCompactionCli {
         return value;
     }
 
-    private static String statusName(Integer status) {
+    private static String statusName(String status) {
         if (status == null) {
             return "unknown";
         }
-        return status == WorkingMemoryCompactionEvent.STATUS_SUCCESS ? "success" : "failed";
+        return ContextCompactionEvent.STATUS_COMPLETED.equals(status) ? "success" : "failed";
     }
 
     private static String sha256(String value) {

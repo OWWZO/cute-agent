@@ -156,7 +156,7 @@ public final class LtmAgentForkSupport {
                     .ltmOwner(forkOwner)
                     .ltmMemoryContext(null)
                     .toolDispatchWhitelist(forkParity.getDispatchWhitelist())
-                    .workingMemoryMessages(new ArrayList<>(forkParity.getConversationSnapshot()))
+                    .contextMessages(new ArrayList<>(forkParity.getConversationSnapshot()))
                     .runtimeDependencies(forkDeps)
                     .printer(new LogPrinter(fake))
                     .executionRecorder(null)

@@ -33,7 +33,7 @@ import org.wwz.ai.domain.agent.runtime.tool.codemode.CodeModeExecutorPort;
 import org.wwz.ai.domain.agent.runtime.tool.mcp.port.McpToolExecutor;
 import org.wwz.ai.domain.agent.runtime.tasklist.TasklistPersistencePort;
 import org.wwz.ai.domain.agent.memory.SessionContextCompactionService;
-import org.wwz.ai.domain.agent.memory.SessionWorkingMemoryService;
+import org.wwz.ai.domain.agent.memory.SessionContextChainService;
 import org.wwz.ai.domain.agent.memory.ltm.BackgroundReviewService;
 import org.wwz.ai.domain.agent.memory.ltm.CuratedMemoryStore;
 import org.wwz.ai.domain.agent.memory.ltm.LtmManager;
@@ -135,15 +135,15 @@ public class CuteRuntimeDependencies {
      */
     Long toolBatchTimeoutSeconds;
 
-    /** 可选：跨轮/中途工作记忆压缩 */
+    /** 可选：跨轮/中途上下文链压缩 */
     SessionContextCompactionService sessionContextCompactionService;
 
-    /** 可选：工作记忆增量投影（每个 step 追加一次） */
-    SessionWorkingMemoryService sessionWorkingMemoryService;
+    /** 可选：上下文链增量投影（每个 step 追加一次） */
+    SessionContextChainService sessionContextChainService;
 
-    /** 工作记忆增量投影开关；关闭后回退为 run 结束时一次性快照。 */
+    /** 上下文链增量投影开关；关闭后回退为 run 结束时一次性快照。 */
     @Builder.Default
-    boolean incrementalWorkingMemoryEnabled = true;
+    boolean incrementalContextChainEnabled = true;
 
     /** 可选：统一停止入口（用户 stop / TaskStop 共用） */
     RunCanceller runCanceller;
@@ -378,8 +378,8 @@ public class CuteRuntimeDependencies {
         return sessionContextCompactionService;
     }
 
-    public SessionWorkingMemoryService getOptionalSessionWorkingMemoryService() {
-        return sessionWorkingMemoryService;
+    public SessionContextChainService getOptionalSessionContextChainService() {
+        return sessionContextChainService;
     }
 
     public RunCanceller getOptionalRunCanceller() {

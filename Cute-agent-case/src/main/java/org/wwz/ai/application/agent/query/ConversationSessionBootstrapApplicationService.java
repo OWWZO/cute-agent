@@ -15,6 +15,7 @@ import org.wwz.ai.domain.agent.ledger.ExecutionLedgerQueryService;
 import org.wwz.ai.domain.agent.ledger.model.ArtifactView;
 import org.wwz.ai.domain.agent.ledger.model.ConversationHistoryPage;
 import org.wwz.ai.domain.agent.ledger.replay.ConversationHistoryReplayService;
+import org.wwz.ai.domain.agent.memory.SessionContextChainService;
 import org.wwz.ai.domain.agent.runtime.tasklist.SessionTaskListStore;
 import org.wwz.ai.domain.agent.runtime.tasklist.TasklistPersistencePort;
 
@@ -41,6 +42,7 @@ public class ConversationSessionBootstrapApplicationService {
     private final DesktopControlApplicationService desktopControlApplicationService;
     private final PlanApprovalApplicationService planApprovalApplicationService;
     private final TasklistPersistencePort tasklistPersistencePort;
+    private final SessionContextChainService sessionContextChainService;
 
     /**
      * 聚合查询会话 bootstrap 数据。
@@ -82,7 +84,23 @@ public class ConversationSessionBootstrapApplicationService {
                 .planApproval(safeListPending("plan-approval", sessionId,
                         planApprovalApplicationService::listPending))
                 .sessionTasks(loadSessionTasks(sessionId))
+                .contextResume(loadContextResume(sessionId))
                 .build();
+    }
+
+    /**
+     * 上下文恢复投影（spec 034 第 2 批）：currentContextSeq + activeCompactionId，
+     * 刷新/重启后前端据此确认装配位置；投影缺失时返回 null，不阻断 bootstrap。
+     */
+    private SessionContextChainService.ContextResumeProjection loadContextResume(String sessionId) {
+        try {
+            return sessionContextChainService == null
+                    ? null
+                    : sessionContextChainService.loadResumeProjection(sessionId);
+        } catch (Exception e) {
+            log.warn("bootstrap 读取 context resume projection 失败, sessionId={}", sessionId, e);
+            return null;
+        }
     }
 
     /**
@@ -134,6 +152,9 @@ public class ConversationSessionBootstrapApplicationService {
 
         /** 会话当前 Todo 快照；与实时 session_tasks 使用同一结构。 */
         private Map<String, Object> sessionTasks;
+
+        /** 上下文恢复投影：装配位置与生效压缩检查点。 */
+        private SessionContextChainService.ContextResumeProjection contextResume;
 
     }
 }

@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="org.wwz.ai.infrastructure.dao.cute.IContextCompactionReadDao">
+
+    <resultMap id="ContextCompactionEventMap"
+               type="org.wwz.ai.domain.agent.memory.ContextCompactionEvent">
+        <id column="compaction_id" property="compactionId"/>
+        <result column="session_id" property="sessionId"/>
+        <result column="agent_id" property="agentId"/>
+        <result column="trigger_request_id" property="triggerRequestId"/>
+        <result column="compact_request_id" property="compactRequestId"/>
+        <result column="strategy" property="strategy"/>
+        <result column="status" property="status"/>
+        <result column="summary_text" property="summaryText"/>
+        <result column="replaced_first_seq" property="replacedFirstSeq"/>
+        <result column="replaced_last_seq" property="replacedLastSeq"/>
+        <result column="first_kept_seq" property="firstKeptSeq"/>
+        <result column="previous_compaction_id" property="previousCompactionId"/>
+        <result column="tokens_before" property="tokensBefore"/>
+        <result column="tokens_after" property="tokensAfter"/>
+        <result column="threshold_tokens" property="thresholdTokens"/>
+        <result column="model_name" property="modelName"/>
+        <result column="error_message" property="errorMessage"/>
+        <result column="created_at" property="createTime"/>
+        <result column="completed_at" property="completedAt"/>
+    </resultMap>
+
+    <select id="queryByTriggerRequestIds" resultMap="ContextCompactionEventMap">
+        SELECT compaction_id, session_id, agent_id, trigger_request_id, compact_request_id,
+               strategy, status, summary_text, replaced_first_seq, replaced_last_seq, first_kept_seq,
+               previous_compaction_id, tokens_before, tokens_after, threshold_tokens,
+               model_name, error_message, created_at, completed_at
+        FROM agent_compactions
+        WHERE trigger_request_id IN
+        <foreach collection="triggerRequestIds" item="triggerRequestId" open="(" separator="," close=")">
+            #{triggerRequestId}
+        </foreach>
+        ORDER BY created_at ASC
+    </select>
+</mapper>

@@ -9,12 +9,12 @@ import org.wwz.ai.domain.agent.runtime.tool.ToolCollection;
 import java.util.List;
 
 /**
- * 会话工作记忆压缩服务。
+ * 会话上下文链压缩服务。
  * 入口时机：
  * 1) applyIfNeeded 保留兼容，不再由 case 层 pre-run 调用
  * 2) BaseAgent 每 step 主模型调用前（mid-run）——第一次真正压缩检查
  * 3) compactNow 用户手动触发：只绕过阈值，其余流水线与自动压缩完全一致
- * 压缩按 memoryScope 隔离，默认 main。
+ * 隔离键为会话 agent 身份。
  */
 public interface SessionContextCompactionService {
 
@@ -43,43 +43,31 @@ public interface SessionContextCompactionService {
     }
 
     /**
-     * 若超阈值则压缩。默认 main scope。
+     * 若超阈值则压缩。
      * <p>失败契约：鉴权、配额等永久失败返回入口快照并记录 {@code abort-unchanged}；
      * 超时、限流、网络等临时失败显式降级为 local-fallback / drop-oldest。
      * 两种结果都必须写入审计事件，不能一方面宣称 drop-oldest、另一方面静默保留原上下文。</p>
      */
-    default List<Message> applyIfNeeded(String sessionId, String requestId, List<Message> messages) {
-        return applyIfNeeded(sessionId, WorkingMemoryScopes.MAIN, requestId, messages);
-    }
-
     /**
-     * 若超阈值则按给定 scope 压缩；未压缩时原样返回入参。
+     * 若超阈值则压缩；未压缩时原样返回入参。
      * <p><b>列表所有权：</b>实现不得原地修改 {@code messages}；未发生压缩时返回入参本身
      * （同一实例或等值列表），发生压缩时返回新的 List。调用方以「返回值与入参相同或相等」
      * 判断本轮是否压缩，原地修改会被误判为未变化。</p>
      */
-    List<Message> applyIfNeeded(String sessionId, String memoryScope, String requestId, List<Message> messages);
+    List<Message> applyIfNeeded(String sessionId, String requestId, List<Message> messages);
 
     /**
-     * mid-run 压缩：可单独开关；默认 main scope。
+     * mid-run 压缩：可单独开关。
      */
     default List<Message> applyIfNeededMidRun(String sessionId, String requestId, List<Message> messages) {
-        return applyIfNeededMidRun(sessionId, WorkingMemoryScopes.MAIN, requestId, messages, null);
+        return applyIfNeededMidRun(sessionId, requestId, messages, null, null, null);
     }
 
     default List<Message> applyIfNeededMidRun(String sessionId,
-                                              String memoryScope,
-                                              String requestId,
-                                              List<Message> messages) {
-        return applyIfNeededMidRun(sessionId, memoryScope, requestId, messages, null);
-    }
-
-    default List<Message> applyIfNeededMidRun(String sessionId,
-                                              String memoryScope,
                                               String requestId,
                                               List<Message> messages,
                                               LtmFlushParity flushParity) {
-        return applyIfNeededMidRun(sessionId, memoryScope, requestId, messages, flushParity, null, null);
+        return applyIfNeededMidRun(sessionId, requestId, messages, flushParity, null, null);
     }
 
     /**
@@ -92,7 +80,6 @@ public interface SessionContextCompactionService {
      * 未压缩时原样返回入参，压缩时返回新的 List。</p>
      */
     List<Message> applyIfNeededMidRun(String sessionId,
-                                      String memoryScope,
                                       String requestId,
                                       List<Message> messages,
                                       LtmFlushParity flushParity,
@@ -114,12 +101,12 @@ public interface SessionContextCompactionService {
     }
 
     /**
-     * 手动立即压缩：加载该 scope 的 READY 消息链并强制走完整流水线
+     * 手动立即压缩：加载装配消息链并强制走完整流水线
      * （micro / LTM pre-compact / 熔断 / 落库 / 审计与自动压缩一致），
      * 唯一差别是绕过阈值判断。无可压缩内容或永久失败时不改投影，
      * 以 compacted=false + reason 返回，不抛异常冒充成功。
      */
-    default ManualCompactionOutcome compactNow(String sessionId, String memoryScope, String requestId) {
+    default ManualCompactionOutcome compactNow(String sessionId, String requestId) {
         throw new UnsupportedOperationException("manual compaction not supported");
     }
 }

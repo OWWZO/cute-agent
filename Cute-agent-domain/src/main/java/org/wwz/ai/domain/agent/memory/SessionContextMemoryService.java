@@ -18,5 +18,5 @@ public interface SessionContextMemoryService {
      * 不做排除，返回全部历史；历史为空时返回空列表而非 {@code null}。</p>
      * <p>返回值是每次调用新建的可变列表，不与账本或共享集合关联，调用方可安全修改。</p>
      */
-    List<Message> hydrateWorkingMessages(String sessionId, String currentRequestId);
+    List<Message> hydrateContextMessages(String sessionId, String currentRequestId);
 }

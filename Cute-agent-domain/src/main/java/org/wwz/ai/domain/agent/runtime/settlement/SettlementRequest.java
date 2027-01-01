@@ -9,7 +9,7 @@ import org.wwz.ai.domain.agent.runtime.CuteRuntimeDependencies;
  *
  * @param runId        已知 run 主键（可空）
  * @param requestId    run 的 requestId（优先用它对账）
- * @param sessionId    会话 id（释放 inbox / 工作记忆重放）
+ * @param sessionId    会话 id（释放 inbox / 上下文链重放）
  * @param status       目标状态（ExecutionLedgerConstants.STATUS_*）
  * @param errorCode    终态原因码（TASK_STOP / USER_STOP / PARENT_CANCELLED / SERVER_RESTART）
  * @param errorMsg     用户可见错误信息
@@ -17,7 +17,7 @@ import org.wwz.ai.domain.agent.runtime.CuteRuntimeDependencies;
  * @param taskId       后台任务 id（有则通知父会话）
  * @param rootSessionId 树根会话（通知用）
  * @param dependencies 运行时依赖（通知用，可空）
- * @param replayWorkingMemory 是否允许从账本重放工作记忆。立即停止路径应为 false：
+ * @param replayContextChain 是否允许从账本重放上下文链。立即停止路径应为 false：
  *        worker 没被中断，它自己的收尾 append 还在后面，抢先重放会造成重复消息。
  *        看门狗 / 历史修复路径应为 true（执行体已确认不在）。
  */
@@ -32,5 +32,5 @@ public record SettlementRequest(Long runId,
                                 String taskId,
                                 String rootSessionId,
                                 CuteRuntimeDependencies dependencies,
-                                boolean replayWorkingMemory) {
+                                boolean replayContextChain) {
 }

@@ -24,7 +24,7 @@ public class SessionContextMemoryIntegrationTest {
 
     @Test
     @SuppressWarnings("unchecked")
-    public void shouldInjectWorkingMemoryBeforeReactExecution() throws Exception {
+    public void shouldInjectContextChainBeforeReactExecution() throws Exception {
         ExecutionLedgerFixtureFactory.LedgerTestContext ctx = ExecutionLedgerFixtureFactory.newLedgerTestContext();
         seedSimpleHistory(ctx, "req-react-history-001", "session-react-history-001", "历史 thought from react");
         SessionContextMemoryServiceImpl memoryService = new SessionContextMemoryServiceImpl(
@@ -39,7 +39,7 @@ public class SessionContextMemoryIntegrationTest {
         Mockito.when(handler.apply(Mockito.any(AgentExecutionCommand.class), Mockito.any()))
                 .thenAnswer(invocation -> {
                     AgentExecutionCommand request = invocation.getArgument(0);
-                    Assert.assertTrue(workingMemoryContains(request, "历史 thought from react"));
+                    Assert.assertTrue(contextChainContains(request, "历史 thought from react"));
                     return "ok";
                 });
 
@@ -56,13 +56,13 @@ public class SessionContextMemoryIntegrationTest {
         AgentSessionStream stream = Mockito.mock(AgentSessionStream.class);
         strategy.execute(request, stream);
 
-        Assert.assertTrue(workingMemoryContains(request, "历史 thought from react"));
+        Assert.assertTrue(contextChainContains(request, "历史 thought from react"));
         Mockito.verify(stream, Mockito.never()).send(Mockito.any());
     }
 
     @Test
     @SuppressWarnings("unchecked")
-    public void shouldInjectWorkingMemoryBeforePlanSolveExecution() throws Exception {
+    public void shouldInjectContextChainBeforePlanSolveExecution() throws Exception {
         ExecutionLedgerFixtureFactory.LedgerTestContext ctx = ExecutionLedgerFixtureFactory.newLedgerTestContext();
         seedSimpleHistory(ctx, "req-plan-history-001", "session-plan-history-001", "历史 thought from plan");
         SessionContextMemoryServiceImpl memoryService = new SessionContextMemoryServiceImpl(
@@ -77,7 +77,7 @@ public class SessionContextMemoryIntegrationTest {
         Mockito.when(handler.apply(Mockito.any(AgentExecutionCommand.class), Mockito.any()))
                 .thenAnswer(invocation -> {
                     AgentExecutionCommand request = invocation.getArgument(0);
-                    Assert.assertTrue(workingMemoryContains(request, "历史 thought from plan"));
+                    Assert.assertTrue(contextChainContains(request, "历史 thought from plan"));
                     return "ok";
                 });
 
@@ -95,7 +95,7 @@ public class SessionContextMemoryIntegrationTest {
         AgentSessionStream stream = Mockito.mock(AgentSessionStream.class);
         strategy.execute(request, stream);
 
-        Assert.assertTrue(workingMemoryContains(request, "历史 thought from plan"));
+        Assert.assertTrue(contextChainContains(request, "历史 thought from plan"));
         Mockito.verify(stream, Mockito.never()).send(Mockito.any());
     }
 
@@ -147,11 +147,11 @@ public class SessionContextMemoryIntegrationTest {
     /**
      * 默认契约：历史经 working-memory hydrate 注入为模型可见 Message 链，不再走 legacy historyDialogue。
      */
-    private boolean workingMemoryContains(AgentExecutionCommand request, String expected) {
-        if (request == null || request.getWorkingMemoryMessages() == null) {
+    private boolean contextChainContains(AgentExecutionCommand request, String expected) {
+        if (request == null || request.getContextMessages() == null) {
             return false;
         }
-        return request.getWorkingMemoryMessages().stream()
+        return request.getContextMessages().stream()
                 .anyMatch(message -> message != null
                         && message.getContent() != null
                         && message.getContent().contains(expected));

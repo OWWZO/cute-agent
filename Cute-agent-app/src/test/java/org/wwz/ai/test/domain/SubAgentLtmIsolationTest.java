@@ -4,7 +4,7 @@ import org.junit.Assert;
 import org.junit.Test;
 import org.springframework.beans.factory.ObjectProvider;
 import org.wwz.ai.domain.agent.memory.CompactionBudget;
-import org.wwz.ai.domain.agent.memory.SessionWorkingMemoryService;
+import org.wwz.ai.domain.agent.memory.SessionContextChainService;
 import org.wwz.ai.domain.agent.ledger.IExecutionLedgerReadRepository;
 import org.wwz.ai.domain.agent.ledger.entity.DialogueSession;
 import org.wwz.ai.domain.agent.ledger.model.SessionKind;
@@ -15,7 +15,6 @@ import org.wwz.ai.domain.agent.cute.config.CuteConfig;
 import org.wwz.ai.domain.agent.runtime.CuteRuntimeDependencies;
 import org.wwz.ai.domain.agent.runtime.dto.Message;
 import org.wwz.ai.domain.agent.runtime.llm.LLMSettings;
-import org.wwz.ai.infrastructure.dao.cute.IWorkingMemoryCompactionDao;
 import org.wwz.ai.infrastructure.cute.service.impl.SessionContextCompactionServiceImpl;
 
 import java.util.List;
@@ -50,8 +49,7 @@ public class SubAgentLtmIsolationTest {
 
         SessionContextCompactionServiceImpl compaction = new SessionContextCompactionServiceImpl(
                 dependenciesProvider,
-                mock(SessionWorkingMemoryService.class),
-                mock(IWorkingMemoryCompactionDao.class),
+                mock(SessionContextChainService.class),
                 CompactionBudget.defaults().toBuilder()
                         .llmEnabled(false)
                         .microEnabled(false)
@@ -63,16 +61,14 @@ public class SubAgentLtmIsolationTest {
                         .microToolResultMaxChars(100)
                         .persistProjection(false)
                         .auditEnabled(false)
-                        .auditStoreMessages(false)
                         .build(),
                 ledger);
 
         LtmServices.bind(null, flushService);
         try {
-            // scope 已统一为 main；子会话身份由 session_kind 判定
+            // 子会话身份由 session_kind 判定，上下文链按子会话独立成链
             List<Message> compacted = compaction.applyIfNeeded(
                     "sub_agent-1",
-                    "main",
                     "request-1",
                     List.of(Message.userMessage("x".repeat(200), null)));
 

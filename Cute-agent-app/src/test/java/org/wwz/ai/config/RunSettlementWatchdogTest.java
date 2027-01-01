@@ -52,13 +52,13 @@ public class RunSettlementWatchdogTest {
         Assert.assertEquals(Integer.valueOf(ExecutionLedgerConstants.STATUS_STOPPED),
                 Integer.valueOf(stopped.status()));
         Assert.assertEquals("TASK_STOP", stopped.errorCode());
-        Assert.assertTrue(stopped.replayWorkingMemory());
+        Assert.assertTrue(stopped.replayContextChain());
 
         SettlementRequest crossBoot = captor.getAllValues().get(2);
         Assert.assertEquals(Integer.valueOf(ExecutionLedgerConstants.STATUS_STOPPED),
                 Integer.valueOf(crossBoot.status()));
         Assert.assertEquals("SERVER_RESTART", crossBoot.errorCode());
-        Assert.assertTrue(crossBoot.replayWorkingMemory());
+        Assert.assertTrue(crossBoot.replayContextChain());
     }
 
     @Test

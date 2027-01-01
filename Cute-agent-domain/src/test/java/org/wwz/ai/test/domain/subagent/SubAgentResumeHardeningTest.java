@@ -2,7 +2,7 @@ package org.wwz.ai.test.domain.subagent;
 
 import org.junit.Assert;
 import org.junit.Test;
-import org.wwz.ai.domain.agent.memory.SessionWorkingMemoryService;
+import org.wwz.ai.domain.agent.memory.SessionContextChainService;
 import org.wwz.ai.domain.agent.runtime.dto.Message;
 import org.wwz.ai.domain.agent.runtime.subagent.SubAgentContextFactory;
 
@@ -12,7 +12,7 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * 不加载 @Slf4j Agent 运行时类的纯逻辑校验（短 requestId / WM 全量兜底契约）。
+ * 不加载 @Slf4j Agent 运行时类的纯逻辑校验（短 requestId / 上下文链追加契约）。
  */
 public class SubAgentResumeHardeningTest {
 
@@ -27,43 +27,36 @@ public class SubAgentResumeHardeningTest {
     }
 
     @Test
-    public void emptyDeltaShouldFallbackToFullSnapshotPersist() {
-        InMemoryWorkingMemory wm = new InMemoryWorkingMemory();
+    public void appendedSnapshotLoadsBackByChildSession() {
+        InMemoryContextChain chain = new InMemoryContextChain();
         List<Message> full = List.of(
                 Message.userMessage("u1", null),
                 Message.assistantMessage("a1", null));
         String sessionId = "sess-snap";
-        String scope = "sub:agentsnap000001";
         String snapId = SubAgentContextFactory.newChildRequestId("agentsnap000001");
-        wm.replaceReadyProjection(sessionId, scope, snapId, full);
+        Assert.assertTrue(chain.appendTurnMessages(sessionId, snapId, 1L, "sub_agent", full));
 
-        List<Message> loaded = wm.loadReadyMessages(sessionId, scope, "other-req");
+        List<Message> loaded = chain.loadReadyMessages(sessionId, "other-req");
         Assert.assertEquals(2, loaded.size());
-        Assert.assertTrue(Boolean.TRUE.equals(wm.lastFullSnapshot));
+        Assert.assertEquals("u1", loaded.get(0).getContent());
     }
 
-    private static final class InMemoryWorkingMemory implements SessionWorkingMemoryService {
+    private static final class InMemoryContextChain implements SessionContextChainService {
         private final Map<String, List<Message>> store = new ConcurrentHashMap<>();
-        private boolean lastFullSnapshot;
 
         @Override
-        public List<Message> loadReadyMessages(String sessionId, String memoryScope, String currentRequestId) {
-            List<Message> msgs = store.get(key(sessionId, memoryScope));
+        public List<Message> loadReadyMessages(String sessionId, String currentRequestId) {
+            List<Message> msgs = store.get(sessionId);
             return msgs == null ? List.of() : new ArrayList<>(msgs);
         }
 
         @Override
-        public boolean persistTurn(String sessionId,
-                                   String memoryScope,
-                                   String requestId,
-                                   Long runId,
-                                   String entryAgent,
-                                   List<Message> turnMessages) {
-            lastFullSnapshot = false;
-            store.compute(key(sessionId, memoryScope), (k, old) -> {
+        public boolean appendTurnMessages(String sessionId, String requestId, Long runId,
+                                          String entryAgent, List<Message> messages) {
+            store.compute(sessionId, (k, old) -> {
                 List<Message> next = old == null ? new ArrayList<>() : new ArrayList<>(old);
-                if (turnMessages != null) {
-                    next.addAll(turnMessages);
+                if (messages != null) {
+                    next.addAll(messages);
                 }
                 return next;
             });
@@ -71,17 +64,12 @@ public class SubAgentResumeHardeningTest {
         }
 
         @Override
-        public void replaceReadyProjection(String sessionId,
-                                           String memoryScope,
-                                           String compactRequestId,
-                                           List<Message> compactedMessages) {
-            lastFullSnapshot = true;
-            store.put(key(sessionId, memoryScope),
-                    compactedMessages == null ? new ArrayList<>() : new ArrayList<>(compactedMessages));
-        }
-
-        private static String key(String sessionId, String scope) {
-            return sessionId + "|" + scope;
+        public String applyCompaction(String sessionId, String triggerRequestId, String compactRequestId,
+                                      List<Message> original, List<Message> result, String strategy,
+                                      int tokensBefore, int tokensAfter, int thresholdTokens,
+                                      String modelName, String errorMessage) {
+            store.put(sessionId, result == null ? new ArrayList<>() : new ArrayList<>(result));
+            return compactRequestId;
         }
     }
 }

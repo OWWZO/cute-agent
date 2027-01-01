@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="org.wwz.ai.infrastructure.dao.cute.IContextCompactionDao">
+
+    <resultMap id="ContextCompactionEventMap"
+               type="org.wwz.ai.domain.agent.memory.ContextCompactionEvent">
+        <id column="compaction_id" property="compactionId"/>
+        <result column="session_id" property="sessionId"/>
+        <result column="agent_id" property="agentId"/>
+        <result column="trigger_request_id" property="triggerRequestId"/>
+        <result column="compact_request_id" property="compactRequestId"/>
+        <result column="strategy" property="strategy"/>
+        <result column="status" property="status"/>
+        <result column="summary_text" property="summaryText"/>
+        <result column="replaced_first_seq" property="replacedFirstSeq"/>
+        <result column="replaced_last_seq" property="replacedLastSeq"/>
+        <result column="first_kept_seq" property="firstKeptSeq"/>
+        <result column="previous_compaction_id" property="previousCompactionId"/>
+        <result column="tokens_before" property="tokensBefore"/>
+        <result column="tokens_after" property="tokensAfter"/>
+        <result column="threshold_tokens" property="thresholdTokens"/>
+        <result column="model_name" property="modelName"/>
+        <result column="error_message" property="errorMessage"/>
+        <result column="created_at" property="createTime"/>
+        <result column="completed_at" property="completedAt"/>
+    </resultMap>
+
+    <sql id="compactionColumns">
+        compaction_id, session_id, agent_id, trigger_request_id, compact_request_id,
+        strategy, status, summary_text, replaced_first_seq, replaced_last_seq, first_kept_seq,
+        previous_compaction_id, tokens_before, tokens_after, threshold_tokens,
+        model_name, error_message, created_at, completed_at
+    </sql>
+
+    <insert id="insertCompaction">
+        INSERT IGNORE INTO agent_compactions
+            (compaction_id, owner_user_id, session_id, agent_id, summary_text, strategy, status,
+             replaced_first_seq, replaced_last_seq, first_kept_seq, previous_compaction_id,
+             tokens_before, tokens_after, threshold_tokens, trigger_request_id, compact_request_id,
+             model_name, error_message, created_at, completed_at)
+        VALUES (#{compactionId}, #{ownerUserId}, #{sessionId}, #{agentId}, #{summaryText},
+                #{strategy}, #{status}, #{replacedFirstSeq}, #{replacedLastSeq}, #{firstKeptSeq},
+                #{previousCompactionId}, #{tokensBefore}, #{tokensAfter}, #{thresholdTokens},
+                #{triggerRequestId}, #{compactRequestId}, #{modelName}, #{errorMessage},
+                NOW(3), NOW(3))
+    </insert>
+
+    <select id="queryActiveCompaction" resultMap="ContextCompactionEventMap">
+        SELECT <include refid="compactionColumns"/>
+        FROM agent_compactions c
+        INNER JOIN agent_runtime_state rs ON rs.active_compaction_id = c.compaction_id
+        WHERE c.agent_id = #{agentId}
+          AND c.owner_user_id = #{ownerUserId}
+          AND c.status = 'completed'
+        LIMIT 1
+    </select>
+
+    <select id="queryByCompactRequestId" resultMap="ContextCompactionEventMap">
+        SELECT <include refid="compactionColumns"/>
+        FROM agent_compactions
+        WHERE compact_request_id = #{compactRequestId}
+        LIMIT 1
+    </select>
+
+    <update id="setActiveCompaction">
+        UPDATE agent_runtime_state
+        SET active_compaction_id = #{compactionId}, updated_at = NOW(3)
+        WHERE agent_id = #{agentId}
+    </update>
+</mapper>

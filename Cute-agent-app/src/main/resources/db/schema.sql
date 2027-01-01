@@ -712,87 +712,8 @@ CREATE TABLE IF NOT EXISTS ai_agent_ltm_curated_entry (
     KEY idx_ltm_curated_stream (stream_id, deleted)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='用户级策展记忆条目（无向量）';
 
-CREATE TABLE IF NOT EXISTS ai_agent_working_memory_turn (
-    id                 BIGINT       NOT NULL AUTO_INCREMENT COMMENT '主键ID',
-    session_id         VARCHAR(128)  NOT NULL COMMENT '会话ID',
-    memory_scope       VARCHAR(64)  NOT NULL DEFAULT 'main' COMMENT 'main 或 sub:{agentId}',
-    request_id         VARCHAR(128) NOT NULL COMMENT '请求ID（含 wm-compact-* 合成 id）',
-    run_id             BIGINT       NULL COMMENT '关联 dialogue_run.id',
-    turn_seq           INT          NOT NULL COMMENT 'session 内从 1 递增',
-    entry_agent        VARCHAR(32)  NOT NULL COMMENT 'react / plan_solve',
-    status             TINYINT      NOT NULL DEFAULT 1 COMMENT '1=READY,0=BUILDING,2=INVALID',
-    schema_version     INT          NOT NULL DEFAULT 1 COMMENT '投影协议版本',
-    message_count      INT          NOT NULL DEFAULT 0 COMMENT '消息条数',
-    token_estimate     INT          NOT NULL DEFAULT 0 COMMENT 'token 估算',
-    started_at         DATETIME(3)  NULL COMMENT '开始时间',
-    finished_at        DATETIME(3)  NULL COMMENT '结束时间',
-    create_time        DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
-    update_time        DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
-    deleted            TINYINT(1)   NOT NULL DEFAULT 0 COMMENT '软删除',
-    PRIMARY KEY (id),
-    UNIQUE KEY uk_wm_turn_request (request_id, deleted),
-    UNIQUE KEY uk_wm_turn_session_scope_seq (session_id, memory_scope, turn_seq, deleted),
-    KEY idx_wm_turn_session (session_id, deleted, turn_seq DESC),
-    KEY idx_wm_turn_session_scope (session_id, memory_scope, deleted, turn_seq DESC),
-    KEY idx_wm_turn_run (run_id, deleted)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='工作记忆轮次头（投影）';
 
-CREATE TABLE IF NOT EXISTS ai_agent_working_memory_message (
-    id                   BIGINT        NOT NULL AUTO_INCREMENT COMMENT '主键ID',
-    session_id           VARCHAR(128)   NOT NULL COMMENT '会话ID',
-    memory_scope         VARCHAR(64)   NOT NULL DEFAULT 'main' COMMENT 'main 或 sub:{agentId}',
-    turn_id              BIGINT        NOT NULL COMMENT 'FK -> working_memory_turn.id',
-    request_id           VARCHAR(128)  NOT NULL COMMENT '请求ID（含 wm-compact-* 合成 id）',
-    origin_message_key   VARCHAR(192)  NOT NULL COMMENT '???????????? request_id:seq_no',
-    run_id               BIGINT        NULL COMMENT '关联 dialogue_run.id',
-    seq_no               INT           NOT NULL COMMENT 'turn 内从 0 递增',
-    role                 VARCHAR(16)   NOT NULL COMMENT 'USER/ASSISTANT/TOOL/SYSTEM',
-    content              MEDIUMTEXT    NULL COMMENT '消息文本',
-    reasoning_content    MEDIUMTEXT    NULL COMMENT '模型原生 CoT / reasoning_content',
-    tool_call_id         VARCHAR(128)  NULL COMMENT 'TOOL 关联 id',
-    tool_calls_json      JSON          NULL COMMENT 'ASSISTANT.toolCalls',
-    content_blocks_json  LONGTEXT      NULL COMMENT '模型可见内容块 JSON（完整媒体）',
-    message_kind         VARCHAR(32)   NOT NULL COMMENT 'query/assistant/tool_observation/final_summary/system_note/background_notification',
-    visibility           VARCHAR(32)   NOT NULL DEFAULT 'ALL' COMMENT 'ALL=用户与模型可见；MODEL_ONLY=仅模型可见（后台任务通知、附件清单）',
-    token_estimate       INT           NOT NULL DEFAULT 0 COMMENT 'token 估算',
-    create_time          DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
-    update_time          DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
-    deleted              TINYINT(1)    NOT NULL DEFAULT 0 COMMENT '软删除',
-    PRIMARY KEY (id),
-    UNIQUE KEY uk_wm_msg_turn_seq (turn_id, seq_no, deleted),
-    KEY idx_wm_msg_session_seq (session_id, deleted, turn_id, seq_no),
-    KEY idx_wm_msg_session_scope (session_id, memory_scope, deleted, turn_id, seq_no),
-    KEY idx_wm_msg_request (request_id, deleted, seq_no),
-    KEY idx_wm_msg_origin (session_id, origin_message_key, deleted),
-    KEY idx_wm_msg_visibility (session_id, visibility, deleted),
-    FULLTEXT KEY ft_wm_msg_content (content) WITH PARSER ngram
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='工作记忆消息行（自包含 hydrate）';
 
--- 工作记忆压缩事件审计表（记录压缩前后 token、摘要文本、压缩后的投影状态）
-CREATE TABLE IF NOT EXISTS ai_agent_working_memory_compaction (
-    id                    BIGINT        NOT NULL AUTO_INCREMENT COMMENT '主键ID',
-    session_id            VARCHAR(128)   NOT NULL COMMENT '会话ID',
-    trigger_request_id    VARCHAR(64)   NOT NULL COMMENT '触发压缩的当前请求ID',
-    compact_request_id    VARCHAR(128)  NULL COMMENT '写入 working_memory 的 compact request_id',
-    strategy              VARCHAR(32)   NOT NULL COMMENT 'micro-only/session-memory/full-llm/drop-oldest',
-    status                TINYINT       NOT NULL DEFAULT 1 COMMENT '1=SUCCESS,2=FAILED',
-    before_tokens         INT           NOT NULL DEFAULT 0 COMMENT '压缩前 token 估算',
-    after_tokens          INT           NOT NULL DEFAULT 0 COMMENT '压缩后 token 估算',
-    before_message_count  INT           NOT NULL DEFAULT 0 COMMENT '压缩前消息条数',
-    after_message_count   INT           NOT NULL DEFAULT 0 COMMENT '压缩后消息条数',
-    threshold_tokens      INT           NOT NULL DEFAULT 0 COMMENT '触发阈值',
-    summary_text          MEDIUMTEXT    NULL COMMENT '注入用 summary 正文（若有）',
-    before_messages_json  MEDIUMTEXT    NULL COMMENT '压缩前 Message 列表 JSON（审计）',
-    after_messages_json   MEDIUMTEXT    NULL COMMENT '压缩后 Message 列表 JSON（审计/可重建）',
-    error_message         VARCHAR(1024) NULL COMMENT '失败原因',
-    create_time           DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
-    update_time           DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
-    deleted               TINYINT(1)    NOT NULL DEFAULT 0 COMMENT '软删除',
-    PRIMARY KEY (id),
-    KEY idx_wm_compaction_session (session_id, deleted, id DESC),
-    KEY idx_wm_compaction_trigger (trigger_request_id, deleted),
-    KEY idx_wm_compaction_strategy (session_id, strategy, deleted)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='工作记忆压缩事件审计表';
 
 -- LTM memory-only fork 执行观测（压缩前 flush / background review）
 CREATE TABLE IF NOT EXISTS ai_agent_ltm_fork_execution (
@@ -873,7 +794,7 @@ CREATE TABLE IF NOT EXISTS ai_agent_background_task (
     total_tokens           INT            NULL COMMENT '子 Agent 真实 token 用量',
     started_at_ms          BIGINT         NULL COMMENT '开始时间 epoch ms',
     ended_at_ms            BIGINT         NULL COMMENT '结束时间 epoch ms',
-    notified               TINYINT(1)     NOT NULL DEFAULT 0 COMMENT '完成通知是否已随工作记忆持久化；0=待补投',
+    notified               TINYINT(1)     NOT NULL DEFAULT 0 COMMENT '完成通知是否已随上下文链持久化；0=待补投',
     create_time            DATETIME       NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
     update_time            DATETIME       NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
     deleted                TINYINT(1)     NOT NULL DEFAULT 0 COMMENT '软删除',
@@ -907,7 +828,7 @@ CREATE TABLE IF NOT EXISTS ai_agent_session_inbox (
     last_error_code    VARCHAR(64)    NULL COMMENT '最近一次失败错误码',
     last_error_msg     VARCHAR(512)   NULL COMMENT '最近一次失败摘要',
     created_at_ms      BIGINT         NOT NULL COMMENT '创建时间 epoch ms',
-    delivered_at_ms    BIGINT         NULL COMMENT '写入工作记忆并 ACK 的时间 epoch ms',
+    delivered_at_ms    BIGINT         NULL COMMENT '写入上下文链并 ACK 的时间 epoch ms',
     create_time        DATETIME       NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
     update_time        DATETIME       NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
     deleted            TINYINT(1)     NOT NULL DEFAULT 0 COMMENT '软删除',
@@ -1842,6 +1763,36 @@ CREATE TABLE IF NOT EXISTS agent_runtime_state (
     PRIMARY KEY (agent_id),
     KEY idx_runtime_state_owner (owner_user_id, agent_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Agent 当前位置';
+
+CREATE TABLE IF NOT EXISTS agent_compactions (
+    compaction_id VARCHAR(128) NOT NULL COMMENT 'UUID',
+    owner_user_id VARCHAR(64) NOT NULL COMMENT '归属',
+    session_id VARCHAR(128) NOT NULL COMMENT '会话',
+    agent_id CHAR(36) NOT NULL COMMENT 'Agent',
+    summary_text MEDIUMTEXT NOT NULL COMMENT '摘要，只存一份',
+    strategy VARCHAR(32) NOT NULL COMMENT 'micro-only/session-memory/full-llm/drop-oldest/local-fallback/abort-unchanged',
+    status VARCHAR(32) NOT NULL COMMENT 'running/completed/failed',
+    replaced_first_seq BIGINT NOT NULL COMMENT '被替代范围起',
+    replaced_last_seq BIGINT NOT NULL COMMENT '被替代范围止（空范围时小于起）',
+    first_kept_seq BIGINT NOT NULL COMMENT '保留起点',
+    checkpoint_context_item_id CHAR(36) NULL COMMENT '摘要条目（本批不建副本条目，留空）',
+    previous_compaction_id VARCHAR(128) NULL COMMENT '上一检查点',
+    tokens_before INT NOT NULL DEFAULT 0,
+    tokens_after INT NOT NULL DEFAULT 0,
+    threshold_tokens INT NOT NULL DEFAULT 0,
+    trigger_request_id VARCHAR(128) NULL COMMENT '触发请求',
+    compact_request_id VARCHAR(128) NULL COMMENT '压缩执行请求，幂等键',
+    model_name VARCHAR(128) NULL COMMENT '摘要模型',
+    error_message TEXT NULL COMMENT '失败原因',
+    created_at DATETIME(3) NOT NULL,
+    completed_at DATETIME(3) NULL,
+    PRIMARY KEY (compaction_id),
+    UNIQUE KEY uk_compactions_compact_request (compact_request_id),
+    KEY idx_compactions_owner_agent_status (owner_user_id, agent_id, status),
+    KEY idx_compactions_agent_created (agent_id, created_at),
+    KEY idx_compactions_trigger (trigger_request_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='压缩检查点（spec 034 第2批）';
+
 
 CREATE TABLE IF NOT EXISTS sessions (
     seq_no BIGINT NOT NULL AUTO_INCREMENT COMMENT 'keyset 分页 tiebreaker',

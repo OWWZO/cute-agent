@@ -1,0 +1,405 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="org.wwz.ai.infrastructure.dao.cute.IContextChainDao">
+
+    <!-- spec 034 第 2 批：上下文链 = agent_context_items（顺序/变体）+ runtime_messages（正文一份）。
+         owner 条件写死在 SQL；装配按 (agent_id, seq) 范围读一次 join，禁止逐条查询。 -->
+
+    <resultMap id="ContextChainMessageMap" type="org.wwz.ai.domain.agent.memory.ContextChainMessage">
+        <id column="context_item_id" property="contextItemId"/>
+        <result column="owner_user_id" property="ownerUserId"/>
+        <result column="session_id" property="sessionId"/>
+        <result column="agent_id" property="agentId"/>
+        <result column="seq" property="seq"/>
+        <result column="item_kind" property="itemKind"/>
+        <result column="request_id" property="requestId"/>
+        <result column="run_id" property="runId"/>
+        <result column="origin_message_key" property="originMessageKey"/>
+        <result column="role" property="role"/>
+        <result column="content" property="content"/>
+        <result column="reasoning_content" property="reasoningContent"/>
+        <result column="tool_call_id" property="toolCallId"/>
+        <result column="tool_calls_json" property="toolCallsJson"/>
+        <result column="content_blocks_json" property="contentBlocksJson"/>
+        <result column="message_kind" property="messageKind"/>
+        <result column="visibility" property="visibility"/>
+        <result column="variant_json" property="variantJson"/>
+        <result column="token_estimate" property="tokenEstimate"/>
+        <result column="create_time" property="createTime"/>
+    </resultMap>
+
+    <sql id="chainColumns">
+        ci.context_item_id, ci.owner_user_id, ci.session_id, ci.agent_id, ci.seq,
+        ci.item_kind, ci.request_id, ci.run_id,
+        JSON_UNQUOTE(JSON_EXTRACT(ci.variant_json, '$.originMessageKey')) AS origin_message_key,
+        UPPER(rm.role) AS role, rm.body_text AS content,
+        JSON_UNQUOTE(JSON_EXTRACT(ci.variant_json, '$.reasoningContent')) AS reasoning_content,
+        JSON_UNQUOTE(JSON_EXTRACT(ci.variant_json, '$.toolCallId')) AS tool_call_id,
+        JSON_UNQUOTE(JSON_EXTRACT(ci.variant_json, '$.toolCallsJson')) AS tool_calls_json,
+        CAST(rm.content_blocks_json AS CHAR) AS content_blocks_json,
+        COALESCE(JSON_UNQUOTE(JSON_EXTRACT(ci.variant_json, '$.messageKind')), rm.message_kind) AS message_kind,
+        COALESCE(JSON_UNQUOTE(JSON_EXTRACT(ci.variant_json, '$.visibility')),
+                 CASE WHEN rm.visibility = 'hidden' THEN 'MODEL_ONLY' ELSE 'ALL' END) AS visibility,
+        CAST(ci.variant_json AS CHAR) AS variant_json,
+        ci.token_estimate, ci.created_at AS create_time
+    </sql>
+
+    <select id="queryAgentIdentity" resultType="map">
+        SELECT a.agent_id AS agentId,
+               COALESCE(a.owner_user_id, s.owner_user_id, 'unknown') AS ownerUserId
+        FROM agent_agents a
+        LEFT JOIN sessions s ON s.session_id = a.session_id
+        WHERE a.session_id = #{sessionId}
+        LIMIT 1
+    </select>
+
+    <select id="querySessionOwner" resultType="map">
+        SELECT owner_user_id AS ownerUserId, session_kind AS sessionKind,
+               COALESCE(root_session_id, session_id) AS rootSessionId
+        FROM sessions WHERE session_id = #{sessionId} LIMIT 1
+    </select>
+
+    <insert id="insertAgentIdentityIfAbsent">
+        INSERT IGNORE INTO agent_agents
+            (agent_id, owner_user_id, session_id, root_session_id, kind, depth, status,
+             created_at, updated_at)
+        VALUES (#{agentId}, #{ownerUserId}, #{sessionId}, #{rootSessionId}, #{kind}, 0, 'idle',
+                NOW(3), NOW(3))
+    </insert>
+
+    <insert id="insertRuntimeStateIfAbsent">
+        INSERT IGNORE INTO agent_runtime_state (agent_id, owner_user_id, updated_at)
+        VALUES (#{agentId}, #{ownerUserId}, NOW(3))
+    </insert>
+
+    <select id="lockCurrentContextSeq" resultType="java.lang.Long">
+        SELECT current_context_seq FROM agent_runtime_state
+        WHERE agent_id = #{agentId}
+        FOR UPDATE
+    </select>
+
+    <update id="advanceRuntimeState">
+        UPDATE agent_runtime_state
+        SET current_context_seq = GREATEST(current_context_seq, #{currentContextSeq}),
+            latest_user_message_id = COALESCE(#{latestUserMessageId}, latest_user_message_id),
+            updated_at = NOW(3)
+        WHERE agent_id = #{agentId}
+    </update>
+
+    <insert id="insertRuntimeMessage">
+        INSERT IGNORE INTO runtime_messages
+            (message_id, owner_user_id, session_id, agent_id, request_id, run_id,
+             role, message_kind, body_text, content_blocks_json, is_final, visibility, created_at)
+        VALUES (#{messageId}, #{ownerUserId}, #{sessionId}, #{agentId}, #{requestId}, #{runId},
+                #{role}, #{messageKind}, #{bodyText}, CAST(#{contentBlocksJson} AS JSON),
+                #{isFinal}, #{visibility}, NOW(3))
+    </insert>
+
+    <insert id="insertContextItem">
+        INSERT IGNORE INTO agent_context_items
+            (context_item_id, owner_user_id, session_id, agent_id, seq, item_kind,
+             request_id, run_id, message_id, role, tool_name, visibility, variant_json,
+             token_estimate, created_at)
+        VALUES (#{contextItemId}, #{ownerUserId}, #{sessionId}, #{agentId}, #{seq}, #{itemKind},
+                #{requestId}, #{runId}, #{messageId}, #{role}, #{toolName}, #{visibility},
+                CAST(#{variantJson} AS JSON), #{tokenEstimate}, NOW(3))
+    </insert>
+
+    <select id="selectAssemblyRows" resultMap="ContextChainMessageMap">
+        SELECT <include refid="chainColumns"/>
+        FROM agent_context_items ci
+        INNER JOIN runtime_messages rm ON rm.message_id = ci.message_id
+            AND rm.owner_user_id = ci.owner_user_id
+        WHERE ci.agent_id = #{agentId}
+          AND ci.owner_user_id = #{ownerUserId}
+          <if test="replacedFirstSeq != null and firstKeptSeq != null">
+              AND (ci.seq &lt; #{replacedFirstSeq} OR ci.seq &gt;= #{firstKeptSeq})
+          </if>
+          <if test="excludeRequestId != null and excludeRequestId != ''">
+              AND (ci.request_id IS NULL OR ci.request_id &lt;&gt; #{excludeRequestId})
+          </if>
+        ORDER BY ci.seq ASC
+    </select>
+
+    <select id="selectOriginKeysByRequest" resultType="java.lang.String">
+        SELECT JSON_UNQUOTE(JSON_EXTRACT(variant_json, '$.originMessageKey'))
+        FROM agent_context_items
+        WHERE agent_id = #{agentId}
+          AND owner_user_id = #{ownerUserId}
+          AND request_id = #{requestId}
+    </select>
+
+    <select id="selectChainRowsBySession" resultMap="ContextChainMessageMap">
+        SELECT <include refid="chainColumns"/>
+        FROM agent_context_items ci
+        INNER JOIN runtime_messages rm ON rm.message_id = ci.message_id
+            AND rm.owner_user_id = ci.owner_user_id
+        WHERE ci.session_id = #{sessionId}
+        ORDER BY ci.seq ASC
+    </select>
+
+    <update id="updateVariantJson">
+        UPDATE agent_context_items
+        SET variant_json = CAST(#{variantJson} AS JSON)
+        WHERE context_item_id = #{contextItemId}
+          AND owner_user_id = #{ownerUserId}
+    </update>
+
+    <select id="countByRunId" resultType="int">
+        SELECT COUNT(*) FROM agent_context_items WHERE run_id = #{runId}
+    </select>
+
+    <insert id="upsertResumeProjection">
+        INSERT INTO agent_context_item_resume_projection
+            (agent_id, owner_user_id, projection_json, last_event_seq, projection_version, updated_at)
+        VALUES (#{agentId}, #{ownerUserId}, CAST(#{projectionJson} AS JSON), #{lastEventSeq}, 1, NOW(3))
+        ON DUPLICATE KEY UPDATE
+            owner_user_id = VALUES(owner_user_id),
+            projection_json = VALUES(projection_json),
+            last_event_seq = GREATEST(last_event_seq, VALUES(last_event_seq)),
+            updated_at = NOW(3)
+    </insert>
+
+    <select id="queryResumeProjection" resultType="map">
+        SELECT CAST(p.projection_json AS CHAR) AS projectionJson,
+               p.last_event_seq AS lastEventSeq,
+               rs.current_context_seq AS currentContextSeq,
+               rs.active_compaction_id AS activeCompactionId
+        FROM agent_agents a
+        LEFT JOIN agent_context_item_resume_projection p ON p.agent_id = a.agent_id
+        LEFT JOIN agent_runtime_state rs ON rs.agent_id = a.agent_id
+        WHERE a.session_id = #{sessionId}
+        LIMIT 1
+    </select>
+
+    <!-- session_search 过渡读面（第 4 批退役）：正文在 runtime_messages，LIKE 扫描；
+         MODEL_ONLY（hidden）不返回；用户级检索排除子智能体会话。 -->
+    <resultMap id="ContextSearchMessageMap" type="org.wwz.ai.domain.agent.memory.ContextSearchMessage">
+        <id column="id" property="id"/>
+        <result column="session_id" property="sessionId"/>
+        <result column="request_id" property="requestId"/>
+        <result column="origin_message_key" property="originMessageKey"/>
+        <result column="run_id" property="runId"/>
+        <result column="seq_no" property="seqNo"/>
+        <result column="role" property="role"/>
+        <result column="content" property="content"/>
+        <result column="reasoning_content" property="reasoningContent"/>
+        <result column="tool_call_id" property="toolCallId"/>
+        <result column="tool_calls_json" property="toolCallsJson"/>
+        <result column="message_kind" property="messageKind"/>
+        <result column="search_score" property="searchScore"/>
+        <result column="compacted_away" property="compactedAway"/>
+    </resultMap>
+
+    <resultMap id="ContextTermScanHitMap" type="org.wwz.ai.infrastructure.dao.cute.ContextTermScanHit"
+               extends="ContextSearchMessageMap">
+        <result column="term_group" property="termGroup"/>
+    </resultMap>
+
+    <sql id="searchColumns">
+        ci.seq AS id, ci.session_id, ci.request_id,
+        JSON_UNQUOTE(JSON_EXTRACT(ci.variant_json, '$.originMessageKey')) AS origin_message_key,
+        ci.run_id, ci.seq AS seq_no, UPPER(rm.role) AS role, rm.body_text AS content,
+        JSON_UNQUOTE(JSON_EXTRACT(ci.variant_json, '$.reasoningContent')) AS reasoning_content,
+        JSON_UNQUOTE(JSON_EXTRACT(ci.variant_json, '$.toolCallId')) AS tool_call_id,
+        JSON_UNQUOTE(JSON_EXTRACT(ci.variant_json, '$.toolCallsJson')) AS tool_calls_json,
+        COALESCE(JSON_UNQUOTE(JSON_EXTRACT(ci.variant_json, '$.messageKind')), rm.message_kind) AS message_kind,
+        EXISTS (
+            SELECT 1 FROM agent_runtime_state ars
+            INNER JOIN agent_compactions ac ON ac.compaction_id = ars.active_compaction_id
+            WHERE ars.agent_id = ci.agent_id
+              AND ci.seq &gt;= ac.replaced_first_seq
+              AND ci.seq &lt; ac.first_kept_seq
+        ) AS compacted_away
+    </sql>
+
+    <sql id="searchFrom">
+        FROM agent_context_items ci
+        INNER JOIN runtime_messages rm ON rm.message_id = ci.message_id
+            AND rm.owner_user_id = ci.owner_user_id
+    </sql>
+
+    <sql id="roleFilter">
+        <if test="roles != null and roles.size() &gt; 0">
+            AND UPPER(rm.role) IN
+            <foreach collection="roles" item="role" open="(" separator="," close=")">
+                #{role}
+            </foreach>
+        </if>
+    </sql>
+
+    <sql id="visibleFilter">
+        AND rm.visibility &lt;&gt; 'hidden'
+    </sql>
+
+    <sql id="likeFilter">
+        AND (LOWER(CONVERT(COALESCE(rm.body_text, '') USING utf8mb4) COLLATE utf8mb4_unicode_ci)
+                 LIKE LOWER(CONVERT(CONCAT('%', #{query}, '%') USING utf8mb4) COLLATE utf8mb4_unicode_ci)
+             OR LOWER(CONVERT(COALESCE(JSON_UNQUOTE(JSON_EXTRACT(ci.variant_json, '$.toolCallsJson')), '') USING utf8mb4) COLLATE utf8mb4_unicode_ci)
+                 LIKE LOWER(CONVERT(CONCAT('%', #{query}, '%') USING utf8mb4) COLLATE utf8mb4_unicode_ci))
+    </sql>
+
+    <select id="searchFullTextBySession" resultMap="ContextSearchMessageMap">
+        SELECT <include refid="searchColumns"/>, 1.0 AS search_score
+        <include refid="searchFrom"/>
+        WHERE ci.session_id = #{sessionId}
+        <include refid="roleFilter"/>
+        <include refid="visibleFilter"/>
+        <include refid="likeFilter"/>
+        ORDER BY ci.seq DESC
+        LIMIT #{limit}
+    </select>
+
+    <select id="searchFullTextByUserId" resultMap="ContextSearchMessageMap">
+        SELECT <include refid="searchColumns"/>, 1.0 AS search_score
+        <include refid="searchFrom"/>
+        INNER JOIN sessions s ON s.session_id = ci.session_id AND s.status &lt;&gt; 'deleted'
+            AND s.session_kind = 'conversation'
+        WHERE s.owner_user_id = #{userId}
+        <include refid="roleFilter"/>
+        <include refid="visibleFilter"/>
+        <include refid="likeFilter"/>
+        ORDER BY ci.created_at DESC, ci.seq DESC
+        LIMIT #{limit}
+    </select>
+
+    <select id="scanBySession" resultMap="ContextSearchMessageMap">
+        SELECT <include refid="searchColumns"/>
+        <include refid="searchFrom"/>
+        WHERE ci.session_id = #{sessionId}
+        <include refid="roleFilter"/>
+        <include refid="visibleFilter"/>
+        <include refid="likeFilter"/>
+        ORDER BY ci.seq DESC
+        LIMIT #{limit}
+    </select>
+
+    <select id="scanByUserId" resultMap="ContextSearchMessageMap">
+        SELECT <include refid="searchColumns"/>
+        <include refid="searchFrom"/>
+        INNER JOIN sessions s ON s.session_id = ci.session_id AND s.status &lt;&gt; 'deleted'
+            AND s.session_kind = 'conversation'
+        WHERE s.owner_user_id = #{userId}
+        <include refid="roleFilter"/>
+        <include refid="visibleFilter"/>
+        <include refid="likeFilter"/>
+        ORDER BY ci.created_at DESC, ci.seq DESC
+        LIMIT #{limit}
+    </select>
+
+    <select id="scanTerms" resultMap="ContextTermScanHitMap">
+        SELECT ranked.*
+        FROM (
+            <foreach collection="terms" item="term" separator=" UNION ALL ">
+                SELECT * FROM (
+                    SELECT <include refid="searchColumns"/>,
+                           #{term.termGroup} AS term_group,
+                           #{term.termRank} AS term_rank,
+                           ROW_NUMBER() OVER (ORDER BY ci.created_at DESC, ci.seq DESC) AS term_row_number
+                    <include refid="searchFrom"/>
+                    <if test="userId != null and userId != ''">
+                        INNER JOIN sessions s ON s.session_id = ci.session_id AND s.status &lt;&gt; 'deleted'
+                            AND s.session_kind = 'conversation'
+                    </if>
+                    WHERE 1 = 1
+                    <choose>
+                        <when test="userId != null and userId != ''">
+                            AND s.owner_user_id = #{userId}
+                        </when>
+                        <when test="sessionId != null and sessionId != ''">
+                            AND ci.session_id = #{sessionId}
+                        </when>
+                        <otherwise>
+                            AND 1 = 0
+                        </otherwise>
+                    </choose>
+                    <include refid="roleFilter"/>
+                    <include refid="visibleFilter"/>
+                    AND (LOWER(CONVERT(COALESCE(rm.body_text, '') USING utf8mb4) COLLATE utf8mb4_unicode_ci)
+                             LIKE LOWER(CONVERT(CONCAT('%', #{term.query}, '%') USING utf8mb4) COLLATE utf8mb4_unicode_ci)
+                         OR LOWER(CONVERT(COALESCE(JSON_UNQUOTE(JSON_EXTRACT(ci.variant_json, '$.toolCallsJson')), '') USING utf8mb4) COLLATE utf8mb4_unicode_ci)
+                             LIKE LOWER(CONVERT(CONCAT('%', #{term.query}, '%') USING utf8mb4) COLLATE utf8mb4_unicode_ci))
+                    ORDER BY ci.created_at DESC, ci.seq DESC
+                    LIMIT #{term.termLimit}
+                ) term_hits
+            </foreach>
+        ) ranked
+        ORDER BY ranked.term_rank ASC, ranked.term_row_number ASC
+    </select>
+
+    <select id="selectScrollAnchor" resultMap="ContextSearchMessageMap">
+        SELECT <include refid="searchColumns"/>
+        <include refid="searchFrom"/>
+        WHERE ci.session_id = #{sessionId}
+          AND ci.seq = #{messageId}
+        <include refid="visibleFilter"/>
+        LIMIT 1
+    </select>
+
+    <select id="selectScrollBefore" resultMap="ContextSearchMessageMap">
+        SELECT <include refid="searchColumns"/>
+        <include refid="searchFrom"/>
+        WHERE ci.session_id = #{sessionId}
+          AND ci.seq &lt; #{messageId}
+        <include refid="roleFilter"/>
+        <include refid="visibleFilter"/>
+        ORDER BY ci.seq DESC
+        LIMIT #{limit}
+    </select>
+
+    <select id="selectScrollAfter" resultMap="ContextSearchMessageMap">
+        SELECT <include refid="searchColumns"/>
+        <include refid="searchFrom"/>
+        WHERE ci.session_id = #{sessionId}
+          AND ci.seq &gt; #{messageId}
+        <include refid="roleFilter"/>
+        <include refid="visibleFilter"/>
+        ORDER BY ci.seq ASC
+        LIMIT #{limit}
+    </select>
+
+    <select id="selectHistoryBySession" resultMap="ContextSearchMessageMap">
+        SELECT <include refid="searchColumns"/>
+        <include refid="searchFrom"/>
+        WHERE ci.session_id = #{sessionId}
+        <include refid="visibleFilter"/>
+        ORDER BY ci.seq ASC
+    </select>
+
+    <select id="selectRecentSessions" resultType="map">
+        SELECT s.session_id AS sessionId,
+               s.owner_user_id AS userId,
+               s.title AS title,
+               s.latest_query_text AS latestQueryText,
+               s.latest_summary_text AS latestSummaryText,
+               s.started_at AS startedAt,
+               s.last_active_at AS lastActiveAt,
+               (SELECT COUNT(*) FROM agent_context_items ci
+                 WHERE ci.session_id = s.session_id) AS messageCount
+        FROM sessions s
+        WHERE s.status &lt;&gt; 'deleted'
+          AND (#{userId} IS NULL OR s.owner_user_id = #{userId})
+          AND EXISTS (SELECT 1 FROM agent_context_items ci WHERE ci.session_id = s.session_id)
+        ORDER BY COALESCE(s.last_active_at, s.created_at) DESC, s.seq_no DESC
+        LIMIT #{limit}
+    </select>
+
+    <select id="selectSessionSummary" resultType="map">
+        SELECT session_id AS sessionId, owner_user_id AS userId, title AS title,
+               started_at AS startedAt, last_active_at AS lastActiveAt
+        FROM sessions
+        WHERE session_id = #{sessionId} AND status &lt;&gt; 'deleted'
+        LIMIT 1
+    </select>
+
+    <select id="selectSessionSummaries" resultType="map">
+        SELECT session_id AS sessionId, owner_user_id AS userId, title AS title,
+               started_at AS startedAt, last_active_at AS lastActiveAt
+        FROM sessions
+        WHERE session_id IN
+        <foreach collection="sessionIds" item="sessionId" open="(" separator="," close=")">
+            #{sessionId}
+        </foreach>
+          AND status &lt;&gt; 'deleted'
+    </select>
+</mapper>
