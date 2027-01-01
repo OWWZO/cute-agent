@@ -13,7 +13,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 
 /**
- * @deprecated Continuation 后由 {@code ai_agent_plan_approval} + resume SSE 取代；
+ * @deprecated Continuation 后由 {@code runtime_interactions（kind=plan_approval）} + resume SSE 取代；
  * 保留 bean 仅兼容旧测试与取消回退路径，主链路不再 await Future。
  */
 @Deprecated

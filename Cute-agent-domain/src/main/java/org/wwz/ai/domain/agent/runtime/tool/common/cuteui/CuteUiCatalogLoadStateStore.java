@@ -10,7 +10,7 @@ import org.wwz.ai.domain.agent.adapter.port.SessionStatePort;
 import org.wwz.ai.domain.agent.runtime.agent.AgentContext;
 import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceReadStateStore;
 
-/** cute-ui 目录跨轮已加载标记（阶段3）：session_state kind=cuteui_catalog，只记 hash。 */
+/** cute-ui 目录跨轮已加载标记（阶段3）：agent_restart_checkpoints kind=cuteui_catalog，只记 hash。 */
 @Slf4j
 @Component
 public class CuteUiCatalogLoadStateStore {

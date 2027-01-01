@@ -8,7 +8,7 @@ import org.wwz.ai.domain.agent.runtime.planmode.PlanArtifactStore;
 import java.util.HashMap;
 import java.util.Map;
 
-/** 计划迁 session_state：以 DB 为准、不落磁盘，软链覆写面随之消失。 */
+/** 计划迁 agent_restart_checkpoints：以 DB 为准、不落磁盘，软链覆写面随之消失。 */
 public class PlanArtifactStoreSecurityTest {
 
     private PlanArtifactStore store() {

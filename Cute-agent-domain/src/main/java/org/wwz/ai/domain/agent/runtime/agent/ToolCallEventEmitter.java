@@ -22,7 +22,7 @@ final class ToolCallEventEmitter {
 
     private final BaseAgent agent;
     private final ToolTimingTracker timings;
-    /** provider 判定复用账本口径，保证前端卡片与 ai_agent_tool_invocation 永远同源。 */
+    /** provider 判定复用账本口径，保证前端卡片与 runtime_tool_calls 永远同源。 */
     private final ToolLedgerRecorder ledger;
 
     ToolCallEventEmitter(BaseAgent agent, ToolTimingTracker timings, ToolLedgerRecorder ledger) {

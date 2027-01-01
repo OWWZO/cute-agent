@@ -37,7 +37,7 @@
             submission_id, session_id, agent_id, accepted_ordinal, submission_kind, routing_scope, state,
             idempotency_key, payload_json, source_run_id, created_at_ms, accepted_at, create_time, update_time, deleted
         ) VALUES (
-            UUID(), #{sessionId}, #{sessionId}, COALESCE(#{createdAtMs}, 0), #{kind}, #{visibility}, #{state},
+            UUID(), #{sessionId}, #{sessionId}, #{createdAtMs}, #{kind}, #{visibility}, #{state},
             #{idempotencyKey}, #{payloadJson}, #{sourceRunId}, #{createdAtMs}, NOW(3), NOW(), NOW(), 0
         )
         ON DUPLICATE KEY UPDATE legacy_id = legacy_id

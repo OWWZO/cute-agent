@@ -4,7 +4,7 @@ import lombok.Data;
 
 import java.time.LocalDateTime;
 
-/** session_state 行（阶段3，5.11）：主键 (session_id, kind)。 */
+/** agent_restart_checkpoints 行（阶段3，5.11）：主键 (session_id, kind)。 */
 @Data
 public class SessionStatePO {
     private String sessionId;

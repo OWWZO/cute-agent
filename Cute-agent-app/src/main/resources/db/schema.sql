@@ -22,9 +22,9 @@
 --
 -- Agent Browser external resource mapping (not a ledger table): runtime_browser_tasks
 --
--- Do NOT add as a second main path:
---   ai_agent_message*, ai_agent_turn, ai_agent_transcript_block,
---   ai_agent_display_event, ai_agent_session_memory
+-- spec 034 第 10 批收官：全库只剩分域表，92 张旧表已清零，
+-- 退役清单见 db/migrations/20270101_034_batch10_cleanup.sql。
+-- 不要再引入第二条消息主链路；正文只存 runtime_messages 一份。
 -- =============================================================================
 
 -- spec 034 第 6 批：identity / provider / data / 精品会话收编
@@ -493,7 +493,7 @@ CREATE TABLE IF NOT EXISTS scheduler_delivery_targets (
     status VARCHAR(32) NOT NULL DEFAULT 'disabled',
     created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
     updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
-    -- 热点扩展列（原 hotspot_notify_target）
+    -- 热点扩展列（投递目标）
     `key` VARCHAR(64) NULL COMMENT '扩展列：目标键',
     purpose VARCHAR(16) NULL COMMENT '扩展列：用途',
     kind VARCHAR(32) NULL COMMENT '扩展列：渠道类型',
@@ -512,7 +512,7 @@ CREATE TABLE IF NOT EXISTS user_preferences (
     preference_key VARCHAR(128) NOT NULL DEFAULT '',
     preference_value_json JSON NULL,
     updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
-    -- 热点扩展列（原 hotspot_setting / hotspot_discovery_push_state）
+    -- 热点扩展列（设置与发现推送状态）
     preference_scope VARCHAR(32) NOT NULL DEFAULT 'hotspot_setting' COMMENT '扩展列：设置域',
     `key` VARCHAR(128) NULL COMMENT '扩展列：设置键',
     `value` JSON NULL COMMENT '扩展列：设置值',
@@ -530,7 +530,7 @@ CREATE TABLE IF NOT EXISTS feed_budgets (
     used_amount DECIMAL(12,4) NOT NULL DEFAULT 0,
     period_key VARCHAR(32) NOT NULL DEFAULT 'hotspot',
     updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
-    -- 热点扩展列（原 hotspot_budget）
+    -- 热点扩展列（预算）
     service VARCHAR(64) NULL COMMENT '扩展列：服务名',
     per_minute INT NOT NULL DEFAULT 0 COMMENT '扩展列：每分钟上限',
     per_hour INT NOT NULL DEFAULT 0 COMMENT '扩展列：每小时上限',
@@ -545,7 +545,7 @@ CREATE TABLE IF NOT EXISTS runtime_derived_versions (
     version_key VARCHAR(128) NOT NULL,
     version_value VARCHAR(64) NOT NULL DEFAULT '0',
     updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
-    -- 热点扩展列（原 hotspot_cache_version）
+    -- 热点扩展列（缓存版本）
     scope VARCHAR(64) NULL COMMENT '扩展列：缓存作用域',
     version BIGINT NOT NULL DEFAULT 0 COMMENT '扩展列：版本号',
     PRIMARY KEY (version_key),
@@ -564,7 +564,7 @@ CREATE TABLE IF NOT EXISTS feed_interactions (
     interaction_kind VARCHAR(32) NOT NULL DEFAULT 'feedback',
     payload_json JSON NULL,
     created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
-    -- 热点扩展列（原 hotspot_feedback）
+    -- 热点扩展列（反馈）
     id BIGINT NOT NULL AUTO_INCREMENT COMMENT 'legacy 主键',
     content TEXT NULL COMMENT '扩展列：反馈内容',
     email VARCHAR(255) NULL COMMENT '扩展列：邮箱',
@@ -593,7 +593,7 @@ CREATE TABLE IF NOT EXISTS feed_interaction_restrictions (
     reason TEXT NULL,
     expires_at DATETIME(3) NULL,
     created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
-    -- 热点扩展列（原 hotspot_feedback_ban）
+    -- 热点扩展列（反馈封禁）
     source_hash CHAR(64) NULL COMMENT '扩展列：来源摘要',
     created_by VARCHAR(128) NULL COMMENT '扩展列：创建人',
     PRIMARY KEY (restriction_id),
@@ -609,20 +609,16 @@ CREATE TABLE IF NOT EXISTS feed_interaction_restrictions (
 -- 用户中途输入与后台任务通知共用同一套会话级投递队列。
 -- 数据库是唯一事实源；内存队列只作为唤醒提示，不能承载未落库消息。
 
--- ai_agent_external_event / ai_agent_event_subscription 已收编删除（spec 034 第 9 批）：
--- 事件状态落 runtime_work_items（work_class=external_event，ext_* 扩展列）+ runtime_events
--- 审计 + agent_message_mailbox 投递；订阅落 scheduler_jobs（job_kind=event_subscription）。
-
--- ai_agent_kernel_browser_session 已退役（spec 034 第 5 批，见文末读模型表）
+-- 外部事件与订阅已收编（spec 034 第 9 批）：事件落 runtime_work_items
+-- （work_class=external_event）+ runtime_events 审计 + mailbox 投递；
+-- 订阅落 scheduler_jobs（job_kind=event_subscription）；浏览器会话落 runtime_browser_tasks。
 
 -- =============================================================================
 -- IM 渠道（specs/027-im-channel-qq）
 -- 不属于 Execution Ledger：绑定与平台身份是渠道侧配置，不是执行事实。
 -- =============================================================================
 
--- ai_agent_channel_binding 已退役（spec 034 第 5 批，见文末读模型表）
-
--- ai_agent_channel_identity 已退役（spec 034 第 5 批，见文末读模型表）
+-- 渠道绑定与平台身份落 chat_bindings / chat_event_transports（第 5 批）。
 
 -- =============================================================================
 -- Feed/ingest/media/eval (AI热点) schema snapshot — spec 034 第 8 批分域表，迁移见 db/migrations/20270101_034_batch8_feed_domain.sql
@@ -1923,7 +1919,7 @@ CREATE TABLE IF NOT EXISTS runtime_work_items (
     source_hash CHAR(64) NULL COMMENT '扩展列：反馈来源摘要',
     submission_attempts JSON NULL COMMENT '扩展列：反馈尝试时间',
     submissions JSON NULL COMMENT '扩展列：反馈提交指纹',
-    -- spec 034 第9批外部事件扩展列（原 ai_agent_external_event）
+    -- spec 034 第 9 批外部事件扩展列
     ext_event_id VARCHAR(64) NULL COMMENT '扩展列：外部事件ID',
     ext_event_type VARCHAR(64) NULL COMMENT '扩展列：外部事件类型',
     ext_idempotency_key VARCHAR(160) NULL COMMENT '扩展列：外部事件幂等键',
@@ -2615,3 +2611,18 @@ CREATE TABLE IF NOT EXISTS agent_volatile_context_pins (
     UNIQUE KEY uk_pins_session_key (session_id, pin_key),
     UNIQUE KEY uk_pins_agent_key (agent_id, pin_key)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='易失上下文钉住项';
+
+-- cute-ui JS 修复意图（spec 034 第 10 批收编进 runtime 域；旧表名见 batch10 迁移）
+CREATE TABLE IF NOT EXISTS runtime_cuteui_repair_intents (
+    id            BIGINT       NOT NULL AUTO_INCREMENT COMMENT '自增主键',
+    session_id    VARCHAR(128) NOT NULL COMMENT '会话ID',
+    message_id    VARCHAR(128) NOT NULL COMMENT '消息身份',
+    program_hash  CHAR(64)     NOT NULL COMMENT 'JS 原文 SHA-256',
+    intent_index  INT          NOT NULL COMMENT '同一 key 内的应用顺序',
+    search_text   MEDIUMTEXT   NOT NULL COMMENT 'SEARCH 原文片段（须唯一）',
+    replace_text  MEDIUMTEXT   NULL COMMENT 'REPLACE 替换文本（空=删除）',
+    model         VARCHAR(128) NULL COMMENT '产出意图的模型名',
+    created_at    DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    PRIMARY KEY (id),
+    KEY idx_cuteui_replay (session_id, message_id, program_hash)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='cute-ui JS 修复意图（重放用）';

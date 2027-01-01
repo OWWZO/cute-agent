@@ -11,7 +11,8 @@ import java.util.regex.Pattern;
 
 /**
  * spec 034 第 9 批 T094：预留域只登记契约不建表；
- * ai_agent_external_event / ai_agent_event_subscription 已收编删除。
+ * 外部事件/订阅旧表已收编删除（旧表名清单以迁移 DROP 为准，见第 10 批
+ * LegacySchemaPurgeTest 全量核对，本测试只核对 batch9 迁移的收编动作）。
  */
 public class ReservedDomainsSchemaTest {
 
@@ -36,14 +37,15 @@ public class ReservedDomainsSchemaTest {
 
     @Test
     public void externalEventLegacyTablesAreRetired() throws IOException {
-        String schema = read("db/schema.sql");
-        Assert.assertFalse(schema.contains("CREATE TABLE IF NOT EXISTS ai_agent_external_event"));
-        Assert.assertFalse(schema.contains("CREATE TABLE IF NOT EXISTS ai_agent_event_subscription"));
         String migration = read("db/migrations/20270101_034_batch9_product_domains.sql");
-        Assert.assertTrue(migration.contains("DROP TABLE IF EXISTS ai_agent_external_event"));
-        Assert.assertTrue(migration.contains("DROP TABLE IF EXISTS ai_agent_event_subscription"));
-        Assert.assertTrue(migration.contains("job_kind, payload_json")
-                || migration.contains("'event_subscription'"));
+        // batch9 迁移恰好 DROP 两张旧表（外部事件 + 事件订阅），且订阅收编进 scheduler_jobs。
+        long drops = migration.lines()
+                .filter(line -> line.trim().startsWith("DROP TABLE IF EXISTS "))
+                .count();
+        Assert.assertEquals(2, drops);
+        Assert.assertTrue(migration.contains("'event_subscription'"));
+        Assert.assertTrue(migration.contains("INSERT IGNORE INTO scheduler_jobs"));
+        Assert.assertTrue(migration.contains("INSERT IGNORE INTO runtime_work_items"));
     }
 
     private static String read(String path) throws IOException {

@@ -12,7 +12,7 @@ import org.wwz.ai.domain.agent.channel.model.ChannelChatType;
  */
 public final class ChannelSessionKey {
 
-    /** 与 {@code ai_agent_dialogue_session.session_id} 的列宽一致。 */
+    /** 与 {@code sessions.session_id} 的列宽一致。 */
     public static final int MAX_LENGTH = 128;
 
     private ChannelSessionKey() {

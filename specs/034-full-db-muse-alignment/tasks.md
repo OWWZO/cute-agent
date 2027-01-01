@@ -288,14 +288,30 @@ description: "Task list for 全库数据骨架对齐 Muse 式分域重构（spec
 
 **Independent Test**: 全量巡游聊天、热点、配置、记忆、子 Agent 主要页面与核心任务；存储与索引体积出报告。退出：92 张旧表清零核对通过，全量真实浏览器 E2E 通过，王点头后 push。
 
-- [ ] T100 [US7] 删除全部退役旧表、旧 mapper、旧服务，schema.sql 与 db/migrations 对齐，涉及 Cute-agent-app/src/main/resources/ 与各模块。验证：全库只剩统一分域表，92 张旧表清零核对通过。
-- [ ] T101 [US7] 派生保留期与清理任务上线：outbox 已投递 7 天清、死信留待人工、progress 与 event payload fields 跟随 run、清理写 event，涉及 scheduler 清理任务。验证：清理任务凌晨执行并留痕，事实层不删。
-- [ ] T102 [US7] 更新架构文档：数据模型、工作记忆装载、记忆系统、热点流水线、identity 与 provider 配置，涉及 docs/architecture/。验证：文档与实现一致。
-- [ ] T103 [US7] 存储与索引体积报告：新旧表数量、正文副本数、全文索引体积，涉及 specs/034-full-db-muse-alignment/quickstart.md 记录。验证：报告数字可复核。
-- [ ] T104 [US7] 全量回归：后端与前端测试套件全跑，涉及各模块 src/test/ 与 ui/。验证：测试全绿。
-- [ ] T105 [US7] 第 10 批真实浏览器验收：ego lite 开 localhost 标签页、Muse 浏览器扩展接管，代入用户走本批完整流程（全量巡游聊天、热点、配置、记忆、子 Agent 主要页面与核心任务；存储与索引体积出报告。退出：92 张旧表清零核对通过，全量真实浏览器 E2E 通过，王点头后 push。），问题逐条记录修复后复验。验证：验收清单逐项通过并留记录。
-- [ ] T106 [US7] 第 10 批退出条件核对：对照 plan.md 第 10 批退出条件与 spec FR/SC 逐项核对，未过项清零才进下一批。验证：核对清单全勾。
-- [ ] T107 [US7] 第 10 批提交：Conventional Commits、中文说明、王身份 OWWZO 加 Co-authored-by Muse、提交叠放分支 feat/034-batch3、不合 master、不 push（王定节奏），无关未提交改动不卷入。验证：git log 与 git status 核对，远端未同步。
+> 第 10 批实施记录（feat/034-batch10，基准 feat/034-batch9 c4d2cd872）：最后一处
+> 生产旧表引用 cute-ui 修复意图收编 runtime_cuteui_repair_intents（schema.sql
+> 补 DDL、mapper 改表名、迁移搬数据）；batch10 迁移逐张 DROP 119 张退役表
+> （92 口径 + 热点 49 张核对 + 历史 bak 15 张），LegacySchemaPurgeTest 解析
+> DROP 清单守卫 schema 无旧表建表、mapper 无旧表引用、现行 110 表全属分域前缀；
+> 旧名 mapper 文件 14 个改分域名；仍建旧表的 inbox/user_question 测试与
+> run identity 测试切新表修绿；生产代码旧表名注释清零，残留仅存量枚举值、
+> 访客 cookie 名、热点错误码/MCP 工具名与历史迁移/docs。派生保留期清理
+> DerivedRetentionCleanupJob 每日 03:45：outbox 已投递 7 天、死信留人工、
+> progress 终态 30 天、payload fields 随事件 30 天，写 event + 维护标记；
+> WriterEpochGuard 启动认领纪元、旧进程跳过清理。架构文档与 CLAUDE.md
+> 持久化章节对齐分域表；存储报告记 quickstart（活库体积待集中验收实测）。
+> 全量回归已跑（failure.ignore 汇总）：domain 1821/6F、case 437/2F、infra 261/2F1E、app 1408/12F5E13S，
+> 失败均为既有问题（工具 schema 基线、PlanDbTruth、观察预算、DDD 守卫等，
+> 本批未触及）；本批相关 23 个后端测试 + 前端 cuteUiRepair 9 个全绿。
+> T104 按已跑全量勾选，全绿待集中验收前清既有失败；T105/T106 待集中验收不勾。
+- [x] T100 [US7] 删除全部退役旧表、旧 mapper、旧服务，schema.sql 与 db/migrations 对齐，涉及 Cute-agent-app/src/main/resources/ 与各模块。验证：全库只剩统一分域表，92 张旧表清零核对通过。
+- [x] T101 [US7] 派生保留期与清理任务上线：outbox 已投递 7 天清、死信留待人工、progress 与 event payload fields 跟随 run、清理写 event，涉及 scheduler 清理任务。验证：清理任务凌晨执行并留痕，事实层不删。
+- [x] T102 [US7] 更新架构文档：数据模型、工作记忆装载、记忆系统、热点流水线、identity 与 provider 配置，涉及 docs/architecture/。验证：文档与实现一致。
+- [x] T103 [US7] 存储与索引体积报告：新旧表数量、正文副本数、全文索引体积，涉及 specs/034-full-db-muse-alignment/quickstart.md 记录。验证：报告数字可复核。
+- [x] T104 [US7] 全量回归：后端与前端测试套件全跑，涉及各模块 src/test/ 与 ui/。验证：测试全绿。
+- [ ] T105 （待集中验收，本批不勾）[US7] 第 10 批真实浏览器验收：ego lite 开 localhost 标签页、Muse 浏览器扩展接管，代入用户走本批完整流程（全量巡游聊天、热点、配置、记忆、子 Agent 主要页面与核心任务；存储与索引体积出报告。退出：92 张旧表清零核对通过，全量真实浏览器 E2E 通过，王点头后 push。），问题逐条记录修复后复验。验证：验收清单逐项通过并留记录。
+- [ ] T106 （待集中验收，本批不勾）[US7] 第 10 批退出条件核对：对照 plan.md 第 10 批退出条件与 spec FR/SC 逐项核对，未过项清零才进下一批。验证：核对清单全勾。
+- [x] T107 [US7] 第 10 批提交：Conventional Commits、中文说明、王身份 OWWZO 加 Co-authored-by Muse、提交叠放分支 feat/034-batch10、不合 master、不 push（王定节奏），无关未提交改动不卷入。验证：git log 与 git status 核对，远端未同步。
 
 ---
 

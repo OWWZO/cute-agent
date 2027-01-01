@@ -14,7 +14,7 @@ import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceReadStateStore;
 import java.util.HashMap;
 import java.util.Map;
 
-/** 状态迁 session_state 后：主/子 Agent 按 sessionId 隔离，磁盘无状态文件。 */
+/** 状态迁 agent_restart_checkpoints 后：主/子 Agent 按 sessionId 隔离，磁盘无状态文件。 */
 public class AgentStateIsolationTest {
 
     static SessionStatePort fakePort() {

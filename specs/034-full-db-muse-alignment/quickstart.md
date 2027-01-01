@@ -86,3 +86,22 @@ Phase 1 产物。每批完成做一次真实浏览器验收，退出条件卡死
 - 配置与账号导入：旧账号可登录，模型配置可用，无明文密钥。
 - 热点信源导入：信源齐全，抓取从切换日起向前，不回填历史文章。
 - 旧会话与旧热点链接打开为已失效提示。
+
+## 第 10 批存储与索引体积报告（T103，2027-01-01）
+
+静态口径（schema.sql 可复核）；活库实际数据/索引体积待集中验收时在开发库
+information_schema.TABLES 实测后补记，本批不编造活库数字。
+
+| 项 | 旧口径 | 现行 |
+|---|---|---|
+| 表数量 | 92 张旧表（核心旧表 + 热点 49 张） | 110 张分域表 + 9 个视图 |
+| 退役清单 | — | batch10 迁移 DROP 119 张（92 口径 + bak 15 张 + 其余退役表），LegacySchemaPurgeTest 守卫 |
+| 分域分布 | — | feed 29 / runtime 28 / agent 20 / scheduler 7 / memory 6 / data 4 / identity 3 / ingest 3 / chat 2 / device 2 / eval 2 / media 1 / sessions 1 / spaces 1 / user_preferences 1 |
+| 正文副本 | working memory 三表 + timeline 多份副本 | 正文只存 runtime_messages 一份，副本代际为 0 |
+| 全文索引 | 热点搜索表独立索引 | 4 个 FULLTEXT ngram，全部在 runtime_search_documents |
+| 索引总量 | — | 唯一键 128 + 普通 KEY 187（schema.sql 静态计数） |
+| 派生保留 | 无统一清理 | outbox 已投递 7 天、progress/payload fields 30 天，每日 03:45 清理写 event + 标记 |
+
+清零核对：schema.sql 无旧表建表、mapper XML 无旧表引用（守卫断言）；
+生产代码旧表名零命中，例外仅存量枚举值、访客 cookie 名、热点错误码/
+MCP 工具名等非表名标识与历史迁移/docs 记录。

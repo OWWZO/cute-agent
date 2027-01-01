@@ -72,7 +72,7 @@ public class AgentExecutionRunIdentityMySqlIntegrationTest {
                 System.getenv().getOrDefault("CUTE_MYSQL_TEST_PASSWORD", "123456"));
         Assume.assumeTrue("MySQL 不可用，跳过真实数据库集成测试", mysqlAvailable(url, user, password));
         Assume.assumeTrue(
-                "MySQL 账本 schema 未升级，请先执行 db/migrations/20261216_tool_model_content_reset.sql",
+                "MySQL 账本 schema 未升级，请先按 spec 034 迁移到分域表（schema.sql）",
                 ledgerSchemaReady(url, user, password));
 
         DriverManagerDataSource dataSource = new DriverManagerDataSource(url, user, password);
@@ -191,7 +191,7 @@ public class AgentExecutionRunIdentityMySqlIntegrationTest {
                 Assert.assertEquals(Integer.valueOf(1), finished.getToolCallCount());
                 Assert.assertNotNull(finished.getFinishedAt());
                 Assert.assertEquals(Integer.valueOf(1), jdbc.queryForObject(
-                        "SELECT run_count FROM ai_agent_dialogue_session WHERE session_id = ?",
+                        "SELECT run_count FROM sessions WHERE session_id = ?",
                         Integer.class, sessionId));
 
                 Long failedRunId = recorder.createRun(DialogueRunStartRecord.builder()
@@ -219,7 +219,7 @@ public class AgentExecutionRunIdentityMySqlIntegrationTest {
                 Assert.assertEquals("RUN_DISPATCH_FAILED", failed.getErrorCode());
                 Assert.assertNotNull(failed.getFinishedAt());
                 Assert.assertEquals(Integer.valueOf(2), jdbc.queryForObject(
-                        "SELECT run_count FROM ai_agent_dialogue_session WHERE session_id = ?",
+                        "SELECT run_count FROM sessions WHERE session_id = ?",
                         Integer.class, sessionId));
             } finally {
                 session.rollback(true);
@@ -232,10 +232,10 @@ public class AgentExecutionRunIdentityMySqlIntegrationTest {
                                           int expectedRuns,
                                           int expectedSessionRunCount) {
         Assert.assertEquals(Integer.valueOf(expectedRuns), jdbc.queryForObject(
-                "SELECT COUNT(*) FROM ai_agent_dialogue_run WHERE session_id = ? AND deleted = 0",
+                "SELECT COUNT(*) FROM runtime_work_items WHERE session_id = ? AND work_class = 'run' AND deleted = 0",
                 Integer.class, sessionId));
         Assert.assertEquals(Integer.valueOf(expectedSessionRunCount), jdbc.queryForObject(
-                "SELECT run_count FROM ai_agent_dialogue_session WHERE session_id = ? AND deleted = 0",
+                "SELECT run_count FROM sessions WHERE session_id = ? AND status <> 'deleted'",
                 Integer.class, sessionId));
     }
 
@@ -251,7 +251,7 @@ public class AgentExecutionRunIdentityMySqlIntegrationTest {
     private static boolean ledgerSchemaReady(String url, String user, String password) {
         try (Connection connection = DriverManager.getConnection(url, user, password);
              ResultSet columns = connection.getMetaData()
-                     .getColumns(connection.getCatalog(), null, "ai_agent_tool_invocation", "model_content_json")) {
+                     .getColumns(connection.getCatalog(), null, "runtime_tool_output_payloads", "model_content_json")) {
             return columns.next();
         } catch (Exception e) {
             return false;

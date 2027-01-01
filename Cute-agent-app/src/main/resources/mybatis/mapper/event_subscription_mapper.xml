@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
-<!-- spec 034 第 9 批：ai_agent_event_subscription 收编 scheduler_jobs
+<!-- spec 034 第 9 批：事件订阅收编 scheduler_jobs
      （job_kind=event_subscription，payload_json 含 source/filterJson/
      targetSessionId/deliveryMode/legacyId）。旧表删除。 -->
 <mapper namespace="org.wwz.ai.infrastructure.dao.cute.IEventSubscriptionDao">

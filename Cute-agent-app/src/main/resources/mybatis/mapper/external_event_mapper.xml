@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
-<!-- spec 034 第 9 批：ai_agent_external_event 收编 runtime_work_items
+<!-- spec 034 第 9 批：外部事件收编 runtime_work_items
      （work_class=external_event，ext_* 扩展列承接现行字段）+ runtime_events 审计
      + agent_message_mailbox 投递（EventIngest 既有链路）。旧表删除。 -->
 <mapper namespace="org.wwz.ai.infrastructure.dao.cute.IExternalEventDao">

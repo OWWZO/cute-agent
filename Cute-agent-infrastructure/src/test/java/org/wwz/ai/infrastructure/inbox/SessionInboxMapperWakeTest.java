@@ -48,7 +48,7 @@ public class SessionInboxMapperWakeTest {
             Assert.assertFalse(inbox.hasDeliverableKind("sess-inbox", SessionInboxItem.KIND_USER_MESSAGE));
             Assert.assertTrue(inbox.nextDeliverableAtMs(
                     "sess-inbox", SessionInboxItem.KIND_USER_MESSAGE) > System.currentTimeMillis());
-            jdbc.update("UPDATE ai_agent_session_inbox SET next_attempt_at_ms = 0 WHERE id = ?",
+            jdbc.update("UPDATE agent_message_mailbox SET next_attempt_at_ms = 0 WHERE legacy_id = ?",
                     unacked.getId());
             Assert.assertTrue(inbox.hasDeliverableKind("sess-inbox", SessionInboxItem.KIND_USER_MESSAGE));
         }
@@ -67,7 +67,7 @@ public class SessionInboxMapperWakeTest {
             SessionInboxItem item = inbox.offer(userItem("client-wake-retry-cap", "重试上限"));
 
             for (int attempt = 1; attempt <= SessionInboxItem.USER_MESSAGE_MAX_ATTEMPTS; attempt++) {
-                jdbc.update("UPDATE ai_agent_session_inbox SET next_attempt_at_ms = 0 WHERE id = ?",
+                jdbc.update("UPDATE agent_message_mailbox SET next_attempt_at_ms = 0 WHERE legacy_id = ?",
                         item.getId());
                 Assert.assertEquals(1, inbox.claimPending(
                         "sess-inbox", "run-" + attempt,
@@ -98,7 +98,7 @@ public class SessionInboxMapperWakeTest {
             SessionInboxItem item = inbox.offer(userItem("client-wake-expired", "过期通知"));
             Assert.assertEquals(1, inbox.claimPending(
                     "sess-inbox", "run-old", SessionInboxItem.KIND_USER_MESSAGE, 10).size());
-            jdbc.update("UPDATE ai_agent_session_inbox SET lease_until_ms = 0 WHERE id = ?", item.getId());
+            jdbc.update("UPDATE agent_message_mailbox SET lease_until_ms = 0 WHERE legacy_id = ?", item.getId());
 
             Assert.assertTrue(inbox.hasDeliverableKind("sess-inbox", SessionInboxItem.KIND_USER_MESSAGE));
             List<SessionInboxItem> reclaimed = inbox.claimPending(
@@ -121,7 +121,7 @@ public class SessionInboxMapperWakeTest {
             SessionInboxItem item = inbox.offer(userItem("client-resume-held", "停止后继续"));
 
             for (int attempt = 1; attempt <= SessionInboxItem.USER_MESSAGE_MAX_ATTEMPTS; attempt++) {
-                jdbc.update("UPDATE ai_agent_session_inbox SET next_attempt_at_ms = 0 WHERE id = ?",
+                jdbc.update("UPDATE agent_message_mailbox SET next_attempt_at_ms = 0 WHERE legacy_id = ?",
                         item.getId());
                 Assert.assertEquals(1, inbox.claimPending(
                         "sess-inbox", "run-" + attempt,
@@ -142,7 +142,7 @@ public class SessionInboxMapperWakeTest {
             Assert.assertEquals("显式继续必须重置尝试预算", 0, attemptCountById(jdbc, item.getId()));
             Assert.assertNull("显式继续必须清掉旧退避",
                     jdbc.queryForObject(
-                            "SELECT next_attempt_at_ms FROM ai_agent_session_inbox WHERE id = ?",
+                            "SELECT next_attempt_at_ms FROM agent_message_mailbox WHERE legacy_id = ?",
                             Object.class, item.getId()));
             Assert.assertTrue(inbox.hasDeliverableKind(
                     "sess-inbox", SessionInboxItem.KIND_USER_MESSAGE));
@@ -190,42 +190,47 @@ public class SessionInboxMapperWakeTest {
 
     private static String stateById(JdbcTemplate jdbc, Long id) {
         return jdbc.queryForObject(
-                "SELECT state FROM ai_agent_session_inbox WHERE id = ?", String.class, id);
+                "SELECT state FROM agent_message_mailbox WHERE legacy_id = ?", String.class, id);
     }
 
     private static Object deliveredAtById(JdbcTemplate jdbc, Long id) {
         return jdbc.queryForObject(
-                "SELECT delivered_at_ms FROM ai_agent_session_inbox WHERE id = ?", Object.class, id);
+                "SELECT delivered_at_ms FROM agent_message_mailbox WHERE legacy_id = ?", Object.class, id);
     }
 
     private static int attemptCountById(JdbcTemplate jdbc, Long id) {
         return jdbc.queryForObject(
-                "SELECT attempt_count FROM ai_agent_session_inbox WHERE id = ?", Integer.class, id);
+                "SELECT attempt_count FROM agent_message_mailbox WHERE legacy_id = ?", Integer.class, id);
     }
 
     private static void createSchema(JdbcTemplate jdbc) {
-        jdbc.execute("CREATE TABLE ai_agent_session_inbox ("
-                + "id BIGINT AUTO_INCREMENT PRIMARY KEY,"
+        // spec 034 第 10 批：inbox 已收编 agent_message_mailbox，测试 DDL 与生产表同构（列子集）。
+        jdbc.execute("CREATE TABLE agent_message_mailbox ("
+                + "legacy_id BIGINT AUTO_INCREMENT PRIMARY KEY,"
+                + "submission_id VARCHAR(36) NOT NULL,"
                 + "session_id VARCHAR(128) NOT NULL,"
-                + "kind VARCHAR(32) NOT NULL,"
-                + "visibility VARCHAR(16) NOT NULL,"
-                + "state VARCHAR(16) NOT NULL DEFAULT 'PENDING',"
+                + "agent_id VARCHAR(128),"
+                + "accepted_ordinal BIGINT NOT NULL DEFAULT 0,"
+                + "submission_kind VARCHAR(32) NOT NULL,"
+                + "routing_scope VARCHAR(32) NOT NULL DEFAULT 'session',"
+                + "state VARCHAR(32) NOT NULL DEFAULT 'PENDING',"
                 + "idempotency_key VARCHAR(160) NOT NULL,"
-                + "payload_json VARCHAR(2000) NOT NULL,"
-                + "source_run_id VARCHAR(64),"
-                + "claimed_by_run_id VARCHAR(64),"
+                + "payload_json VARCHAR(2000),"
+                + "source_run_id VARCHAR(128),"
+                + "claimed_by_run_id VARCHAR(128),"
                 + "lease_until_ms BIGINT,"
                 + "attempt_count INT NOT NULL DEFAULT 0,"
                 + "next_attempt_at_ms BIGINT,"
                 + "last_attempt_at_ms BIGINT,"
                 + "last_error_code VARCHAR(64),"
-                + "last_error_msg VARCHAR(512),"
-                + "created_at_ms BIGINT NOT NULL,"
+                + "last_error_msg VARCHAR(1024),"
+                + "created_at_ms BIGINT,"
                 + "delivered_at_ms BIGINT,"
+                + "accepted_at TIMESTAMP,"
                 + "create_time TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,"
                 + "update_time TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,"
                 + "deleted TINYINT NOT NULL DEFAULT 0,"
-                + "UNIQUE KEY uk_session_inbox_key (session_id, idempotency_key, deleted)"
+                + "UNIQUE KEY uk_mailbox_idempotency (session_id, idempotency_key, deleted)"
                 + ")");
     }
 }

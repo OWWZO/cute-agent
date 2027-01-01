@@ -66,8 +66,8 @@ public class UserQuestionMapperIntegrationTest {
             Assert.assertEquals("该会话已有未关闭的提问", rejected.getMessage());
             Assert.assertTrue(rejected.getCause() instanceof DuplicateKeyException);
             Assert.assertEquals(Integer.valueOf(1), jdbc.queryForObject(
-                    "SELECT COUNT(*) FROM ai_agent_user_question "
-                            + "WHERE session_id = 'session-1' AND status = 'PENDING' AND deleted = 0",
+                    "SELECT COUNT(*) FROM runtime_interactions "
+                            + "WHERE session_id = 'session-1' AND kind = 'user_question' AND state = 'PENDING' AND deleted = 0",
                     Integer.class));
         } finally {
             executor.shutdownNow();
@@ -91,8 +91,8 @@ public class UserQuestionMapperIntegrationTest {
         Assert.assertTrue(repository.insertIfAbsent(question("answered-2", UserQuestionStatuses.ANSWERED)));
         Assert.assertTrue(repository.insertIfAbsent(question("answered-3", UserQuestionStatuses.ANSWERED)));
         Assert.assertEquals(Integer.valueOf(3), jdbc.queryForObject(
-                "SELECT COUNT(*) FROM ai_agent_user_question "
-                        + "WHERE session_id = 'session-1' AND status = 'ANSWERED' AND deleted = 0",
+                "SELECT COUNT(*) FROM runtime_interactions "
+                        + "WHERE session_id = 'session-1' AND kind = 'user_question' AND state = 'ANSWERED' AND deleted = 0",
                 Integer.class));
     }
 
@@ -133,45 +133,48 @@ public class UserQuestionMapperIntegrationTest {
     }
 
     private static void createOpenOnlyUniqueIndex(JdbcTemplate jdbc) {
-        jdbc.execute("ALTER TABLE ai_agent_user_question "
+        jdbc.execute("ALTER TABLE runtime_interactions "
                 + "ADD COLUMN open_session_id VARCHAR(128) GENERATED ALWAYS AS ("
                 + "CASE WHEN deleted = 0 "
-                + "AND status IN ('PENDING', 'RESUME_PENDING', 'RESUMING') "
+                + "AND kind = 'user_question' AND state IN ('PENDING', 'RESUME_PENDING', 'RESUMING') "
                 + "THEN session_id ELSE NULL END)");
-        jdbc.execute("CREATE UNIQUE INDEX uk_user_question_open_only "
-                + "ON ai_agent_user_question (open_session_id)");
+        jdbc.execute("CREATE UNIQUE INDEX uk_interactions_open_only "
+                + "ON runtime_interactions (open_session_id)");
     }
 
     private static void assertIndexExists(JdbcTemplate jdbc) {
         Integer count = jdbc.queryForObject(
                 "SELECT COUNT(*) FROM INFORMATION_SCHEMA.INDEXES "
-                        + "WHERE INDEX_NAME = 'UK_USER_QUESTION_OPEN_ONLY'",
+                        + "WHERE INDEX_NAME = 'UK_INTERACTIONS_OPEN_ONLY'",
                 Integer.class);
-        Assert.assertTrue("测试必须安装 uk_user_question_open_only", count != null && count > 0);
+        Assert.assertTrue("测试必须安装 uk_interactions_open_only", count != null && count > 0);
     }
 
     private static void createSchema(JdbcTemplate jdbc) {
-        jdbc.execute("CREATE TABLE ai_agent_user_question ("
-                + "id BIGINT AUTO_INCREMENT PRIMARY KEY,"
-                + "question_id VARCHAR(64) NOT NULL,"
-                + "user_id VARCHAR(64),"
+        // spec 034 第 10 批：用户提问已收编 runtime_interactions（kind=user_question），
+        // 测试 DDL 与生产表同构（列子集）；open-only 唯一语义见 createOpenOnlyUniqueIndex。
+        jdbc.execute("CREATE TABLE runtime_interactions ("
+                + "legacy_id BIGINT AUTO_INCREMENT PRIMARY KEY,"
+                + "interaction_id VARCHAR(128) NOT NULL,"
+                + "owner_user_id VARCHAR(64),"
                 + "session_id VARCHAR(128) NOT NULL,"
+                + "agent_id VARCHAR(128),"
+                + "request_id VARCHAR(128),"
+                + "kind VARCHAR(32) NOT NULL,"
+                + "state VARCHAR(32) NOT NULL DEFAULT 'PENDING',"
                 + "source_run_id BIGINT,"
-                + "source_request_id VARCHAR(64) NOT NULL,"
                 + "tool_invocation_id BIGINT,"
                 + "tool_call_id VARCHAR(128),"
-                + "questions_json VARCHAR(2000) NOT NULL,"
+                + "questions_json VARCHAR(2000),"
                 + "answers_json VARCHAR(2000),"
-                + "status VARCHAR(32) NOT NULL DEFAULT 'PENDING',"
                 + "expires_at TIMESTAMP,"
-                + "resume_request_id VARCHAR(64),"
+                + "resume_request_id VARCHAR(128),"
                 + "resume_context_json VARCHAR(2000),"
                 + "create_time TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,"
                 + "update_time TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,"
                 + "deleted TINYINT NOT NULL DEFAULT 0,"
-                + "UNIQUE KEY uk_user_question_id (question_id, deleted),"
-                + "UNIQUE KEY uk_user_question_resume (resume_request_id, deleted),"
-                + "KEY idx_user_question_session_status (session_id, status, deleted, create_time)"
+                + "UNIQUE KEY uk_interactions_id (interaction_id, deleted),"
+                + "UNIQUE KEY uk_interactions_resume (resume_request_id, deleted)"
                 + ")");
     }
 }

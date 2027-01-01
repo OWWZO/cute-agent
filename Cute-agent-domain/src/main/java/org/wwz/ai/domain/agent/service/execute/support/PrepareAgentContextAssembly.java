@@ -408,7 +408,7 @@ public class PrepareAgentContextAssembly {
         activeAgentRunRegistry.bindContext(agentContext.getRequestId(), agentContext);
     }
 
-    /** 装配一条查询捞全部 session_state kind，再分发给三个状态 store（5.11）。 */
+    /** 装配一条查询捞全部 agent_restart_checkpoints kind，再分发给三个状态 store（5.11）。 */
     private void hydrateSessionState(AgentContext agentContext) {
         if (agentContext == null) {
             return;

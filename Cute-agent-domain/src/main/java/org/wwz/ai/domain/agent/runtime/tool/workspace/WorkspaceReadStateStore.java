@@ -17,7 +17,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
- * 跨轮已读状态（阶段3，5.11）：进 session_state（kind=workspace_read），
+ * 跨轮已读状态（阶段3，5.11）：进 agent_restart_checkpoints（kind=workspace_read），
  * 不落磁盘 JSON。路径以 Home 相对 homePath 为身份（absolutePath 字段
  * 在 Home 语义下即 homePath）；新鲜度仍比对 fileVersion/contentHash，
  * 文件改过即失效、未变命中。

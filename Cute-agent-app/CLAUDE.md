@@ -120,26 +120,30 @@ autobots:
 ### 数据库脚本
 | 文件 | 说明 |
 |-----|------|
-| `db/schema.sql` | 从 live MySQL 同步的数据库结构快照与初始化参考 |
+| `db/schema.sql` | 建库真相（spec 034 分域表） |
 | `db/data.sql` | 初始数据 |
 
-### 核心表（Execution Ledger 唯一主路径）
+### 核心表（spec 034 分域表唯一主路径）
 
-对话写入、历史列表、历史回放、会话记忆均以 ledger 为真相源；表结构以 live MySQL 为准，`db/schema.sql` 是同步快照与初始化参考。
+对话写入、历史列表、历史回放、会话上下文均以分域表为真相源；`db/schema.sql`
+是建库真相（110 张分域表 + 9 视图），已有旧库按 `db/migrations/*_034_batch*.sql`
+顺序手动迁移。92 张旧表已清零，退役清单以 batch10 迁移 DROP 为准。
 
-**Ledger / 会话：**
-- `ai_agent_dialogue_session`: 会话头表（标题、轮次统计、最近活跃）
-- `ai_agent_dialogue_run`: 单次请求/执行 run
-- `ai_agent_llm_invocation`: LLM 调用账本
-- `ai_agent_tool_invocation`: 工具调用账本
+**会话 / 账本：**
+- `sessions` + `agent_agents`: 会话头与 Agent 身份
+- `runtime_work_items`（work_class=run）: 单次请求/执行 run；`runtime_run_view` 只读视图
+- `runtime_requests` / `runtime_messages` / `runtime_events`: 请求因果、正文（只存一份）、canonical 事件
+- `runtime_llm_calls`: LLM 调用账本
+- `runtime_tool_calls` / `runtime_tool_outputs`: 工具调用账本
 - `runtime_resources`: 输入/输出产物
-- `ai_agent_tool_output_*`: 分工具结构化输出表
-- `ai_agent_visitor_identity`: 匿名访客身份
+- `runtime_tool_output_payloads`: 分工具结构化输出
+- `identity_users` / `identity_credentials` / `identity_sessions`: 账号与登录会话
 - `feed_units + spaces_shares + feed_surface_state`: 精品会话发布
+- `feed_*` / `ingest_*` / `scheduler_*`: AI 热点产品与基础设施
 
-**工作记忆投影（跨轮 hydrate，非 UI 回放源）：**
-- `ai_agent_working_memory_turn`: 会话内一轮工作记忆头
-- `ai_agent_working_memory_message`: 一行一条可 hydrate 的 Message（自包含）
+**上下文 / 记忆：**
+- `agent_context_items` + `agent_compactions`: 上下文清单与压缩检查点
+- Home Markdown 文件层为长期记忆真相源，`memory_claims` 等六表为可重建索引
 
 **问数 / 示例：**
 - `data_models`: 模型信息表
@@ -147,8 +151,7 @@ autobots:
 - `sales_data 示例数据集（db/examples/sales_data.sql，已移出生产 schema）`: 示例销售数据表
 
 **已废弃、禁止接回主路径：**
-- `ai_agent_conversation` / `ai_agent_message` / `ai_agent_message_event`（旧消息账本；与 `working_memory_*` 无关——后者是跨轮 LLM hydrate 投影）
-- `ai_agent_turn` / `ai_agent_transcript_block` / `ai_agent_display_event` / `ai_agent_session_memory`（012 设计未落地，不得再作为运行主账本）
+- batch10 迁移 DROP 清单中的全部退役旧表，不得再建、再引用；不要引入第二条消息主链路。
 
 ---
 

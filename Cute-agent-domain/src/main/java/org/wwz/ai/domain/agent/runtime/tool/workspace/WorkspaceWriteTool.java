@@ -103,7 +103,7 @@ public class WorkspaceWriteTool extends AbstractWorkspacePathTool {
         PlanArtifactStore store = context == null ? null : context.planArtifactStore();
         if (store == null || store.writePlan(context.getSessionId(), content).isEmpty()) {
             return argumentError("plan_store_unavailable",
-                    "Plan storage (session_state) unavailable; plan not saved.",
+                    "Plan storage (agent_restart_checkpoints) unavailable; plan not saved.",
                     "Retry later; do not write the plan to a workspace file instead.");
         }
         if (context.getPlanModeState() != null) {
