@@ -9,6 +9,7 @@ import {
   type ReactNode,
 } from "react";
 import { MessageSquare } from "lucide-react";
+import { EmptyState } from "@/components/ui/empty-state";
 
 import {
   Command,
@@ -318,19 +319,22 @@ export function CommandPalette(props: CommandPaletteProps) {
             </CommandGroup>
           ) : null}
           {!hasAnything ? (
-            <div
-              role="status"
-              className="px-4 py-6 text-center text-ui-base text-muted-foreground"
-            >
-              {searching && searchLoading
-                ? "搜索中…"
-                : searching && searchError
-                  ? `搜索失败：${searchError}`
-                  : searching
-                    ? sessionsOnly
-                      ? "没有匹配的会话"
-                      : "没有匹配的命令或会话"
-                    : "暂无会话"}
+            <div role="status" className="px-4 py-6 text-center">
+              <EmptyState
+                variant="menu"
+                className="px-0 py-0 text-center text-ui-base"
+                title={
+                  searching && searchLoading
+                    ? "搜索中…"
+                    : searching && searchError
+                      ? `搜索失败：${searchError}`
+                      : searching
+                        ? sessionsOnly
+                          ? "没有匹配的会话"
+                          : "没有匹配的命令或会话"
+                        : "暂无会话"
+                }
+              />
               {searching && searchError && onRetrySearch ? (
                 <button
                   type="button"

@@ -9,6 +9,7 @@ import { useBoolean, useMemoizedFn } from "ahooks";
 import { Spinner } from "@/components/ui/spinner";
 import { SearchField } from "@/components/ui/search-field";
 import { Card, CardContent } from "@/components/ui/card";
+import { EmptyState } from "@/components/ui/empty-state";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import {
@@ -219,13 +220,14 @@ const FileList: React.FC<{
     if (!fileList?.length) {
       return (
         <div className="flex h-full items-center justify-center">
-          <Card className="w-64 bg-muted/15 py-8 shadow-none ring-0">
-            <CardContent className="flex flex-col items-center justify-center py-0 text-center">
-              <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-hover">
-                <FileText className="h-5 w-5 text-foreground-subtle" />
-              </div>
-              <p className="text-sm font-normal text-foreground">暂无文件</p>
-              <p className="mt-1 text-xs text-foreground-subtle">任务生成的文件将在这里显示</p>
+          <Card className="w-64 bg-muted/15 py-2 shadow-none ring-0">
+            <CardContent className="py-0">
+              <EmptyState
+                variant="compact"
+                icon={FileText}
+                title="暂无文件"
+                description="任务生成的文件将在这里显示"
+              />
             </CardContent>
           </Card>
         </div>
@@ -274,22 +276,25 @@ const FileList: React.FC<{
               onSelectFile={(file) => setActiveItem(workspaceFileKey(file))}
             />
           ) : (
-            <div className="flex h-full flex-col items-center justify-center gap-2 px-2">
-              <p className="text-center text-ui-sm text-foreground-subtle">
-                {hasActiveFilters ? "没有匹配的文件" : "暂无文件"}
-              </p>
-              {hasActiveFilters ? (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSearchText("");
-                    setTypeFilter("all");
-                  }}
-                  className="rounded-md px-2 py-1 text-ui-sm font-normal text-chat-accent transition-colors hover:bg-fill-2"
-                >
-                  清除筛选
-                </button>
-              ) : null}
+            <div className="flex h-full items-center justify-center px-2">
+              <EmptyState
+                variant="row"
+                title={hasActiveFilters ? "没有匹配的文件" : "暂无文件"}
+                action={
+                  hasActiveFilters ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSearchText("");
+                        setTypeFilter("all");
+                      }}
+                      className="rounded-md px-2 py-1 text-ui-sm font-normal text-chat-accent transition-colors hover:bg-fill-2"
+                    >
+                      清除筛选
+                    </button>
+                  ) : undefined
+                }
+              />
             </div>
           )}
         </div>

@@ -20,6 +20,7 @@ import {
 } from "@/components/ui/context-menu";
 import { SimpleTooltip } from "@/components/ui/tooltip";
 import { TruncatedText } from "@/components/ui/truncated-text";
+import { EmptyState } from "@/components/ui/empty-state";
 import { copyToClipboard } from "@/utils";
 import { toast } from "sonner";
 import {
@@ -595,9 +596,7 @@ const WorkspaceFileTree = memo(function WorkspaceFileTree(
   );
   if (!nodes.length) {
     return (
-      <div className="px-2 py-8 text-center text-ui-sm text-foreground-subtle">
-        当前会话暂无文件
-      </div>
+      <EmptyState variant="row" title="当前会话暂无文件" className="justify-center py-8" />
     );
   }
   const visibleNodes = nodes.slice(0, visibleCount);

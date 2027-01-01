@@ -1,6 +1,7 @@
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { RefreshCw } from "lucide-react";
 import { SpinningIcon } from "@/components/ui/spinner";
+import { EmptyState } from "@/components/ui/empty-state";
 
 import { AgentTreeCanvas } from "@/components/agentTree/AgentTreeCanvas";
 import { layoutAgentTree } from "@/components/agentTree/agentTreeLayout";
@@ -202,7 +203,7 @@ export const AgentSessionTree = memo(function AgentSessionTree({
   );
 
   if (!tree || !layout) {
-    return <div className="cute-detail-panel-empty">暂无会话</div>;
+    return <EmptyState variant="compact" title="暂无会话" />;
   }
 
   return (
@@ -426,9 +427,7 @@ export const SubAgentDirectoryPanel = memo(function SubAgentDirectoryPanel({
                   运行中 · {directory.data.running.length}
                 </div>
                 {directory.data.running.length === 0 ? (
-                  <div className="px-3 py-2 text-ui-sm text-foreground-subtle">
-                    暂无运行中的子 Agent
-                  </div>
+                  <EmptyState variant="row" title="暂无运行中的子 Agent" />
                 ) : (
                   directory.data.running.map((entry) => (
                     <DirectoryEntryRow
@@ -446,9 +445,7 @@ export const SubAgentDirectoryPanel = memo(function SubAgentDirectoryPanel({
                   已结束 · {directory.data.ended.total}
                 </div>
                 {directory.data.ended.items.length === 0 ? (
-                  <div className="px-3 py-2 text-ui-sm text-foreground-subtle">
-                    暂无已结束的子 Agent
-                  </div>
+                  <EmptyState variant="row" title="暂无已结束的子 Agent" />
                 ) : (
                   directory.data.ended.items.map((entry) => (
                     <DirectoryEntryRow

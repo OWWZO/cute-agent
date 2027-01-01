@@ -22,6 +22,7 @@ import {
 
 import { SearchSiteIcon } from "@/components/SearchSiteIcon";
 import { Spinner } from "@/components/ui/spinner";
+import { EmptyState } from "@/components/ui/empty-state";
 import { SimpleTooltip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { SPRING_GENTLE, useSpring } from "@/lib/motion";
@@ -288,12 +289,12 @@ function SourcesList({ sources }: { sources: DeepSearchCardItem[] }) {
 
   if (!sources.length) {
     return (
-      <div className="py-10 text-center">
-        <p className="text-ui-base text-chat-text">暂无引用来源</p>
-        <p className="mt-1 text-ui-sm text-chat-text-soft">
-          搜索过程可在「活动」页查看。
-        </p>
-      </div>
+      <EmptyState
+        variant="compact"
+        title="暂无引用来源"
+        description="搜索过程可在「活动」页查看。"
+        className="py-10"
+      />
     );
   }
 
@@ -382,12 +383,12 @@ function SourceItem({
 function ActivityTimeline({ activity }: { activity?: DeepSearchActivityModel }) {
   if (!activityHasData(activity)) {
     return (
-      <div className="py-10 text-center">
-        <p className="text-ui-base text-chat-text">暂无研究活动</p>
-        <p className="mt-1 text-ui-sm text-chat-text-soft">
-          搜索开始后，过程会记录在这里。
-        </p>
-      </div>
+      <EmptyState
+        variant="compact"
+        title="暂无研究活动"
+        description="搜索开始后，过程会记录在这里。"
+        className="py-10"
+      />
     );
   }
 

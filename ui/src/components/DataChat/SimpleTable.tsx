@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
+import { EmptyState } from "@/components/ui/empty-state";
 import type { DataChatRow, DataChatTableColumn } from "./chartConfig";
 
 const ROW_HEIGHT_PX = 28;
@@ -119,9 +120,11 @@ const SimpleTable: CuteType.FC<SimpleTableProps> = ({ data }) => {
 
   if (!columns.length) {
     return (
-      <div className="flex h-[200px] w-full items-center justify-center text-ui-caption text-chat-text-soft">
-        暂无表格数据
-      </div>
+      <EmptyState
+        variant="compact"
+        title="暂无表格数据"
+        className="h-[200px] w-full"
+      />
     );
   }
 

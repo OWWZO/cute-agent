@@ -12,6 +12,7 @@ import { toastDeletedWithUndo, toastErrorWithRetry } from "@/lib/toastActions";
 import WorkspaceAdminHeader from "@/components/WorkspaceAdminHeader";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { EmptyState } from "@/components/ui/empty-state";
 import {
   Dialog,
   DialogContent,
@@ -840,39 +841,43 @@ const ModelAdmin: CuteType.FC<ModelAdminProps> = ({ embedded }) => {
                 })}
                 </AnimatePresence>
                 {!loading && query.trim() && filteredModels.length === 0 && displayModels.length > 0 ? (
-                  <div className="workspace-admin-empty cute-empty-enter">
-                    <p>没有匹配「{query.trim()}」的模型</p>
-                    <Button
-                      type="button"
-                      variant="action-outline"
-                      size="sm"
-                      className="mt-2"
-                      onClick={() => setQuery("")}
-                    >
-                      清除搜索
-                    </Button>
-                  </div>
+                  <EmptyState
+                    variant="compact"
+                    title={`没有匹配「${query.trim()}」的模型`}
+                    action={
+                      <Button
+                        type="button"
+                        variant="action-outline"
+                        size="sm"
+                        onClick={() => setQuery("")}
+                      >
+                        清除搜索
+                      </Button>
+                    }
+                  />
                 ) : null}
                 {!loading && !loadError && displayModels.length === 0 ? (
-                  <div className="workspace-admin-empty cute-empty-enter">
-                    <p>暂无模型</p>
-                    <Button
-                      type="button"
-                      variant="action-outline"
-                      size="sm"
-                      className="mt-2"
-                      onClick={() => {
-                        const empty = EMPTY_EDITOR();
-                        setAddForm(empty);
-                        setAddSnapshot(empty);
-                        setAddErrors({});
-                        setAddOpen(true);
-                      }}
-                    >
-                      <Plus className="size-[15px]" />
-                      新增模型
-                    </Button>
-                  </div>
+                  <EmptyState
+                    variant="compact"
+                    title="暂无模型"
+                    action={
+                      <Button
+                        type="button"
+                        variant="action-outline"
+                        size="sm"
+                        onClick={() => {
+                          const empty = EMPTY_EDITOR();
+                          setAddForm(empty);
+                          setAddSnapshot(empty);
+                          setAddErrors({});
+                          setAddOpen(true);
+                        }}
+                      >
+                        <Plus className="size-[15px]" />
+                        新增模型
+                      </Button>
+                    }
+                  />
                 ) : null}
               </ContentSwap>
               </div>

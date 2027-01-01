@@ -1,4 +1,5 @@
 import { useMemo } from "react";
+import { EmptyState } from "@/components/ui/empty-state";
 import type { DataChatKpiItem } from "./chartConfig";
 
 const EMPTY_KPI_LIST: DataChatKpiItem[] = [];
@@ -24,9 +25,7 @@ const Card: CuteType.FC<{ data: { kpiList?: DataChatKpiItem[] } }> = (props) => 
 
   if (!items.length) {
     return (
-      <div className="flex h-[120px] w-full items-center justify-center text-ui-caption text-chat-text-soft">
-        暂无指标
-      </div>
+      <EmptyState variant="compact" title="暂无指标" className="h-[120px] w-full" />
     );
   }
 

@@ -20,6 +20,7 @@ import { toastDeletedWithUndo, toastErrorWithRetry } from "@/lib/toastActions";
 
 import WorkspaceAdminHeader from "@/components/WorkspaceAdminHeader";
 import { Button } from "@/components/ui/button";
+import { EmptyState } from "@/components/ui/empty-state";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { catalogApi } from "@/services/catalog";
@@ -421,34 +422,44 @@ const SubAgentAdmin: CuteType.FC<SubAgentAdminProps> = ({ embedded }) => {
 
               <div className="workspace-admin-list" aria-busy={loading || undefined}>
                 {items.length === 0 && !loading && loadError ? (
-                  <div className="workspace-admin-empty cute-empty-enter" role="alert">
-                    <p>子 Agent 列表加载失败</p>
-                    <p className="mt-1 text-ui-sm text-text-muted">{loadError}</p>
-                    <Button
-                      type="button"
-                      variant="action-outline"
-                      size="sm"
-                      className="mt-2"
-                      onClick={() => void refresh()}
-                    >
-                      <RefreshCcw className="h-4 w-4" />
-                      重新加载
-                    </Button>
-                  </div>
+                  <EmptyState
+                    variant="unavailable"
+                    unavailableKind={
+                      typeof navigator !== "undefined" && !navigator.onLine
+                        ? "offline"
+                        : "error"
+                    }
+                    role="alert"
+                    title="子 Agent 列表加载失败"
+                    description={loadError}
+                    action={
+                      <Button
+                        type="button"
+                        variant="action-outline"
+                        size="sm"
+                        onClick={() => void refresh()}
+                      >
+                        <RefreshCcw className="h-4 w-4" />
+                        重新加载
+                      </Button>
+                    }
+                  />
                 ) : items.length === 0 && !loading ? (
-                  <div className="workspace-admin-empty cute-empty-enter">
-                    <p>暂无自定义子 Agent</p>
-                    <Button
-                      type="button"
-                      variant="action-outline"
-                      size="sm"
-                      className="mt-2"
-                      onClick={onNew}
-                    >
-                      <Plus className="h-4 w-4" />
-                      新建子 Agent
-                    </Button>
-                  </div>
+                  <EmptyState
+                    variant="compact"
+                    title="暂无自定义子 Agent"
+                    action={
+                      <Button
+                        type="button"
+                        variant="action-outline"
+                        size="sm"
+                        onClick={onNew}
+                      >
+                        <Plus className="h-4 w-4" />
+                        新建子 Agent
+                      </Button>
+                    }
+                  />
                 ) : loading && items.length === 0 ? (
                   <div className="workspace-admin-empty cute-empty-enter" role="status">
                     加载中…
