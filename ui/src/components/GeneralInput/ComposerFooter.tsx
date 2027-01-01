@@ -247,7 +247,6 @@ export default function ComposerFooter({
           <PromptInputActionMenuContent
             side="top"
             align="start"
-            sideOffset={8}
             className={cn(
               AI_CHAT_FLOATING_CLASS,
               COMPOSER_UPLOAD_MENU_CLASS_NAME

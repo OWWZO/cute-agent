@@ -53,7 +53,7 @@ export function TabTitleTooltip({
             {children}
           </button>
         </TooltipTrigger>
-        <TooltipContent side="bottom" sideOffset={6}>
+        <TooltipContent side="bottom">
           {label}
         </TooltipContent>
       </Tooltip>

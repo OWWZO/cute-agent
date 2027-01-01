@@ -364,13 +364,15 @@ export default function ContextMeter({
               </button>
             </PopoverTrigger>
           </TooltipTrigger>
-          <TooltipContent side="top" sideOffset={8}>
+          <TooltipContent side="top">
             上下文 {formatTokenCount(used)} / {formatTokenCount(max)}
           </TooltipContent>
         </Tooltip>
         <PopoverContent
           align="end"
           side="top"
+          // 例外保留：触发器嵌在 composer 内，16px 才能越过 composer
+          // 上沿、24px 碰撞边距避开输入栏（原语默认 8/16，§22.3/026）。
           sideOffset={16}
           collisionPadding={24}
           className="ctx-popover w-auto overflow-visible border-0 bg-chat-surface p-0 shadow-none"

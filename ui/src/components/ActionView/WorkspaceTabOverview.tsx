@@ -114,7 +114,6 @@ export function WorkspaceTabOverview({
       <PopoverContent
         align="end"
         side="bottom"
-        sideOffset={6}
         // 让输入框的 autoFocus 生效：Radix 默认会把焦点收到内容容器上。
         onOpenAutoFocus={(event) => event.preventDefault()}
         className="w-72 gap-0 overflow-hidden rounded-xl p-0"

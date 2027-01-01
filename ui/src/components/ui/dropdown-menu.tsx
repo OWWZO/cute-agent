@@ -23,7 +23,8 @@ function DropdownMenuTrigger({
 function DropdownMenuContent({
   className,
   align = "start",
-  sideOffset = 4,
+  sideOffset = 8,
+  collisionPadding = 16,
   ...props
 }: React.ComponentProps<typeof DropdownMenuPrimitive.Content>) {
   return (
@@ -31,6 +32,7 @@ function DropdownMenuContent({
       <DropdownMenuPrimitive.Content
         data-slot="dropdown-menu-content"
         sideOffset={sideOffset}
+        collisionPadding={collisionPadding}
         align={align}
         className={cn("z-50 max-h-(--radix-dropdown-menu-content-available-height) w-(--radix-dropdown-menu-trigger-width) min-w-32 origin-(--radix-dropdown-menu-content-transform-origin) overflow-x-hidden overflow-y-auto apple-material-menu p-1 text-popover-foreground duration-[var(--duration-dropdown)] ease-[var(--ease-out)] data-[state=closed]:overflow-hidden apple-layer-enter data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95", className )}
         {...props}

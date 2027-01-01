@@ -555,8 +555,6 @@ const SubAgentsPanel = memo(function SubAgentsPanel({
           <PopoverContent
             side="bottom"
             align="end"
-            sideOffset={8}
-            collisionPadding={12}
             aria-label="智能体"
             data-testid="sub-agents-panel"
             className="w-80 max-w-[80vw] gap-0 overflow-hidden p-0"

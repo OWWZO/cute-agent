@@ -453,7 +453,7 @@ function ThemeToggleButton() {
           </DropdownMenuTrigger>
         </span>
       </SimpleTooltip>
-      <DropdownMenuContent align="end" side="top" sideOffset={8} className="cute-sidebar-menu-pop w-40">
+      <DropdownMenuContent align="end" side="top" className="cute-sidebar-menu-pop w-40">
         <DropdownMenuLabel>主题</DropdownMenuLabel>
         <DropdownMenuRadioGroup
           value={pref}
@@ -535,7 +535,7 @@ function AccountSummary(props: {
           />
         </button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" side="top" sideOffset={8} className="cute-sidebar-menu-pop w-52">
+      <DropdownMenuContent align="start" side="top" className="cute-sidebar-menu-pop w-52">
         <DropdownMenuLabel className="truncate">{displayName}</DropdownMenuLabel>
         <DropdownMenuSeparator />
         <DropdownMenuLabel>主题</DropdownMenuLabel>

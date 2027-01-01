@@ -106,8 +106,6 @@ export function MarkdownSelectionMenu({
       <PopoverContent
         side="top"
         align="center"
-        sideOffset={8}
-        collisionPadding={12}
         data-markdown-selection-tooltip="true"
         className="w-auto max-w-[calc(100vw-24px)] flex-row gap-0 overflow-hidden p-0 text-ui-sm"
         onOpenAutoFocus={(event) => event.preventDefault()}

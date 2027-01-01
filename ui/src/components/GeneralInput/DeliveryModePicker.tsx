@@ -100,7 +100,6 @@ export default function DeliveryModePicker({
       <DropdownMenuContent
         align="end"
         side="top"
-        sideOffset={10}
         className="w-[260px] p-1"
       >
         <DropdownMenuLabel className="px-2 pb-1 pt-2 text-ui-sm font-semibold text-foreground-subtle">

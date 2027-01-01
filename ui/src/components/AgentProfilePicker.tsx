@@ -129,7 +129,6 @@ export default function AgentProfilePicker({
         */}
         <DropdownMenuContent
           align="start"
-          sideOffset={6}
           className="w-[320px] max-w-[calc(100vw-24px)] p-1.5"
         >
           <DropdownMenuLabel className="px-2.5 pb-1 pt-2 text-ui-sm font-semibold text-chat-text-muted">

@@ -65,7 +65,9 @@ function DialogContent({
       <DialogPrimitive.Content
         data-slot="dialog-content"
         className={cn(
-          "fixed top-1/2 left-1/2 z-50 grid w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-4 apple-material-popover apple-dialog-enter p-5 text-ui-base text-popover-foreground duration-[var(--duration-modal)] ease-[var(--ease-out)] outline-none sm:max-w-sm data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-97",
+          // 限高 + 内部滚动（DESIGN §22.3/026）：长弹窗不顶出屏；
+          // 调用方写 overflow-hidden / 自有 max-h 时经 cn 合并覆盖。
+          "fixed top-1/2 left-1/2 z-50 grid max-h-[calc(100dvh-32px)] w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-4 overflow-y-auto overscroll-contain apple-material-popover apple-dialog-enter p-5 text-ui-base text-popover-foreground duration-[var(--duration-modal)] ease-[var(--ease-out)] outline-none sm:max-w-sm data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-97",
           className
         )}
         {...props}

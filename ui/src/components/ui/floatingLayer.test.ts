@@ -3,7 +3,15 @@ import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
 import { selectionAnchorRect } from "@/components/ActionPanel/MarkdownSelectionMenu";
-import { TOOLTIP_DELAY_MS, TOOLTIP_SIDE_OFFSET } from "./tooltip";
+import {
+  HOVER_CARD_CLOSE_DELAY_MS,
+  HOVER_CARD_OPEN_DELAY_MS,
+} from "./hover-card";
+import {
+  TOOLTIP_DELAY_MS,
+  TOOLTIP_SIDE_OFFSET,
+  TOOLTIP_SKIP_DELAY_MS,
+} from "./tooltip";
 
 const read = (rel: string) =>
   readFileSync(resolve(import.meta.dirname, rel), "utf8");
@@ -80,10 +88,35 @@ describe("浮层进场方向与退出时长", () => {
 });
 
 describe("tooltip 统一节拍", () => {
-  it("delay 约 500ms、offset 6–8px", () => {
+  it("delay 约 500ms、offset 8px、组内立即窗口 400ms", () => {
     expect(TOOLTIP_DELAY_MS).toBe(500);
-    expect(TOOLTIP_SIDE_OFFSET).toBeGreaterThanOrEqual(6);
-    expect(TOOLTIP_SIDE_OFFSET).toBeLessThanOrEqual(8);
+    expect(TOOLTIP_SIDE_OFFSET).toBe(8);
+    expect(TOOLTIP_SKIP_DELAY_MS).toBe(400);
+    const tooltip = read("./tooltip.tsx");
+    expect(tooltip).toContain("skipDelayDuration = TOOLTIP_SKIP_DELAY_MS");
+    expect(tooltip).toContain("collisionPadding = 16");
+  });
+
+  it("HoverCard 卡片档 700/300、浮层原语默认偏移 8 / 碰撞边距 16", () => {
+    expect(HOVER_CARD_OPEN_DELAY_MS).toBe(700);
+    expect(HOVER_CARD_CLOSE_DELAY_MS).toBe(300);
+    for (const file of ["./dropdown-menu.tsx", "./popover.tsx", "./hover-card.tsx"]) {
+      const source = read(file);
+      expect(source, file).toContain("sideOffset = 8");
+      expect(source, file).toContain("collisionPadding = 16");
+    }
+    // prompt-input 不再把 HoverCard 延时覆写为 0
+    const promptInput = read("../ai-elements/prompt-input/index.tsx");
+    expect(promptInput).not.toContain("openDelay = 0");
+    expect(promptInput).not.toContain("closeDelay = 0");
+  });
+
+  it("Dialog / AlertDialog 内容区限高并内部滚动", () => {
+    for (const file of ["./dialog.tsx", "./alert-dialog.tsx"]) {
+      const source = read(file);
+      expect(source, file).toContain("max-h-[calc(100dvh-32px)]");
+      expect(source, file).toContain("overflow-y-auto");
+    }
   });
 
   it("tab 标题 tooltip 不再用 1500ms 特例", () => {
@@ -134,7 +167,8 @@ describe("自研浮层迁 Radix Popover", () => {
   it("SubAgents 面板走 Popover 碰撞/Portal，不再硬定位", () => {
     const source = read("../ChatView/SubAgentsPanel.tsx");
     expect(source).toContain("PopoverContent");
-    expect(source).toContain("collisionPadding={12}");
+    // 碰撞边距收敛到 Popover 原语默认 16（§22.3/026），调用点不再散写
+    expect(source).not.toContain("collisionPadding");
     expect(source).not.toContain("absolute right-0 top-full");
     // auto 展开不抢焦点，只有用户点开的 panel 才聚焦面板
     expect(source).toContain('variant === "panel"');

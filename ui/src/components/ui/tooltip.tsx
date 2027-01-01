@@ -2,9 +2,14 @@ import * as React from "react"
 import { cn } from "@/lib/utils"
 import { Tooltip as TooltipPrimitive } from "radix-ui"
 
-/** 全站 tooltip 统一节拍：悬停 500ms 才出（不抢戏），与触发器间隔 6px。 */
+/**
+ * 全站 tooltip 统一节拍（DESIGN §22.4/025 标签档）：悬停 500ms 才出
+ * （不抢戏），与触发器间隔 8px（§22.3/026）；刚关掉一个后 400ms 内
+ * 移到相邻触发器立即显示，超时恢复 500ms。
+ */
 export const TOOLTIP_DELAY_MS = 500
-export const TOOLTIP_SIDE_OFFSET = 6
+export const TOOLTIP_SKIP_DELAY_MS = 400
+export const TOOLTIP_SIDE_OFFSET = 8
 
 /**
  * Provider 作用域标记：SimpleTooltip 据此判断祖先是否已有
@@ -15,6 +20,7 @@ const TooltipProviderScopeContext = React.createContext(false)
 
 function TooltipProvider({
   delayDuration = TOOLTIP_DELAY_MS,
+  skipDelayDuration = TOOLTIP_SKIP_DELAY_MS,
   ...props
 }: React.ComponentProps<typeof TooltipPrimitive.Provider>) {
   return (
@@ -22,6 +28,7 @@ function TooltipProvider({
       <TooltipPrimitive.Provider
         data-slot="tooltip-provider"
         delayDuration={delayDuration}
+        skipDelayDuration={skipDelayDuration}
         {...props}
       />
     </TooltipProviderScopeContext.Provider>
@@ -43,6 +50,7 @@ function TooltipTrigger({
 function TooltipContent({
   className,
   sideOffset = TOOLTIP_SIDE_OFFSET,
+  collisionPadding = 16,
   children,
   ...props
 }: React.ComponentProps<typeof TooltipPrimitive.Content>) {
@@ -51,6 +59,7 @@ function TooltipContent({
       <TooltipPrimitive.Content
         data-slot="tooltip-content"
         sideOffset={sideOffset}
+        collisionPadding={collisionPadding}
         className={cn(
           "apple-material-menu z-50 inline-flex w-fit max-w-xs origin-(--radix-tooltip-content-transform-origin) items-center gap-1.5 px-3 py-1.5 text-ui-sm text-foreground has-data-[slot=kbd]:pr-1.5 duration-[var(--duration-tooltip)] ease-[var(--ease-out)] **:data-[slot=kbd]:relative **:data-[slot=kbd]:isolate **:data-[slot=kbd]:z-50 **:data-[slot=kbd]:rounded-sm apple-layer-enter data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95",
           className

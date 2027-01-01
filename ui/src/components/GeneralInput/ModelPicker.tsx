@@ -180,7 +180,6 @@ const ModelPicker: CuteType.FC<Props> = ({
       <DropdownMenuContent
         align="start"
         side="bottom"
-        sideOffset={10}
         className="cute-model-menu w-[300px] p-1"
       >
         <DropdownMenuLabel className="px-2 pb-1 pt-1.5 text-ui-sm font-semibold text-foreground-subtle">

@@ -17,7 +17,8 @@ function PopoverTrigger({
 function PopoverContent({
   className,
   align = "center",
-  sideOffset = 4,
+  sideOffset = 8,
+  collisionPadding = 16,
   ...props
 }: React.ComponentProps<typeof PopoverPrimitive.Content>) {
   return (
@@ -26,6 +27,7 @@ function PopoverContent({
         data-slot="popover-content"
         align={align}
         sideOffset={sideOffset}
+        collisionPadding={collisionPadding}
         className={cn(
           "z-50 flex w-72 origin-(--radix-popover-content-transform-origin) flex-col gap-2 apple-material-popover p-3 text-ui-base text-popover-foreground outline-hidden duration-[var(--duration-dropdown)] ease-[var(--ease-out)] apple-layer-enter data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95",
           className
