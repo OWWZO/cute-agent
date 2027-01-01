@@ -26,10 +26,10 @@
     </resultMap>
 
     <sql id="compactionColumns">
-        compaction_id, session_id, agent_id, trigger_request_id, compact_request_id,
-        strategy, status, summary_text, replaced_first_seq, replaced_last_seq, first_kept_seq,
-        previous_compaction_id, tokens_before, tokens_after, threshold_tokens,
-        model_name, error_message, created_at, completed_at
+        c.compaction_id, c.session_id, c.agent_id, c.trigger_request_id, c.compact_request_id,
+        c.strategy, c.status, c.summary_text, c.replaced_first_seq, c.replaced_last_seq, c.first_kept_seq,
+        c.previous_compaction_id, c.tokens_before, c.tokens_after, c.threshold_tokens,
+        c.model_name, c.error_message, c.created_at, c.completed_at
     </sql>
 
     <insert id="insertCompaction">
@@ -57,8 +57,8 @@
 
     <select id="queryByCompactRequestId" resultMap="ContextCompactionEventMap">
         SELECT <include refid="compactionColumns"/>
-        FROM agent_compactions
-        WHERE compact_request_id = #{compactRequestId}
+        FROM agent_compactions c
+        WHERE c.compact_request_id = #{compactRequestId}
         LIMIT 1
     </select>
 
