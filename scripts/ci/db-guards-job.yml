@@ -1,0 +1,48 @@
+       # Windows 跳过、ubuntu 真跑；路径/文件锁语义与本地不同。
+       - name: Pytest
+         run: uv run --no-sync python -m pytest -q -p no:cacheprovider tests/
+
+  # correct 类 9/10 机械强制（2027-01-02）：迁移 collation 模板单源 +
+  # schema 空库真跑 + 假实现接线检查。迁移文件是增量型（ALTER 旧表），
+  # 空库跑不全量（本地实测 63 份 35 份因旧表不存在失败），故真跑对象是
+  # schema.sql 全量快照；增量迁移靠 collation 检查管新增。
+  db-guards:
+    name: db guards (migration collation + wiring)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: ci-root
+          MYSQL_DATABASE: cute_ci
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -pci-root"
+          --health-interval=5s --health-timeout=3s --health-retries=20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Migration collation check (changed files only)
+        run: >-
+          python3 scripts/check_migration_collation.py
+          --base ${{ github.event.pull_request.base.sha || github.event.before || 'HEAD~1' }}
+      - name: Production wiring check (test-only classes)
+        run: python3 scripts/check_production_wiring.py
+      - name: Fresh schema install on empty MySQL
+        run: |
+          mysql -h 127.0.0.1 -uroot -pci-root cute_ci \
+            < Cute-agent-app/src/main/resources/db/schema.sql
+          tables=$(mysql -h 127.0.0.1 -uroot -pci-root -N -e \
+            "SELECT COUNT(*) FROM information_schema.TABLES
+             WHERE TABLE_SCHEMA='cute_ci' AND TABLE_TYPE='BASE TABLE'")
+          declared=$(grep -ci 'create table' \
+            Cute-agent-app/src/main/resources/db/schema.sql)
+          echo "schema tables installed=$tables declared=$declared"
+          test "$tables" -eq "$declared"
+          mysql -h 127.0.0.1 -uroot -pci-root -e \
+            "SELECT TABLE_COLLATION, COUNT(*) FROM information_schema.TABLES
+             WHERE TABLE_SCHEMA='cute_ci' AND TABLE_TYPE='BASE TABLE'
+             GROUP BY TABLE_COLLATION"
