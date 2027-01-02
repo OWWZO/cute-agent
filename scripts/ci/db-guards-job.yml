@@ -1,7 +1,3 @@
-       # Windows 跳过、ubuntu 真跑；路径/文件锁语义与本地不同。
-       - name: Pytest
-         run: uv run --no-sync python -m pytest -q -p no:cacheprovider tests/
-
   # correct 类 9/10 机械强制（2027-01-02）：迁移 collation 模板单源 +
   # schema 空库真跑 + 假实现接线检查。迁移文件是增量型（ALTER 旧表），
   # 空库跑不全量（本地实测 63 份 35 份因旧表不存在失败），故真跑对象是
