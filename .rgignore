@@ -1,0 +1,6 @@
+# 归档文档默认排除搜索，避免旧计划误导 Agent；查决策来历时显式搜：
+#   rg "关键词" docs/plans/archive
+#   rg --no-ignore "关键词"
+docs/plans/archive/
+docs/zread/
+openspec/changes/archive/
