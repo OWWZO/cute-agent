@@ -11,3 +11,5 @@
   **已不再维护**：其中 004–012 提到的 `ai_agent_message*` / transcript 四表属于历史演进记录，
   当前运行契约是 Execution Ledger，详见 `CLAUDE.md`。
 - 历史 Spec Kit 自动生成的逐特性清单已归档到 `docs/plans/archive/`；当前开发规则以 `CLAUDE.md` 和 `docs/AGENT-DOC-ENTRY.md` 为准。
+
+- 验收功能地图：`.muse/skills/verify-cute-agent/`（SKILL.md + features/ 每功能一文件），验收与报修好前按图驱动取证。
